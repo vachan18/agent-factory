@@ -94,6 +94,48 @@ class ValidateTests(unittest.TestCase):
 
         self.assertTrue(any("does not match directory" in error for error in errors), errors)
 
+    def write_guide(self, skills: list[str], templates: list[str]) -> None:
+        skill_rows = "".join(f"| `{name}` | Use it. |\n" for name in skills)
+        template_rows = "".join(f"| `{name}` | `{name}.md` | Use it. |\n" for name in templates)
+        self.write(
+            "docs/GETTING-STARTED.md",
+            "# Guide\n\n## Which skill do I need?\n\n| Skill | Use |\n|---|---|\n"
+            f"{skill_rows}\n## Templates\n\n| Name | Becomes | Use |\n|---|---|---|\n"
+            f"{template_rows}\n## Next\n",
+        )
+
+    def guide_errors(self) -> list[str]:
+        errors: list[str] = []
+        validate.validate_getting_started(errors)
+        return errors
+
+    def test_guide_listing_every_skill_and_template_passes(self) -> None:
+        self.write_skill("demo", "name: demo\ndescription: Does a thing.")
+        self.write("templates/plan.md", "# Plan\n")
+        self.write_guide(["demo"], ["plan"])
+
+        self.assertEqual(self.guide_errors(), [])
+
+    def test_guide_missing_a_skill_or_template_fails(self) -> None:
+        self.write_skill("demo", "name: demo\ndescription: Does a thing.")
+        self.write("templates/plan.md", "# Plan\n")
+        self.write_guide([], [])
+
+        errors = self.guide_errors()
+
+        self.assertTrue(any("missing skill: demo" in error for error in errors), errors)
+        self.assertTrue(any("missing template: plan" in error for error in errors), errors)
+
+    def test_guide_listing_removed_skill_or_template_fails(self) -> None:
+        self.write_skill("demo", "name: demo\ndescription: Does a thing.")
+        self.write("templates/plan.md", "# Plan\n")
+        self.write_guide(["demo", "gone"], ["plan", "old"])
+
+        errors = self.guide_errors()
+
+        self.assertTrue(any("unknown skill: gone" in error for error in errors), errors)
+        self.assertTrue(any("unknown template: old" in error for error in errors), errors)
+
     def test_index_must_list_every_skill(self) -> None:
         self.write_skill("demo", "name: demo\ndescription: Does a thing.")
         self.write(".agents/skills/README.md", "- `stale`\n")

@@ -8,6 +8,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - MIT license.
 - This changelog.
+- A getting-started guide for newcomers, linked from the README. The validator fails when its skill or template tables don't match the repository, and `AGENTS.md` tells agents to update it in the same change.
 - Tests for `scripts/validate.py`.
 
 - All 11 skills now have when-to-use and when-not-to-use guidance, a weak-versus-reviewable example, and a "Done when" checklist. `api-design`, `database-design`, and `ui-ux-accessibility` also gained a full output checklist.

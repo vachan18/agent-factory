@@ -1,0 +1,161 @@
+# Getting started with Agent Factory
+
+New here? This page explains what Agent Factory is, why you might use it, and how to set it up in your own project in about 10 minutes. You do not need any AI-agent experience to follow it.
+
+## What is Agent Factory?
+
+AI coding assistants such as GitHub Copilot and Claude Code are fast, but they behave like a very quick new hire on their first day. They don't know how your team works, so they guess requirements, skip tests, change more code than asked, or claim something works without checking.
+
+Agent Factory gives them your team's playbook. It is a set of plain Markdown files that you copy into your project:
+
+- **Instructions** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`). These are the files Copilot and Claude Code are documented to read at the start of a session; check that your agent picks them up (see [agent compatibility](AGENT-COMPATIBILITY.md)). They set the ground rules, such as "don't invent facts" and "ask before risky actions."
+- **Skills** (`SKILL.md` files). These are short, focused how-to guides, such as "how to design an API" or "how to write a good pull request." The agent loads one only when the task matches it, so it isn't flooded with text it doesn't need.
+- **Templates**. These are fill-in documents for requirements, specs, test plans, and security reviews, so important decisions get written down the same way every time.
+- **A lifecycle**: six stages from idea to release. Each stage has a skill and a template.
+
+There is no app to run and no service to sign up for. It's text that makes your AI assistant behave more like an experienced teammate.
+
+## Why use it?
+
+| If you are a... | Agent Factory helps you... |
+|---|---|
+| Junior developer | Get AI help that follows good habits by default: clear goals, small changes, real tests, and honest reports of what was and wasn't checked. |
+| Senior developer or tech lead | Stop re-explaining the same expectations in every prompt. Get consistent, reviewable AI output across the team, and clear limits on what agents may do without asking. |
+| Product manager or product engineer | Turn ideas into clear, testable requirements and specs before anyone builds, so the AI builds the right thing. |
+| Anyone reviewing AI-written code | Get pull requests that state what changed, why, how it was tested, and what wasn't tested. |
+
+## What's in this repository
+
+| Path | What it is |
+|---|---|
+| [`.agents/skills/`](../.agents/skills/) | The skills, one folder each |
+| [`templates/`](../templates/) | Fill-in project documents |
+| [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Agent instructions |
+| [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
+| [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
+| [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
+
+## Quick start (about 10 minutes)
+
+### 1. Check what you need
+
+- Git, and access to this repository.
+- Python 3.10 or newer. Check with `python --version`.
+- An AI coding agent: GitHub Copilot (agent mode) or Claude Code.
+- A project to add it to. A Git repository is best, so you can review and undo the changes.
+
+### 2. Get Agent Factory
+
+```text
+git clone https://github.com/vachan18/agent-factory.git
+cd agent-factory
+```
+
+### 3. Preview what would be copied
+
+Run this from the `agent-factory` folder. Replace the path with your project's folder, and `claude-code` with `copilot` if you use Copilot.
+
+```text
+python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructions --skills karpathy-guidelines pr-ticket-quality --templates requirements
+```
+
+Nothing is copied yet. You will see a list of `WOULD COPY:` lines and a summary.
+
+### 4. Copy it for real
+
+Run the same command with `--apply` at the end:
+
+```text
+python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructions --skills karpathy-guidelines pr-ticket-quality --templates requirements --apply
+```
+
+The tool never overwrites anything. If a file already exists in your project, it prints `SKIP (already exists)` and leaves your file alone.
+
+What lands in your project:
+
+- `AGENTS.md` and the agent's own file (`CLAUDE.md` or `.github/copilot-instructions.md`).
+- The skills you chose. Claude Code skills go to `.claude/skills/`, and Copilot skills go to `.agents/skills/`.
+- `docs/` and `templates/` reference copies that the instructions point to.
+- `requirements.md` at the project root, ready to fill in.
+
+### 5. Review and commit
+
+Open the new files and read them, especially `AGENTS.md`. Edit anything that doesn't fit your team, then commit them like any other change.
+
+### 6. Try it
+
+Start a new agent session in your project, so it picks up the new files, and ask something that matches a skill:
+
+- "Fix the crash when a user has no avatar." This should follow `karpathy-guidelines`: a small change, a test, and a report of what was and wasn't run.
+- "Draft a pull request description for my current branch." This should follow `pr-ticket-quality`.
+
+If the agent doesn't seem to use a skill, name it in your request: "Use the pr-ticket-quality skill to draft the PR description."
+
+## Which skill do I need?
+
+Start with two or three skills; you can add more later. Loading every skill into every project adds noise.
+
+| Skill | Use it when you... |
+|---|---|
+| `karpathy-guidelines` | Write, fix, refactor, or review any code. A good default for everyone. |
+| `pr-ticket-quality` | Create issues or tickets, or write pull request descriptions. |
+| `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
+| `specification-design` | Need to design a feature before building it. |
+| `api-design` | Add or change an endpoint, RPC method, or event. |
+| `database-design` | Change tables, columns, indexes, or migrations. |
+| `ui-ux-accessibility` | Build or change a screen, form, or user flow. |
+| `context-engineering` | Hand work to another agent or person, or onboard an agent to a project. |
+| `harness-engineering` | Plan multi-step or multi-agent work, or set agent permissions. |
+| `testing-evaluation` | Plan tests or evaluate an AI feature, prompt, or model change. |
+| `ai-security-threat-modeling` | Build or review a feature that uses AI, retrieval, or agent tools. |
+
+Each skill file starts with "When to use" and ends with a "Done when" checklist, so you can read one in a couple of minutes.
+
+## Templates
+
+Templates are blank forms, not answers. Copy only the ones you need and fill them in with your team. Leave unknowns marked as unknown rather than guessing.
+
+| Template name (for `--templates`) | Becomes | Use it to... |
+|---|---|---|
+| `requirements` | `requirements.md` | Agree on the problem, users, scope, and success measures. |
+| `specification` | `spec.md` | Record the design: architecture, data, APIs, rollout. |
+| `context-map` | `context-map.md` | Tell agents where the sources of truth are in your project. |
+| `handoff` | `handoff.md` | Pass a task between agents or people without losing state. |
+| `agent-execution` | `agent-execution.md` | Plan what an agent may do, and when it must stop and ask. |
+| `test-evaluation` | `test-evaluation.md` | Plan tests and AI evaluations, and record their results. |
+| `security-threat-model` | `security-threat-model.md` | Find and track security risks in AI features. |
+
+## Adding it to an existing project
+
+Agent Factory is built to sit alongside what you already have:
+
+- Always run the preview first, without `--apply`.
+- If your project already has an `AGENTS.md`, `CLAUDE.md`, or `.github/copilot-instructions.md`, the tool skips it. Copy the parts you want by hand instead.
+- Keep your team's own rules. Where they conflict with Agent Factory, yours win.
+
+The full checklist is in [adoption guidance](ADOPTION.md).
+
+## What it does not do
+
+- **It is guidance, not enforcement.** An instruction such as "ask before deleting files" makes the agent more likely to ask, but it can't technically stop it. For things that must never happen, use real controls: branch protection, required reviews, CI checks, and the agent's own permission settings.
+- **Skills are picked by the AI.** Agents usually load a matching skill on their own, but not every time. Name the skill in your request when it matters.
+- **It doesn't update itself.** Copies in your project stay as they are until you adopt a newer version. See [versioning](VERSIONING.md).
+
+## Common questions
+
+**The agent ignores a skill.** Start a new session after adding files. Check that the skill is in the right folder for your agent (`.claude/skills/` for Claude Code, `.agents/skills/` for Copilot), then name the skill in your prompt.
+
+**The tool says `SKIP (already exists)`.** A file or folder with that name is already in your project. The tool never overwrites, so compare the two by hand and merge what you want.
+
+**The tool says "target must be an existing project directory".** Create the folder first, or check the path. Put the path in quotes if it contains spaces.
+
+**Can I edit the skills and templates?** Yes. Once copied, they're your project's files. If an improvement would help everyone, suggest it back to Agent Factory.
+
+**Does it work with other AI tools?** The skills use the open `SKILL.md` folder format, but only Copilot and Claude Code are set up and documented here. See [agent compatibility](AGENT-COMPATIBILITY.md).
+
+## Where to go next
+
+- [The six-stage lifecycle](AI-SDLC.md): the process behind the skills and templates.
+- [Adoption guidance](ADOPTION.md): the detailed checklist for new and existing projects.
+- [Agent compatibility](AGENT-COMPATIBILITY.md): where each agent looks for files.
+- [Changelog](../CHANGELOG.md): what changed in each version.
