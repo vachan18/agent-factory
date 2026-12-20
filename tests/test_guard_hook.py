@@ -94,6 +94,32 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(payload=payload):
                 self.assert_blocked(payload, "secret")
 
+    def test_searches_that_can_read_secret_files_are_blocked(self) -> None:
+        payloads = (
+            claude_payload("Grep", {"pattern": "API_KEY", "path": "/repo/.env"}),
+            claude_payload("Grep", {"pattern": "API_KEY", "path": ".", "glob": ".env"}),
+            claude_payload("Grep", {"pattern": "API_KEY", "glob": "*.env"}),
+            claude_payload("Grep", {"pattern": "API_KEY", "glob": "**/.env*"}),
+            claude_payload("Grep", {"pattern": "BEGIN", "glob": "*.{pem,key}"}),
+            claude_payload("Grep", {"pattern": "BEGIN", "glob": "certs/ID_*"}),
+            copilot_payload("grep", {"pattern": "API_KEY", "glob": ".env.local"}),
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                self.assert_blocked(payload, "secret")
+
+    def test_ordinary_searches_are_allowed(self) -> None:
+        payloads = (
+            claude_payload("Grep", {"pattern": "TODO"}),
+            claude_payload("Grep", {"pattern": "TODO", "path": "/repo/src"}),
+            claude_payload("Grep", {"pattern": "TODO", "glob": "*.py"}),
+            claude_payload("Grep", {"pattern": "TODO", "path": "src", "glob": "src/**/*.{ts,tsx}"}),
+            claude_payload("Grep", {"pattern": "API_KEY", "glob": ".env.example"}),
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                self.assert_allowed(payload)
+
     def test_example_env_files_are_allowed(self) -> None:
         for name in (".env.example", ".env.sample", ".env.template"):
             with self.subTest(name=name):
@@ -132,6 +158,9 @@ class GuardHookTests(unittest.TestCase):
         claude_hooks = claude["hooks"]["PreToolUse"]
         self.assertTrue(claude_hooks)
         self.assertTrue(all("guard.py" in hook["command"] for group in claude_hooks for hook in group["hooks"]))
+        for tool in ("Bash", "PowerShell", "Read", "Write", "Edit", "Grep"):
+            with self.subTest(tool=tool):
+                self.assertTrue(any(tool in group["matcher"].split("|") for group in claude_hooks))
 
         copilot = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))
         self.assertEqual(copilot["version"], 1)

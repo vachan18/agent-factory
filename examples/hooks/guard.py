@@ -3,7 +3,8 @@
 
 Reads one tool call as JSON on stdin and exits 2 (block) with a reason on stderr when the call:
 - runs a destructive shell command (recursive delete, force push, hard reset, forced clean);
-- reads, writes or names a secret file (.env, *.pem, *.key, SSH private keys);
+- reads, writes or names a secret file (.env, *.pem, *.key, SSH private keys), or searches with a
+  file pattern (glob) that can match one;
 - changes the hook configuration that runs this guard.
 Exits 0 to let the call continue. Input it cannot parse is blocked.
 
@@ -13,6 +14,7 @@ This is an example: review the rules, adjust them for your project, and test the
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 import sys
@@ -27,6 +29,7 @@ DESTRUCTIVE = (
 )
 SECRET_NAME = re.compile(r"^(\.env(\..+)?|id_rsa|id_ecdsa|id_ed25519|.+\.pem|.+\.key)$", re.IGNORECASE)
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template)$", re.IGNORECASE)
+SECRET_EXAMPLES = (".env", ".env.local", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key")
 HOOK_CONFIG = ("/.claude/settings.json", "/.claude/settings.local.json", "/.claude/hooks/", "/.github/hooks/")
 READ_ONLY_TOOLS = {"read", "view"}
 
@@ -58,6 +61,19 @@ def check_path(tool: str, path: str) -> str | None:
     return None
 
 
+def check_glob(pattern: str) -> str | None:
+    """Block a search file pattern, such as Grep's glob, that can match a secret file name."""
+    name = basename(pattern).lower()
+    head, brace, rest = name.partition("{")
+    options = [name]
+    if brace and "}" in rest:
+        inner, _, tail = rest.partition("}")
+        options = [head + part + tail for part in inner.split(",")]
+    if any(fnmatch.fnmatchcase(example, option) for option in options for example in SECRET_EXAMPLES):
+        return f"Blocked a search whose file pattern can match a secret file ({pattern}). Ask the user for the value you need instead."
+    return None
+
+
 def check(call: dict) -> str | None:
     tool = str(call.get("tool_name") or call.get("toolName") or "")
     args = call.get("tool_input", call.get("toolArgs")) or {}
@@ -69,7 +85,12 @@ def check(call: dict) -> str | None:
         return check_command(args["command"])
     for key in ("file_path", "path", "filePath", "notebook_path"):
         if isinstance(args.get(key), str):
-            return check_path(tool, args[key])
+            reason = check_path(tool, args[key])
+            if reason:
+                return reason
+            break
+    if isinstance(args.get("glob"), str):
+        return check_glob(args["glob"])
     return None
 
 
