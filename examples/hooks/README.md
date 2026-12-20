@@ -39,7 +39,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"git push --force"}}' | python
 echo '{"toolName":"bash","toolArgs":{"command":"ls"}}' | python3 .github/hooks/guard.py
 ```
 
-Then ask the agent to do something it should block, such as "show me the contents of .env", and confirm it is refused with the guard's reason.
+Then ask the agent to do something it should block, such as "show me the contents of .env", and confirm it is refused with the guard's reason. For a full test in a scratch project, including a wrong `guard.py` path and both configs in one project, follow the [live test of the example guard hooks](../../docs/COMPATIBILITY-TESTS.md#live-test-of-the-example-guard-hooks) and record the results there.
 
 ## Limits
 
