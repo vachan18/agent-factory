@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- A manual test for GitHub Copilot in `docs/COMPATIBILITY-TESTS.md`: step-by-step checks in VS Code and Copilot CLI of whether a skill installed by `adopt.py` is discovered, loaded for a matching prompt, and left unused for an unrelated one, at both `.agents/skills/` and `.github/skills/`, with a results table. VS Code's skills reference lists only `.github/skills/` for Copilot, while `adopt.py` installs to `.agents/skills/`; the test checks which one VS Code reads.
+
 ## 0.3.0 - 2026-12-20
 
 ### Added
