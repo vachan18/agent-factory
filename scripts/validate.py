@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 SKILL_INDEX_PATTERN = re.compile(r"^- `([^`]+)`\s*$")
+REQUIRED_SKILL_SECTIONS = ("When to use", "Example", "Done when")
 
 
 def without_fenced_code(text: str) -> str:
@@ -79,6 +80,23 @@ def validate_links(files: list[Path], errors: list[str]) -> None:
                     )
 
 
+def validate_skill_sections(relative: Path, body: str, errors: list[str]) -> None:
+    """Require the sections every skill needs; headings inside code blocks do not count."""
+    headings = [
+        line[3:].strip().lower()
+        for line in without_fenced_code(body).splitlines()
+        if line.startswith("## ")
+    ]
+    for section in REQUIRED_SKILL_SECTIONS:
+        if section.lower() not in headings:
+            errors.append(f"{relative}: missing required section '## {section}'.")
+    if not any("boundaries" in heading or "safety" in heading for heading in headings):
+        errors.append(
+            f"{relative}: missing required section '## Boundaries' "
+            "(a heading containing 'boundaries' or 'safety')."
+        )
+
+
 def validate_skills(errors: list[str]) -> None:
     skill_root = ROOT / ".agents" / "skills"
     skill_files = sorted(skill_root.glob("*/SKILL.md"))
@@ -130,6 +148,7 @@ def validate_skills(errors: list[str]) -> None:
             errors.append(f"{relative}: description exceeds 1024 characters.")
         if not any(line.startswith("# ") for line in lines[closing + 1 :]):
             errors.append(f"{relative}: skill body requires a Markdown title.")
+        validate_skill_sections(relative, "\n".join(lines[closing + 1 :]), errors)
         if name:
             names.append(name)
 
