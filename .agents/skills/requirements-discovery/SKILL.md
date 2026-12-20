@@ -1,13 +1,21 @@
 ---
 name: requirements-discovery
-description: Elicits and refines product requirements from an idea, user request, or business problem. Use when clarifying users, workflows, functional or non-functional needs, constraints, success measures, and open questions before design or implementation.
+description: Elicits and refines product requirements from an idea, user request, or business problem. Use when clarifying users, workflows, functional or non-functional needs, constraints, success measures, and open questions before design or implementation. Not for small, already well-defined code changes.
 ---
 
 # Requirements discovery
 
+## When to use
+
+- Turning an idea, request, or business problem into reviewable requirements.
+- A request is vague about who the users are, what success looks like, or what is in scope.
+- Requirements exist but conflict, cannot be tested, or mix outcomes with solutions.
+
+Do not use it for small changes whose behavior is already clear, such as a bug fix with a known expected result. Once requirements are approved, move to `specification-design`.
+
 ## Inputs
 
-User/stakeholder request, available product evidence, project context, known constraints, and the requirements template.
+User or stakeholder request, available product evidence, project context, known constraints, and the requirements template when available.
 
 ## Workflow
 
@@ -15,9 +23,28 @@ User/stakeholder request, available product evidence, project context, known con
 2. Separate user outcomes from proposed implementation. Capture exclusions, assumptions, dependencies, and conflicting stakeholder needs.
 3. Draft functional requirements as observable behaviors and non-functional requirements as measurable targets with conditions and measurement methods.
 4. Identify business, privacy, security, accessibility, regulatory, operational, and AI-specific constraints where relevant.
-5. Define measurable success criteria and acceptance checks; use stable IDs when downstream design/tests need traceability.
+5. Define measurable success criteria and acceptance checks; use stable IDs when downstream design or tests need traceability.
 6. List unresolved decisions with an owner and resolution trigger. Do not fill gaps with invented facts.
 7. Present the draft for stakeholder review; do not mark it approved on the stakeholder's behalf.
+
+## Example
+
+Weak requirement, which mixes a solution with an unmeasurable goal:
+
+```text
+Add Redis caching so the dashboard is fast.
+```
+
+Reviewable requirements:
+
+```text
+REQ-004 The dashboard shows the signed-in user's last 30 days of orders.
+NFR-002 The dashboard loads in under 2 s at the 95th percentile for accounts with
+        up to 10,000 orders, measured by real-user monitoring over 7 days.
+        Baseline: unknown; owner: Platform team to measure by sprint 3.
+Out of scope: changing how orders are stored.
+Note: caching is one possible design; the choice belongs in the specification.
+```
 
 ## Output
 
@@ -25,16 +52,24 @@ Use `templates/requirements.md` when it is available in the current project or A
 
 If the template is unavailable, produce a reviewable requirements document with:
 
-- Problem, users/stakeholders, desired outcome, and supporting evidence.
+- Problem, users and stakeholders, desired outcome, and supporting evidence.
 - In-scope and out-of-scope work, assumptions, and dependencies.
 - Observable functional requirements with priorities and acceptance checks.
-- Measurable non-functional targets with workload/conditions and measurement method.
+- Measurable non-functional targets with workload or conditions and measurement method.
 - Business, technical, privacy, security, regulatory, and AI-specific constraints that apply.
 - Success measures with baseline, target, data source, owner, and review cadence.
 - Open questions with decision owner and resolution trigger.
 - Approval status and relevant change history.
 
 Include a concise list of decisions needed to proceed. Mark unknowns instead of inventing facts.
+
+## Done when
+
+- Each functional requirement describes observable behavior and has an acceptance check.
+- Each non-functional requirement has a number, the conditions it applies under, and how it is measured, or is marked as discovery work.
+- In-scope and out-of-scope lists are both present.
+- Every unknown is listed as an open question with an owner, not filled with a guess.
+- The document is marked as a draft for stakeholder review, not as approved.
 
 ## Safety and quality boundaries
 

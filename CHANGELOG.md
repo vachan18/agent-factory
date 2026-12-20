@@ -10,8 +10,12 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - This changelog.
 - Tests for `scripts/validate.py`.
 
+- All 11 skills now have when-to-use and when-not-to-use guidance, a weak-versus-reviewable example, and a "Done when" checklist. `api-design`, `database-design`, and `ui-ux-accessibility` also gained a full output checklist.
+- The validator rejects unquoted frontmatter values that contain `: `, which are invalid YAML.
+
 ### Fixed
 
+- The `karpathy-guidelines` description was invalid YAML (an unquoted `: `); it is now quoted.
 - The validator reported the wrong line for link errors that came after a code block.
 - The validator accepted a skill whose multi-line `description: >` had no text. Multi-line descriptions are now read in full, and empty ones are rejected.
 - `CLAUDE.md` told Claude Code to read skills from `.agents/skills/`, but `adopt.py` installs Claude Code skills in `.claude/skills/`.
