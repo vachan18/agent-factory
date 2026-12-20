@@ -11,7 +11,7 @@ description: Designs or runs software tests and AI system evaluations with measu
 - Setting or checking a release gate.
 - Reporting test or evaluation results that others will rely on.
 
-Do not use it to debug one known failing test; fix the cause first, then use this skill to add the regression test.
+Do not use it to debug one known failing test; use `debugging` to find and fix the cause, then use this skill if the wider test plan needs to change.
 
 ## Workflow
 

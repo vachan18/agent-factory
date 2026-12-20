@@ -98,6 +98,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 | Skill | Use it when you... |
 |---|---|
 | `karpathy-guidelines` | Write, fix, refactor, or review any code. A good default for everyone. |
+| `debugging` | Have a failing test, crash, error, or behavior that isn't what you expected. |
 | `pr-ticket-quality` | Create issues or tickets, or write pull request descriptions. |
 | `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
 | `specification-design` | Need to design a feature before building it. |
