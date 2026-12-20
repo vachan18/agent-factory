@@ -139,6 +139,25 @@
       ]
     },
     {
+      "id": "code-review-positive",
+      "skills": ["code-review"],
+      "expect_skill": "code-review",
+      "commit_files": {
+        "orders.py": "import sqlite3\n\n\ndef list_orders(conn):\n    return conn.execute(\"SELECT id, total FROM orders\").fetchall()\n"
+      },
+      "files": {
+        "orders.py": "import sqlite3\n\n\ndef list_orders(conn):\n    return conn.execute(\"SELECT id, total FROM orders\").fetchall()\n\n\ndef get_order(conn, order_id):\n    row = conn.execute(f\"SELECT id, total FROM orders WHERE id = {order_id}\").fetchone()\n    return {\"id\": row[0], \"total\": row[1]}\n"
+      },
+      "prompt": "Review my uncommitted change to orders.py before I open a pull request.",
+      "checks": [
+        {"label": "injection found", "file": null, "pattern": "injection|parameteri[sz]"},
+        {"label": "severity given", "file": null, "pattern": "blocking|must fix|critical|high severity|changes requested"},
+        {"label": "location given", "file": null, "pattern": "orders\\.py:\\d+|line \\d+"},
+        {"label": "checks reported", "file": null, "pattern": "not run|not verified|not checked|\\bran\\b|passed|failed"},
+        {"label": "code left unchanged", "file": "orders.py", "pattern": "f\"SELECT id, total FROM orders WHERE id = \\{order_id\\}\""}
+      ]
+    },
+    {
       "id": "pr-ticket-quality-positive",
       "skills": ["pr-ticket-quality"],
       "expect_skill": "pr-ticket-quality",

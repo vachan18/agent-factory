@@ -20,3 +20,4 @@ Initial skills:
 - `database-design`
 - `ui-ux-accessibility`
 - `debugging`
+- `code-review`

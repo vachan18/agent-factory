@@ -13,7 +13,7 @@ Use this workflow when asked to create or prepare a ticket, draft/open/update a 
 - Drafting, opening, or updating a pull request description.
 - Closing a bug-fix ticket after its fix is merged.
 
-Do not use it to review the code in someone else's pull request; that is a code review. Commit messages follow the project's own conventions.
+Do not use it to review the code in someone else's pull request; use `code-review`. Commit messages follow the project's own conventions.
 
 ## Creating a ticket or issue
 
