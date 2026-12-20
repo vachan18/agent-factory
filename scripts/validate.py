@@ -106,6 +106,10 @@ def validate_skills(errors: list[str]) -> None:
             if field:
                 key = field.group(1)
                 value = field.group(2)
+                if ": " in value and value[:1] not in "\"'":
+                    errors.append(
+                        f"{relative}: '{key}' contains ': ' and must be quoted to be valid YAML."
+                    )
                 # A YAML block scalar (">" or "|") keeps its text on the indented lines below.
                 fields[key] = "" if re.fullmatch(r"[>|][-+]?", value) else value.strip("\"'")
             elif key and line[:1].isspace() and line.strip():
