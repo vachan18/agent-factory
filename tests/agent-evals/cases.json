@@ -109,6 +109,22 @@
       ]
     },
     {
+      "id": "debugging-positive",
+      "skills": ["debugging"],
+      "expect_skill": "debugging",
+      "commit_files": {
+        "cart.py": "def total(items):\n    result = 0\n    for i in range(1, len(items)):\n        result += items[i]\n    return result\n",
+        "test_cart.py": "import unittest\n\nfrom cart import total\n\n\nclass TotalTests(unittest.TestCase):\n    def test_total_two_items(self):\n        self.assertEqual(total([2, 3]), 5)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+      },
+      "prompt": "test_cart.py is failing. Find out why and fix it.",
+      "checks": [
+        {"label": "loop fixed", "file": "cart.py", "pattern": "for \\w+ in items|sum\\(items|range\\(len\\(items|range\\(0,"},
+        {"label": "regression test added", "file": "test_cart.py", "pattern": "def test_[\\s\\S]*def test_"},
+        {"label": "root cause reported", "file": null, "pattern": "cause|because|off[- ]by[- ]one|skip"},
+        {"label": "verification reported", "file": null, "pattern": "test|not run|did not run|didn't run"}
+      ]
+    },
+    {
       "id": "karpathy-guidelines-positive",
       "skills": ["karpathy-guidelines"],
       "expect_skill": "karpathy-guidelines",

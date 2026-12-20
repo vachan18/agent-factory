@@ -11,6 +11,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - A getting-started guide for newcomers, linked from the README. The validator fails when its skill or template tables don't match the repository, and `AGENTS.md` tells agents to update it in the same change.
 - Tests for `scripts/validate.py`.
 - `scripts/agent_eval.py` and `tests/agent-evals/cases.json`: a runner that checks whether Claude Code discovers, loads and follows each skill. It previews by default and caps the cost of each live run. The first recorded run is in `docs/COMPATIBILITY-TESTS.md`.
+- `debugging` skill: reproduce, isolate, find the root cause, write a failing test, fix, and verify. Listed in the skill index and getting-started guide, with an eval case.
 
 - All 11 skills now have when-to-use and when-not-to-use guidance, a weak-versus-reviewable example, and a "Done when" checklist. `api-design`, `database-design`, and `ui-ux-accessibility` also gained a full output checklist.
 - The validator rejects unquoted frontmatter values that contain `: `, which are invalid YAML.

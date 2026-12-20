@@ -19,3 +19,4 @@ Initial skills:
 - `api-design`
 - `database-design`
 - `ui-ux-accessibility`
+- `debugging`
