@@ -30,9 +30,10 @@ def without_fenced_code(text: str) -> str:
             elif token[0] == fence_character and len(token) >= fence_length:
                 fence_character = None
                 fence_length = 0
+            visible_lines.append("")
             continue
-        if fence_character is None:
-            visible_lines.append(line)
+        # Blank out code lines instead of dropping them, so line numbers stay true.
+        visible_lines.append(line if fence_character is None else "")
     return "\n".join(visible_lines)
 
 
@@ -99,10 +100,16 @@ def validate_skills(errors: list[str]) -> None:
             continue
 
         fields = {}
+        key = None
         for line in lines[1:closing]:
             field = re.match(r"^([A-Za-z][A-Za-z0-9_-]*):\s*(.*?)\s*$", line)
             if field:
-                fields[field.group(1)] = field.group(2).strip("\"'")
+                key = field.group(1)
+                value = field.group(2)
+                # A YAML block scalar (">" or "|") keeps its text on the indented lines below.
+                fields[key] = "" if re.fullmatch(r"[>|][-+]?", value) else value.strip("\"'")
+            elif key and line[:1].isspace() and line.strip():
+                fields[key] = f"{fields[key]} {line.strip()}".strip()
 
         name = fields.get("name", "")
         description = fields.get("description", "")
