@@ -8,9 +8,11 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - `scripts/trace_check.py`: reports traceability gaps in a project. Every `REQ-###` in `requirements.md` needs a row in `spec.md` with a `DES`, `AC` and `TEST`; every `REQ-###` in `spec.md` must be defined in `requirements.md`; every `THR-###` in `security-threat-model.md` needs a control or an owner. It reads only and exits with 1 when it finds a gap.
 - Example guard hooks (`examples/hooks/`) for Claude Code and GitHub Copilot. `guard.py` blocks destructive shell commands, access to secret files, and changes to the hook configuration, with install and test steps and its limits. Not installed by `adopt.py`.
+- `scripts/check_updates.py`: reports which skills and instructions a project copied are out of date. It compares the project's copy, the hash recorded at adoption, and the factory's file, and reports each as outdated, edited locally, changed on both sides, new in the factory, missing, or removed from the factory. Projects without a record get a plain comparison. It reads only and exits with 1 when something needs action.
 
 ### Changed
 
+- `adopt.py --apply` records the skills and instructions it copies, with the factory version and a line-ending-independent hash of each file, in `.agent-factory.json` in the project. Templates copied with `--templates` are not recorded, because they become the project's own documents. An unreadable record stops `adopt.py` before it copies anything.
 - The validator requires content under each required skill section, not just the heading. Blank lines, subheadings and HTML comments do not count; a code block does.
 - The validator's action-pin check now follows the YAML forms workflows use: it ignores `uses:` text inside `run: |` scripts, and checks `uses:` values on the next line, in `|`/`>` blocks, and inside `{ ... }` mappings.
 

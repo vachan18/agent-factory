@@ -33,6 +33,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Agent instructions |
 | [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
+| [`scripts/check_updates.py`](../scripts/check_updates.py) | A check that tells you which copied skills and instructions are out of date |
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, and threats without a control or owner |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
@@ -80,6 +81,7 @@ What lands in your project:
 - The skills you chose. Claude Code skills go to `.claude/skills/`, and Copilot skills go to `.agents/skills/`.
 - `docs/` and `templates/` reference copies that the instructions point to.
 - `requirements.md` at the project root, ready to fill in.
+- `.agent-factory.json`, a record of the skills and instructions copied and the factory version. Commit it: `check_updates.py` uses it later to tell you which copies are out of date.
 
 ### 5. Review and commit
 
