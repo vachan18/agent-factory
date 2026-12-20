@@ -13,7 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 SKILL_INDEX_PATTERN = re.compile(r"^- `([^`]+)`\s*$")
 REQUIRED_SKILL_SECTIONS = ("When to use", "Example", "Done when")
-USES_PATTERN = re.compile(r"""^\s*(?:-\s+)?uses:\s*['"]?([^'"\s#]+)""")
+USES_KEY = re.compile(r"(?:^\s*(?:-\s+)?|[{,]\s*)uses:(.*)$")
+EMPTY_OR_BLOCK_VALUE = re.compile(r"^\s*(?:[|>][-+0-9]*)?\s*(?:#.*)?$")
+ACTION_VALUE = re.compile(r"""^\s*['"]?([^'"\s#,}]+)""")
+BLOCK_SCALAR = re.compile(r":\s*[|>][-+0-9]*\s*(?:#.*)?$")
 PINNED_ACTION_PATTERN = re.compile(r"@[0-9a-f]{40}$")
 
 
@@ -82,21 +85,36 @@ def validate_links(files: list[Path], errors: list[str]) -> None:
                     )
 
 
+def skill_sections(body: str) -> list[tuple[str, list[str]]]:
+    """Split a skill body into (## heading, lines under it); headings inside code blocks do not count."""
+    sections: list[tuple[str, list[str]]] = []
+    for visible, line in zip(without_fenced_code(body).splitlines(), body.splitlines()):
+        if visible.startswith("## "):
+            sections.append((visible[3:].strip(), []))
+        elif sections:
+            sections[-1][1].append(line)
+    return sections
+
+
+def has_content(lines: list[str]) -> bool:
+    """True when a section holds more than blank lines, subheadings, and HTML comments."""
+    text = re.sub(r"<!--.*?-->", "", "\n".join(lines), flags=re.DOTALL)
+    return any(line.strip() and not re.match(r"#{1,6}\s", line.lstrip()) for line in text.splitlines())
+
+
 def validate_skill_sections(relative: Path, body: str, errors: list[str]) -> None:
-    """Require the sections every skill needs; headings inside code blocks do not count."""
-    headings = [
-        line[3:].strip().lower()
-        for line in without_fenced_code(body).splitlines()
-        if line.startswith("## ")
-    ]
-    for section in REQUIRED_SKILL_SECTIONS:
-        if section.lower() not in headings:
-            errors.append(f"{relative}: missing required section '## {section}'.")
-    if not any("boundaries" in heading or "safety" in heading for heading in headings):
-        errors.append(
-            f"{relative}: missing required section '## Boundaries' "
-            "(a heading containing 'boundaries' or 'safety')."
-        )
+    """Require the sections every skill needs, each with content under its heading."""
+    sections = skill_sections(body)
+    for name in (*REQUIRED_SKILL_SECTIONS, "Boundaries"):
+        if name == "Boundaries":
+            found = [(h, lines) for h, lines in sections if "boundaries" in h.lower() or "safety" in h.lower()]
+        else:
+            found = [(h, lines) for h, lines in sections if h.lower() == name.lower()]
+        if not found:
+            hint = " (a heading containing 'boundaries' or 'safety')" if name == "Boundaries" else ""
+            errors.append(f"{relative}: missing required section '## {name}'{hint}.")
+        elif not any(has_content(lines) for _, lines in found):
+            errors.append(f"{relative}: section '## {found[0][0]}' is empty.")
 
 
 def validate_skills(errors: list[str]) -> None:
@@ -204,16 +222,53 @@ def validate_getting_started(errors: list[str]) -> None:
             errors.append(f"docs/GETTING-STARTED.md: '{heading}' table lists unknown {kind}: {name}.")
 
 
+def indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def workflow_uses(text: str) -> list[tuple[int, str]]:
+    """Return (line number, action) for every `uses:` key in a workflow.
+
+    Without a YAML library, this follows the YAML forms workflows use: block scalars such as
+    `run: |` are skipped (their text is a script, not keys), a `uses:` value may sit on the next,
+    more-indented line or in a `|`/`>` block, and `uses:` may appear inside a `{ ... }` mapping.
+    """
+    lines = text.splitlines()
+    found: list[tuple[int, str]] = []
+    skip_deeper_than: int | None = None
+    index = 0
+    while index < len(lines):
+        line, number = lines[index], index + 1
+        index += 1
+        if skip_deeper_than is not None:
+            if not line.strip() or indent_of(line) > skip_deeper_than:
+                continue
+            skip_deeper_than = None
+        if line.lstrip().startswith("#"):
+            continue
+        match = USES_KEY.search(line)
+        if match:
+            value = match.group(1)
+            if EMPTY_OR_BLOCK_VALUE.match(value):
+                while index < len(lines) and not lines[index].strip():
+                    index += 1
+                value = ""
+                if index < len(lines) and indent_of(lines[index]) > indent_of(line):
+                    value = lines[index]
+                    index += 1
+            action = ACTION_VALUE.match(value)
+            if action:
+                found.append((number, action.group(1)))
+        elif BLOCK_SCALAR.search(line):
+            skip_deeper_than = indent_of(line)
+    return found
+
+
 def validate_workflow_pins(errors: list[str]) -> None:
     """Require third-party GitHub Actions to be pinned to a full commit SHA, not a movable tag."""
     workflows = ROOT / ".github" / "workflows"
     for workflow in sorted([*workflows.glob("*.yml"), *workflows.glob("*.yaml")]):
-        lines = workflow.read_text(encoding="utf-8").splitlines()
-        for line_number, line in enumerate(lines, start=1):
-            match = USES_PATTERN.match(line)
-            if not match:
-                continue
-            action = match.group(1)
+        for line_number, action in workflow_uses(workflow.read_text(encoding="utf-8")):
             if action.startswith(("./", "docker://")) or PINNED_ACTION_PATTERN.search(action):
                 continue
             errors.append(

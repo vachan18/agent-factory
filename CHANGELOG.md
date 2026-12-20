@@ -9,6 +9,11 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - `scripts/trace_check.py`: reports traceability gaps in a project. Every `REQ-###` in `requirements.md` needs a row in `spec.md` with a `DES`, `AC` and `TEST`; every `REQ-###` in `spec.md` must be defined in `requirements.md`; every `THR-###` in `security-threat-model.md` needs a control or an owner. It reads only and exits with 1 when it finds a gap.
 - Example guard hooks (`examples/hooks/`) for Claude Code and GitHub Copilot. `guard.py` blocks destructive shell commands, access to secret files, and changes to the hook configuration, with install and test steps and its limits. Not installed by `adopt.py`.
 
+### Changed
+
+- The validator requires content under each required skill section, not just the heading. Blank lines, subheadings and HTML comments do not count; a code block does.
+- The validator's action-pin check now follows the YAML forms workflows use: it ignores `uses:` text inside `run: |` scripts, and checks `uses:` values on the next line, in `|`/`>` blocks, and inside `{ ... }` mappings.
+
 ## 0.2.0 - 2026-12-20
 
 ### Added
