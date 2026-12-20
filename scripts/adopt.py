@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Safely copy selected Agent Factory artifacts into an existing project."""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+
+FACTORY_ROOT = Path(__file__).resolve().parents[1]
+TEMPLATES = {
+    "requirements": ("templates/requirements.md", "requirements.md"),
+    "specification": ("templates/specification.md", "spec.md"),
+    "context-map": ("templates/context-map.md", "context-map.md"),
+    "handoff": ("templates/handoff.md", "handoff.md"),
+    "agent-execution": ("templates/agent-execution.md", "agent-execution.md"),
+    "test-evaluation": ("templates/test-evaluation.md", "test-evaluation.md"),
+    "security-threat-model": (
+        "templates/security-threat-model.md",
+        "security-threat-model.md",
+    ),
+}
+AGENTS = ("copilot", "claude-code")
+INSTRUCTION_BUNDLE = (
+    ("AGENTS.md", "AGENTS.md"),
+    ("docs/AI-SDLC.md", "docs/AI-SDLC.md"),
+    ("docs/ARTIFACT-MATRIX.md", "docs/ARTIFACT-MATRIX.md"),
+    ("templates/requirements.md", "templates/requirements.md"),
+    ("templates/specification.md", "templates/specification.md"),
+    ("templates/context-map.md", "templates/context-map.md"),
+    ("templates/handoff.md", "templates/handoff.md"),
+    ("templates/agent-execution.md", "templates/agent-execution.md"),
+    ("templates/test-evaluation.md", "templates/test-evaluation.md"),
+    ("templates/security-threat-model.md", "templates/security-threat-model.md"),
+)
+AGENT_INSTRUCTIONS = {
+    "copilot": (".github/copilot-instructions.md", ".github/copilot-instructions.md"),
+    "claude-code": ("CLAUDE.md", "CLAUDE.md"),
+}
+
+
+@dataclass(frozen=True)
+class Artifact:
+    source: Path
+    destination: Path
+    is_directory: bool = False
+
+
+def build_parser() -> argparse.ArgumentParser:
+    skill_names = sorted(
+        path.name
+        for path in (FACTORY_ROOT / ".agents" / "skills").iterdir()
+        if path.is_dir()
+    )
+    parser = argparse.ArgumentParser(
+        description=(
+            "Copy selected templates, skills, or agent instructions into an existing "
+            "project. This command previews changes by default and never overwrites "
+            "existing destinations."
+        ),
+        epilog=(
+            "Example: python scripts/adopt.py C:\\work\\my-app --agent copilot "
+            "--skills api-design --templates requirements specification --apply"
+        ),
+    )
+    parser.add_argument("target", type=Path, help="existing project directory")
+    parser.add_argument(
+        "--agent",
+        action="append",
+        choices=AGENTS,
+        help="agent destination for skills/instructions; repeat for multiple agents",
+    )
+    parser.add_argument(
+        "--skills",
+        nargs="+",
+        choices=skill_names,
+        metavar="SKILL",
+        help="skill names to copy",
+    )
+    parser.add_argument(
+        "--templates",
+        nargs="+",
+        choices=sorted(TEMPLATES),
+        metavar="TEMPLATE",
+        help="template names to copy to project-root filenames",
+    )
+    parser.add_argument(
+        "--instructions",
+        action="store_true",
+        help="copy shared instructions, the selected agent adapter, and their guidance bundle",
+    )
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="perform the copies (without this flag, only preview them)",
+    )
+    return parser
+
+
+def build_artifacts(args: argparse.Namespace) -> list[Artifact]:
+    artifacts: list[Artifact] = []
+    agents = list(dict.fromkeys(args.agent or []))
+
+    if args.instructions:
+        for source, destination in INSTRUCTION_BUNDLE:
+            artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination)))
+        for agent in agents:
+            source, destination = AGENT_INSTRUCTIONS[agent]
+            artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination)))
+
+    if args.skills:
+        for agent in agents:
+            base = ".agents/skills" if agent == "copilot" else ".claude/skills"
+            for name in args.skills:
+                artifacts.append(
+                    Artifact(
+                        FACTORY_ROOT / ".agents" / "skills" / name,
+                        Path(base) / name,
+                        is_directory=True,
+                    )
+                )
+
+    if args.templates:
+        for name in args.templates:
+            source, destination = TEMPLATES[name]
+            artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination)))
+
+    return artifacts
+
+
+def validate_source(source_path: Path, parser: argparse.ArgumentParser) -> Path:
+    if source_path.is_symlink():
+        parser.error(f"factory source must not be a symbolic link: {source_path}")
+    has_nested_symlink = source_path.is_dir() and any(
+        path.is_symlink() for path in source_path.rglob("*")
+    )
+    if has_nested_symlink:
+        parser.error(f"factory directory contains a symbolic link: {source_path}")
+
+    source = source_path.resolve()
+    if not source.is_relative_to(FACTORY_ROOT):
+        parser.error(f"factory source escapes the repository: {source_path}")
+    if not source.exists():
+        raise FileNotFoundError(f"Factory source artifact is missing: {source_path}")
+    return source
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not (args.skills or args.templates or args.instructions):
+        parser.error("select at least one of --skills, --templates, or --instructions")
+    if args.instructions and not args.agent:
+        parser.error("--instructions requires at least one --agent")
+    if args.skills and not args.agent:
+        parser.error("--skills requires at least one --agent")
+    if args.agent and not (args.skills or args.instructions):
+        parser.error("--agent requires --skills or --instructions")
+
+    target = args.target.expanduser().resolve()
+    if not target.is_dir():
+        parser.error("target must be an existing project directory")
+    if target == FACTORY_ROOT or target.is_relative_to(FACTORY_ROOT):
+        parser.error(
+            "target must not be the Agent Factory directory or one of its subdirectories"
+        )
+
+    artifacts = build_artifacts(args)
+    copied = 0
+    skipped = 0
+    planned = 0
+
+    for artifact in artifacts:
+        source = validate_source(artifact.source, parser)
+        destination = target / artifact.destination
+        resolved_destination = destination.resolve()
+        if not resolved_destination.is_relative_to(target):
+            parser.error(
+                f"destination escapes the target directory: {artifact.destination}"
+            )
+        if destination.exists() or destination.is_symlink():
+            print(f"SKIP (already exists): {artifact.destination}")
+            skipped += 1
+            continue
+
+        if not args.apply:
+            print(f"WOULD COPY: {artifact.destination}")
+            planned += 1
+            continue
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if artifact.is_directory:
+            shutil.copytree(source, destination)
+        else:
+            shutil.copy2(source, destination)
+        print(f"COPIED: {artifact.destination}")
+        copied += 1
+
+    if not args.apply:
+        print("Dry run only. Add --apply to copy the listed artifacts.")
+        print(f"Summary: {planned} planned, {skipped} skipped.")
+    else:
+        print(f"Summary: {copied} copied, {skipped} skipped.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

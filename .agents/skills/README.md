@@ -1,0 +1,21 @@
+# Agent Factory skills
+
+Skills are focused workflows loaded when relevant. Keep the description and instructions scoped; do not treat a skill as a substitute for project-specific requirements, approved architecture, or enforced security controls.
+
+This library uses the open `SKILL.md` folder pattern. Product discovery differs: verify the supported project skill directory for the agent and client surface. For example, Copilot documents `.agents/skills`, while Claude Code documents `.claude/skills`; see [agent compatibility](../../docs/AGENT-COMPATIBILITY.md).
+
+Skills that mention factory templates include a standalone output fallback. Use a template only when it is available in the current project or factory checkout. Discovery and automatic selection are best-effort; do not treat a skill as a mandatory policy gate.
+
+Initial skills:
+
+- `karpathy-guidelines`
+- `requirements-discovery`
+- `specification-design`
+- `context-engineering`
+- `harness-engineering`
+- `testing-evaluation`
+- `ai-security-threat-modeling`
+- `pr-ticket-quality`
+- `api-design`
+- `database-design`
+- `ui-ux-accessibility`

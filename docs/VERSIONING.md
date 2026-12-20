@@ -1,0 +1,23 @@
+# Versioning and updates
+
+The current factory content version is recorded in the root `VERSION` file. Once this folder is published as a repository, create a matching Git tag for each released version.
+
+## Version policy
+
+Use semantic versioning for the factory content:
+
+- **Patch**: clarify wording, fix broken links, or correct errors without changing intended behavior or document structure.
+- **Minor**: add skills, templates, optional guidance, or non-breaking lifecycle improvements.
+- **Major**: remove/rename supported artifacts, change adoption or precedence expectations, or introduce other changes likely to invalidate project-local adaptations.
+
+Until version `1.0.0`, expect content and paths to evolve. Projects should record the adopted tag or commit SHA and local deviations; do not rely on an unpinned moving branch as their source of truth.
+
+## Update procedure
+
+1. Review the release notes/diff and identify changed guidance, templates, skills, and adapters.
+2. Compare against project-local edits before adopting any file.
+3. Merge only relevant changes, preserving project decisions and history.
+4. Revalidate the project’s agent discovery paths and run relevant tests/evaluations/security checks.
+5. Update the recorded factory version and document any intentional divergence.
+
+The factory includes a local, non-overwriting adoption CLI, but no automatic updater, migration runner, or runtime-enforced compatibility check. Adoption is a reviewed copy operation; it does not keep project copies synchronized with future factory releases.

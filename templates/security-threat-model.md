@@ -1,0 +1,75 @@
+# AI system security and threat model
+
+> Owner: [name/role]  
+> Status: Draft | Reviewed | Accepted | Superseded  
+> Last reviewed: [YYYY-MM-DD]  
+> Related specification: [link/version]
+
+## 1. System and assets
+
+- Purpose and deployment environment:
+- Data/assets and classification:
+- Users, operators, providers, and third parties:
+- Model(s), prompts, retrieval sources, tools, and external actions:
+
+## 2. Trust boundaries and data flows
+
+Add a diagram and describe where user input, retrieved content, model output, tools, secrets, and sensitive data cross a boundary. Identify who can read, write, invoke, approve, and audit each component.
+
+## 3. Threat and abuse cases
+
+Consider at least the relevant cases below; mark non-applicable with rationale.
+
+| ID | Asset/boundary | Threat or abuse case | Likelihood/impact | Existing control | Gap/owner |
+|---|---|---|---|---|---|
+| THR-001 | | Prompt injection / instruction override | | | |
+| THR-002 | | Unauthorized tool/action or privilege escalation | | | |
+| THR-003 | | Sensitive data disclosure or unsafe retention | | | |
+| THR-004 | | Untrusted retrieval/output influencing decisions | | | |
+| THR-005 | | Dependency, model, or supply-chain compromise | | | |
+| THR-006 | | Abuse, denial of service, or unexpected cost | | | |
+
+## 4. Required controls and evidence
+
+| ID | Control | Implementation owner | Verification/evidence | Status |
+|---|---|---|---|---|
+| CTRL-001 | Least privilege for tools, identities, and data | | | |
+| CTRL-002 | Sandbox/isolation and bounded execution | | | |
+| CTRL-003 | Secrets management and data minimization | | | |
+| CTRL-004 | Dependency and static analysis checks | | | |
+| CTRL-005 | Prompt-injection-aware handling of untrusted content | | | |
+| CTRL-006 | Human approval for high-impact actions | | | |
+| CTRL-007 | Safe audit logging, monitoring, and incident response | | | |
+
+Do not treat prompt wording as an authorization control. Enforce access and approval in the runtime, identity layer, CI, or deployment platform.
+
+## 5. Privacy and data handling
+
+- Data collected and purpose:
+- Data sent to model/provider/tools:
+- Retention, deletion, residency, and access:
+- Redaction/minimization and consent:
+- Telemetry and audit-log protections:
+
+## 6. Security verification
+
+| Check | Method/tool | Frequency/gate | Evidence/result |
+|---|---|---|---|
+| Threat-specific tests | | | |
+| Dependency/SBOM scanning | | | |
+| Static analysis/secrets scanning | | | |
+| Access-control and sandbox tests | | | |
+| Prompt-injection/abuse evaluation | | | |
+
+## 7. Incident and recovery plan
+
+- Detection and escalation owner:
+- Containment/disable/rollback mechanism:
+- Evidence preservation and notification obligations:
+- Recovery and post-incident review:
+
+## 8. Residual risk and approval
+
+| Risk ID | Residual risk | Mitigation or rationale | Accepting authority | Review trigger/date |
+|---|---|---|---|---|
+| | | | | |

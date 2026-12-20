@@ -1,0 +1,35 @@
+# Agent compatibility
+
+The canonical guidance is `AGENTS.md`, the lifecycle documents in `docs/`, templates in `templates/`, and skills in `.agents/skills/`. Agent-specific files are thin entry points; their presence does not prove that a particular client loads or activates them.
+
+## Supported paths and evidence status
+
+| Agent/client | Repository instructions | Skill locations | Current evidence |
+|---|---|---|---|
+| GitHub Copilot | `.github/copilot-instructions.md`; Copilot also documents `AGENTS.md` for agents | Project: `.github/skills/`, `.claude/skills/`, `.agents/skills/`. Personal: `~/.agents/skills/` or `~/.copilot/skills/`. | Paths checked against official documentation. Automatic activation has not been smoke-tested in a Copilot client. |
+| Claude Code | `CLAUDE.md` and supported `AGENTS.md` files | Project: `.claude/skills/`. Personal: `~/.claude/skills/`. | Paths checked against official documentation. Automatic activation has not been smoke-tested in Claude Code. |
+
+Use the [compatibility test matrix](COMPATIBILITY-TESTS.md) to verify actual client behavior. “Documented path” means the product documentation describes that location; it does not mean Agent Factory has tested every client or version.
+
+## What “automatic” means
+
+- Skill discovery means the client can see a skill in a supported location.
+- Skill activation is generally a model/client decision and may be best-effort; it is not guaranteed for every matching prompt.
+- A repository rule or instruction file is still prompt context, not a technical authorization boundary.
+- Use CI, required reviews, runtime permissions, or platform controls when behavior must be mandatory.
+
+## Compatibility principles
+
+- Verify current official documentation and test the actual version/surface before publishing a compatibility claim.
+- Keep always-loaded entry points short. Link to detail rather than copying the whole library into every prompt.
+- If an agent does not discover a skill automatically, either copy it to a documented supported path or explicitly direct the agent to read the relevant skill.
+- Skills that reference factory templates must define a standalone output fallback; users may install the skill without installing the factory templates.
+- Avoid symlinks as the only distribution mechanism; they can be fragile across Windows, Git hosting, remote agents, and archive downloads.
+- Keep the canonical skill in Agent Factory. Personal copies of `karpathy-guidelines` and `pr-ticket-quality` currently exist in supported local skill folders and must be kept in sync manually until an updater exists.
+
+## Official documentation checked
+
+- [GitHub Copilot repository instructions](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions)
+- [GitHub Copilot agent skills](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)
+- [Claude Code memory and instruction files](https://code.claude.com/docs/en/memory)
+- [Claude Code skills](https://code.claude.com/docs/en/skills)

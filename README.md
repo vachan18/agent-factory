@@ -1,0 +1,53 @@
+# Agent Factory
+
+Agent Factory is a versioned library of AI-assisted software-development lifecycle guidance, project-document templates, and task-specific skills. It helps teams create consistent project context without pretending that one generic specification can describe every project.
+
+## What this repository provides
+
+- A six-stage AI-SDLC workflow: assisted requirements, specification-driven design, context engineering, agentic development and harness guidance, continuous testing and evaluation, and AI safety/security.
+- Copy-and-customize templates for project-specific artifacts.
+- A small set of progressive-disclosure skills under `.agents/skills/`.
+- Thin agent entry points for GitHub Copilot and Claude Code.
+- A safe adoption CLI for copying selected skills, templates, and instructions into an existing project.
+- A documented release/versioning policy in [VERSIONING.md](docs/VERSIONING.md).
+
+It does **not** automatically install or update itself in other repositories, run an agent harness, enforce security controls, or replace engineering judgment. The adoption CLI is a reviewed copy workflow, not an updater or executable harness.
+
+Use Python 3.10 or newer to preview an adoption:
+
+```text
+python scripts/adopt.py C:\path\to\project --agent copilot --skills api-design --templates requirements specification
+```
+
+The CLI is a dry run unless `--apply` is provided. Existing files or skill directories are skipped, never overwritten. Run `python scripts/adopt.py --help` for all options. A GitHub Actions workflow is configured to check local Markdown file links, skill frontmatter/index consistency, and adoption behavior; run the same checks locally with `python scripts/validate.py` and `python -m unittest discover -s tests -v`.
+
+## Start here
+
+1. Read [the AI-SDLC guide](docs/AI-SDLC.md) and [the artifact matrix](docs/ARTIFACT-MATRIX.md).
+2. For a new project, copy the relevant templates from `templates/` into that project and complete them with stakeholders. Do not copy blank factory documents as if they were project decisions.
+3. Adopt the short shared guidance in `AGENTS.md` and only the agent-specific adapter files you need. See [adoption guidance](docs/ADOPTION.md) and [agent compatibility](docs/AGENT-COMPATIBILITY.md).
+4. Add only task-relevant skills to the project in a location supported by its coding agent. Do not load the entire skill library into every task.
+5. For an existing project, review proposed additions and merge them with local instructions; never blindly overwrite project-specific context.
+
+## Lifecycle at a glance
+
+| Stage | Main artifact |
+|---|---|
+| 1. Assisted requirements engineering | `requirements.md` |
+| 2. Specification-driven design | `spec.md` |
+| 3. Context engineering | `context-map.md` and task context |
+| 4. Agentic development and harness engineering | `agent-execution.md` and reviewed implementation plan |
+| 5. Continuous testing and evaluation | `test-evaluation.md` and recorded results |
+| 6. AI safety and security | `security-threat-model.md` and tracked mitigations |
+
+Stages are iterative, not a one-way waterfall. Findings from tests, production monitoring, security review, or users can reopen requirements and specifications.
+
+## Scope and limitations
+
+Templates are prompts for project-specific decisions, not completed requirements or assurance. Agent instructions influence behavior but do not enforce permissions, sandboxing, approvals, or security controls. Implement and verify those controls in the actual toolchain and environment.
+
+Skill discovery and automatic activation are also best-effort and vary by agent, client surface, and version. A skill being present in a supported directory does not guarantee that an agent will select it for every matching request. For mandatory behavior, add an enforceable control such as CI policy, required review, or platform configuration. See the [compatibility test matrix](docs/COMPATIBILITY-TESTS.md).
+
+## Contributing
+
+Keep the canonical guidance agent-neutral where possible. Update the lifecycle guide, relevant templates, skill index, and affected adapters together. Validate changes against the checklist in [adoption guidance](docs/ADOPTION.md), and verify product-specific conventions against the current official documentation before changing adapters.

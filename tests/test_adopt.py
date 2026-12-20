@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ADOPT = ROOT / "scripts" / "adopt.py"
+
+
+class AdoptCliTests(unittest.TestCase):
+    def run_adopt(self, target: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(ADOPT), str(target), *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_default_is_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            result = self.run_adopt(target, "--templates", "requirements")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("WOULD COPY: requirements.md", result.stdout)
+            self.assertFalse((target / "requirements.md").exists())
+
+    def test_apply_copies_selected_artifacts_and_instruction_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            result = self.run_adopt(
+                target,
+                "--agent",
+                "copilot",
+                "--agent",
+                "claude-code",
+                "--instructions",
+                "--skills",
+                "api-design",
+                "--templates",
+                "requirements",
+                "specification",
+                "--apply",
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expected_paths = (
+                "AGENTS.md",
+                "CLAUDE.md",
+                ".github/copilot-instructions.md",
+                "docs/AI-SDLC.md",
+                "docs/ARTIFACT-MATRIX.md",
+                "templates/requirements.md",
+                "templates/specification.md",
+                ".agents/skills/api-design/SKILL.md",
+                ".claude/skills/api-design/SKILL.md",
+                "requirements.md",
+                "spec.md",
+            )
+            for relative_path in expected_paths:
+                with self.subTest(path=relative_path):
+                    self.assertTrue((target / relative_path).is_file())
+
+    def test_existing_artifacts_are_skipped_without_overwriting(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            existing_template = target / "requirements.md"
+            existing_template.write_text("project-owned template\n", encoding="utf-8")
+            existing_skill = target / ".agents" / "skills" / "api-design"
+            existing_skill.mkdir(parents=True)
+            existing_skill_file = existing_skill / "SKILL.md"
+            existing_skill_file.write_text("project-owned skill\n", encoding="utf-8")
+
+            result = self.run_adopt(
+                target,
+                "--agent",
+                "copilot",
+                "--skills",
+                "api-design",
+                "--templates",
+                "requirements",
+                "--apply",
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                existing_template.read_text(encoding="utf-8"),
+                "project-owned template\n",
+            )
+            self.assertEqual(
+                existing_skill_file.read_text(encoding="utf-8"),
+                "project-owned skill\n",
+            )
+            self.assertIn("SKIP (already exists): requirements.md", result.stdout)
+            skill_path = Path(".agents") / "skills" / "api-design"
+            self.assertIn(f"SKIP (already exists): {skill_path}", result.stdout)
+
+    def test_factory_directory_cannot_be_a_target(self) -> None:
+        result = self.run_adopt(ROOT, "--templates", "requirements", "--apply")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("target must not be the Agent Factory directory", result.stderr)
+
+    def test_symlinked_destination_cannot_escape_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_root = Path(temporary)
+            target = temporary_root / "project"
+            outside = temporary_root / "outside"
+            target.mkdir()
+            outside.mkdir()
+            try:
+                (target / ".agents").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"directory symlinks are unavailable: {error}")
+
+            result = self.run_adopt(
+                target,
+                "--agent",
+                "copilot",
+                "--skills",
+                "api-design",
+                "--apply",
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("destination escapes the target directory", result.stderr)
+            self.assertFalse((outside / "skills" / "api-design").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

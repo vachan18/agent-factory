@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Dependency-free repository checks for Agent Factory documentation and skills."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+
+ROOT = Path(__file__).resolve().parents[1]
+LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+SKILL_INDEX_PATTERN = re.compile(r"^- `([^`]+)`\s*$")
+
+
+def without_fenced_code(text: str) -> str:
+    visible_lines = []
+    fence_character = None
+    fence_length = 0
+
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        marker = re.match(r"(`{3,}|~{3,})", stripped)
+        if marker:
+            token = marker.group(1)
+            if fence_character is None:
+                fence_character = token[0]
+                fence_length = len(token)
+            elif token[0] == fence_character and len(token) >= fence_length:
+                fence_character = None
+                fence_length = 0
+            continue
+        if fence_character is None:
+            visible_lines.append(line)
+    return "\n".join(visible_lines)
+
+
+def markdown_files() -> list[Path]:
+    return sorted(
+        path
+        for path in ROOT.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".md", ".mdc"}
+    )
+
+
+def validate_links(files: list[Path], errors: list[str]) -> None:
+    root = ROOT.resolve()
+    for file_path in files:
+        text = without_fenced_code(file_path.read_text(encoding="utf-8"))
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            for match in LINK_PATTERN.finditer(line):
+                raw_target = match.group(1).strip()
+                if raw_target.startswith("<"):
+                    closing_bracket = raw_target.find(">")
+                    target = (
+                        raw_target[1:closing_bracket]
+                        if closing_bracket >= 0
+                        else raw_target
+                    )
+                else:
+                    target = raw_target.split(maxsplit=1)[0]
+
+                parsed = urlsplit(target)
+                if parsed.scheme or target.startswith("//") or not parsed.path:
+                    continue
+
+                candidate = (file_path.parent / unquote(parsed.path)).resolve()
+                if not candidate.is_relative_to(root):
+                    errors.append(
+                        f"{file_path.relative_to(ROOT)}:{line_number}: "
+                        f"local link escapes the repository: {target}"
+                    )
+                elif not candidate.exists():
+                    errors.append(
+                        f"{file_path.relative_to(ROOT)}:{line_number}: "
+                        f"missing local link target: {target}"
+                    )
+
+
+def validate_skills(errors: list[str]) -> None:
+    skill_root = ROOT / ".agents" / "skills"
+    skill_files = sorted(skill_root.glob("*/SKILL.md"))
+    if not skill_files:
+        errors.append("No .agents/skills/<name>/SKILL.md files were found.")
+        return
+
+    names = []
+    for skill_file in skill_files:
+        lines = skill_file.read_text(encoding="utf-8").splitlines()
+        relative = skill_file.relative_to(ROOT)
+        if len(lines) < 3 or lines[0].strip() != "---":
+            errors.append(f"{relative}: missing YAML frontmatter opening delimiter.")
+            continue
+        try:
+            closing = lines.index("---", 1)
+        except ValueError:
+            errors.append(f"{relative}: missing YAML frontmatter closing delimiter.")
+            continue
+
+        fields = {}
+        for line in lines[1:closing]:
+            field = re.match(r"^([A-Za-z][A-Za-z0-9_-]*):\s*(.*?)\s*$", line)
+            if field:
+                fields[field.group(1)] = field.group(2).strip("\"'")
+
+        name = fields.get("name", "")
+        description = fields.get("description", "")
+        if not name:
+            errors.append(f"{relative}: frontmatter requires a non-empty name.")
+        elif name != skill_file.parent.name:
+            errors.append(
+                f"{relative}: name '{name}' does not match directory "
+                f"'{skill_file.parent.name}'."
+            )
+        if not description:
+            errors.append(f"{relative}: frontmatter requires a non-empty description.")
+        elif len(description) > 1024:
+            errors.append(f"{relative}: description exceeds 1024 characters.")
+        if not any(line.startswith("# ") for line in lines[closing + 1 :]):
+            errors.append(f"{relative}: skill body requires a Markdown title.")
+        if name:
+            names.append(name)
+
+    if len(names) != len(set(names)):
+        errors.append("Skill frontmatter names must be unique.")
+
+    index = skill_root / "README.md"
+    if not index.is_file():
+        errors.append(".agents/skills/README.md is missing.")
+        return
+    indexed_names = {
+        match.group(1)
+        for line in index.read_text(encoding="utf-8").splitlines()
+        if (match := SKILL_INDEX_PATTERN.match(line))
+    }
+    if indexed_names != set(names):
+        missing = sorted(set(names) - indexed_names)
+        stale = sorted(indexed_names - set(names))
+        if missing:
+            errors.append(f"Skill index is missing: {', '.join(missing)}.")
+        if stale:
+            errors.append(f"Skill index has unknown entries: {', '.join(stale)}.")
+
+
+def main() -> int:
+    errors: list[str] = []
+    files = markdown_files()
+    validate_links(files, errors)
+    validate_skills(errors)
+
+    if errors:
+        for error in errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        print(f"Validation failed with {len(errors)} error(s).", file=sys.stderr)
+        return 1
+
+    print(
+        f"Validation passed: local links in {len(files)} Markdown files "
+        "and skill manifests checked."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
