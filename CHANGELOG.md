@@ -16,6 +16,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - `release` skill: confirm what is included, check release gates, choose the version number, update the changelog, plan rollout and rollback, publish only after approval, and verify afterwards. Listed in the skill index and getting-started guide, with an eval case.
 - The validator requires every skill to have `When to use`, `Example`, `Done when`, and a boundaries section, so new skills keep the same structure.
 - The validator requires every GitHub Action in a workflow to be pinned to a full commit SHA.
+- ADR template (`templates/adr.md`, `--templates adr`) for recording one significant decision, its options, and consequences. The lifecycle guide, artifact list, and specification skill already referred to ADRs, but there was no template. A test now fails if any template is missing from `adopt.py`.
 
 - All 11 skills now have when-to-use and when-not-to-use guidance, a weak-versus-reviewable example, and a "Done when" checklist. `api-design`, `database-design`, and `ui-ux-accessibility` also gained a full output checklist.
 - The validator rejects unquoted frontmatter values that contain `: `, which are invalid YAML.

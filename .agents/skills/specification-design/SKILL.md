@@ -51,7 +51,7 @@ Use `templates/specification.md` when it is available in the current project or 
 If the template is unavailable, produce a specification with:
 
 - Goals, non-goals, system context, components, boundaries, and data flows.
-- Decisions with status, rationale, evidence, alternatives, and owner.
+- Decisions with status, rationale, evidence, alternatives, and owner. Record significant ones as ADRs based on `templates/adr.md` when it is available.
 - Data model, lifecycle, constraints, and migration and recovery approach.
 - API and event contracts, validation, error behavior, authentication, and authorization.
 - Scalability, reliability, observability, privacy, security, and operational requirements.

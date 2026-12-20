@@ -32,7 +32,7 @@ This lifecycle gives AI agents and human stakeholders shared stages, artifacts, 
 
 **Activities:** Select architecture and record alternatives/trade-offs; define components and trust boundaries; specify data entities/schema and lifecycle; define API/event contracts and errors; describe identity and authorization; address scalability, availability, observability, privacy, security, and migrations; derive acceptance criteria and test cases.
 
-**Artifact:** Project `spec.md`, based on `templates/specification.md`.
+**Artifacts:** Project `spec.md`, based on `templates/specification.md`, and an architecture decision record for each significant decision, based on `templates/adr.md`.
 
 **Gate:** Design decisions are reviewed by the responsible owners; requirement-to-design-to-acceptance traceability is present; security and operational risks have owners or explicit follow-up.
 
