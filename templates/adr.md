@@ -5,7 +5,7 @@
 > Decision owner: [person or role who approves it]  
 > Contributors: [people and agents who worked on it]
 
-Copy this file once per decision, for example `docs/adr/0001-use-postgresql.md`. Number ADRs in order and never reuse a number. An agent may draft an ADR, but it stays Proposed until the decision owner approves it. To change an accepted decision, write a new ADR that supersedes it instead of editing the old one.
+Copy this file once per decision, for example `docs/adr/0001-use-postgresql.md`, or run `python scripts/new_adr.py <project> "Use PostgreSQL" --apply` from Agent Factory to number and fill it in. Number ADRs in order and never reuse a number. An agent may draft an ADR, but it stays Proposed until the decision owner approves it. To change an accepted decision, write a new ADR that supersedes it instead of editing the old one.
 
 ## Context
 

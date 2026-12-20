@@ -33,6 +33,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Agent instructions |
 | [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
+| [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)
@@ -127,7 +128,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 | `agent-execution` | `agent-execution.md` | Plan what an agent may do, and when it must stop and ask. |
 | `test-evaluation` | `test-evaluation.md` | Plan tests and AI evaluations, and record their results. |
 | `security-threat-model` | `security-threat-model.md` | Find and track security risks in AI features. |
-| `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why; copy it once per decision. |
+| `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why. Create one per decision with `python scripts/new_adr.py C:\path\to\your-project "Use PostgreSQL" --apply`. |
 
 ## Adding it to an existing project
 

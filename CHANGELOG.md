@@ -18,6 +18,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The validator requires every GitHub Action in a workflow to be pinned to a full commit SHA.
 - Dependabot (`.github/dependabot.yml`) checks the pinned GitHub Actions weekly and opens one grouped PR that updates the SHAs and version comments.
 - ADR template (`templates/adr.md`, `--templates adr`) for recording one significant decision, its options, and consequences. The lifecycle guide, artifact list, and specification skill already referred to ADRs, but there was no template. A test now fails if any template is missing from `adopt.py`.
+- `scripts/new_adr.py`: creates a project's next numbered ADR (`docs/adr/NNNN-<title>.md`) from the project's `docs/adr/template.md`, or the factory template if there is none, with the title, `Proposed` status and today's date filled in. It previews by default and never overwrites.
 
 - All 11 skills now have when-to-use and when-not-to-use guidance, a weak-versus-reviewable example, and a "Done when" checklist. `api-design`, `database-design`, and `ui-ux-accessibility` also gained a full output checklist.
 - The validator rejects unquoted frontmatter values that contain `: `, which are invalid YAML.
