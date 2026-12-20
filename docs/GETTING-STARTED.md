@@ -127,6 +127,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 | `agent-execution` | `agent-execution.md` | Plan what an agent may do, and when it must stop and ask. |
 | `test-evaluation` | `test-evaluation.md` | Plan tests and AI evaluations, and record their results. |
 | `security-threat-model` | `security-threat-model.md` | Find and track security risks in AI features. |
+| `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why; copy it once per decision. |
 
 ## Adding it to an existing project
 

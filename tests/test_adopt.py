@@ -20,6 +20,20 @@ class AdoptCliTests(unittest.TestCase):
             check=False,
         )
 
+    def test_every_template_can_be_adopted(self) -> None:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        try:
+            import adopt
+        finally:
+            sys.path.remove(str(ROOT / "scripts"))
+        on_disk = {path.relative_to(ROOT).as_posix() for path in (ROOT / "templates").glob("*.md")}
+
+        by_name = {source for source, _ in adopt.TEMPLATES.values()}
+        in_bundle = {source for source, _ in adopt.INSTRUCTION_BUNDLE if source.startswith("templates/")}
+
+        self.assertEqual(by_name, on_disk, "TEMPLATES in adopt.py must list every templates/*.md")
+        self.assertEqual(in_bundle, on_disk, "INSTRUCTION_BUNDLE must include every templates/*.md")
+
     def test_default_is_dry_run(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary)

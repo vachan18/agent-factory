@@ -22,6 +22,7 @@ TEMPLATES = {
         "templates/security-threat-model.md",
         "security-threat-model.md",
     ),
+    "adr": ("templates/adr.md", "docs/adr/template.md"),
 }
 AGENTS = ("copilot", "claude-code")
 INSTRUCTION_BUNDLE = (
@@ -35,6 +36,7 @@ INSTRUCTION_BUNDLE = (
     ("templates/agent-execution.md", "templates/agent-execution.md"),
     ("templates/test-evaluation.md", "templates/test-evaluation.md"),
     ("templates/security-threat-model.md", "templates/security-threat-model.md"),
+    ("templates/adr.md", "templates/adr.md"),
 )
 AGENT_INSTRUCTIONS = {
     "copilot": (".github/copilot-instructions.md", ".github/copilot-instructions.md"),
@@ -85,7 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         choices=sorted(TEMPLATES),
         metavar="TEMPLATE",
-        help="template names to copy to project-root filenames",
+        help="template names to copy into the project (most go to the project root; adr goes to docs/adr/)",
     )
     parser.add_argument(
         "--instructions",
