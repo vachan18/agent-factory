@@ -8,7 +8,7 @@ AI coding assistants such as GitHub Copilot and Claude Code are fast, but they b
 
 Agent Factory gives them your team's playbook. It is a set of plain Markdown files that you copy into your project:
 
-- **Instructions** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`). The agent reads these at the start of every session. They set the ground rules, such as "don't invent facts" and "ask before risky actions."
+- **Instructions** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`). These are the files Copilot and Claude Code are documented to read at the start of a session; check that your agent picks them up (see [agent compatibility](AGENT-COMPATIBILITY.md)). They set the ground rules, such as "don't invent facts" and "ask before risky actions."
 - **Skills** (`SKILL.md` files). These are short, focused how-to guides, such as "how to design an API" or "how to write a good pull request." The agent loads one only when the task matches it, so it isn't flooded with text it doesn't need.
 - **Templates**. These are fill-in documents for requirements, specs, test plans, and security reviews, so important decisions get written down the same way every time.
 - **A lifecycle**: six stages from idea to release. Each stage has a skill and a template.
@@ -130,7 +130,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 Agent Factory is built to sit alongside what you already have:
 
 - Always run the preview first, without `--apply`.
-- If your project already has an `AGENTS.md` or `CLAUDE.md`, the tool skips it. Copy the parts you want by hand instead.
+- If your project already has an `AGENTS.md`, `CLAUDE.md`, or `.github/copilot-instructions.md`, the tool skips it. Copy the parts you want by hand instead.
 - Keep your team's own rules. Where they conflict with Agent Factory, yours win.
 
 The full checklist is in [adoption guidance](ADOPTION.md).
