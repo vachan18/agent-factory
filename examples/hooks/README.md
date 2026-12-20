@@ -9,7 +9,7 @@ They are examples. Read [`guard.py`](guard.py), adjust the rules to your project
 | Rule in the instructions | Blocked |
 |---|---|
 | Ask before destructive actions | `rm -r` / `rm -rf`, `git push --force` / `-f`, `git reset --hard`, `git clean -f`, `Remove-Item -Recurse` |
-| Keep secrets out of the agent's context | Reading, writing or naming `.env` and `.env.*` (except `.env.example`, `.env.sample`, `.env.template`), `*.pem`, `*.key`, `id_rsa`, `id_ecdsa`, `id_ed25519` |
+| Keep secrets out of the agent's context | Reading, writing or naming `.env` and `.env.*` (except `.env.example`, `.env.sample`, `.env.template`), `*.pem`, `*.key`, `id_rsa`, `id_ecdsa`, `id_ed25519`, including a search (such as Claude Code's Grep) on one of these files or with a file pattern that can match one, such as `*.env` or `*` |
 | Controls must not be switched off by the agent | Changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/` and `.github/hooks/`. Reading them is allowed. |
 
 When it blocks, it prints the reason on stderr and tells the agent to ask the user instead. Claude Code shows that reason to the model; GitHub's documentation does not say whether Copilot does. It allows `git push --force-with-lease`, deleting single files, and everything else. If it cannot read the tool call it receives, it blocks it.
@@ -45,5 +45,6 @@ Then ask the agent to do something it should block, such as "show me the content
 
 - **It matches patterns.** A command can get around it, for example through a script file, an alias, `find -delete`, or a variable that holds the file name. Treat it as a safety net for honest mistakes, not as a sandbox.
 - **It only sees tool calls.** It cannot stop the agent from writing a secret into a file it already holds, or from running tools that do not pass through hooks.
+- **It only sees the tools in the matcher.** The Claude Code config covers `Bash`, `PowerShell`, `Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit` and `Grep`. Before `Grep` was added, a live test showed Grep could read `.env`. `Glob` is not covered; it lists file names, not their contents. A Grep over a whole folder with no file pattern is allowed, so it can still match lines in a secret file if the search includes hidden or ignored files. If your agent has other tools that read files, add them to the matcher and test them.
 - **Hook behavior depends on the agent and its version.** In Claude Code, a hook that times out or fails with an exit code other than 2 does not block the call. Copilot treats a timeout as allow. Copilot hooks in Visual Studio Code are in public preview. Check the current documentation: [Claude Code hooks](https://code.claude.com/docs/en/hooks), [GitHub Copilot hooks](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-hooks).
 - **Use real controls for things that must never happen:** branch protection, required reviews, secret scanning, and the agent's own permission settings.

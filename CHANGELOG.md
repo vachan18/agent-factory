@@ -14,6 +14,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - Recorded the first live test of the example guard hooks, in Claude Code 2.1.283 and 2.1.353. All five cases passed: reading `.env`, `rm -r` and changing the hook config were blocked with the guard's reason shown, an ordinary call was allowed, and a wrong `guard.py` path blocked covered calls. An extra case found that the Grep tool can read `.env`, because `Grep` is not in the hook's matcher. Copilot was not tested.
 - Recorded the first GitHub Copilot skill test, in VS Code 1.151.1. `api-design` was discovered and loaded automatically from both `.agents/skills/` (where `adopt.py --agent copilot` installs it) and `.github/skills/`, and was not loaded for an unrelated prompt. Copilot CLI was not tested. `docs/AGENT-COMPATIBILITY.md` now cites the result, and the test steps mention the credits each prompt uses and what to do when `code` opens a different program.
 
+### Fixed
+
+- The example Claude Code guard hook did not cover the Grep tool, so Grep could read `.env` (found in a live test). `Grep` is now in the matcher, and `guard.py` also blocks a search whose file pattern (`glob`) can match a secret file, such as `*.env` or `*`. The hooks README lists what the matcher covers, and that a Grep over a whole folder with no file pattern is still allowed.
+
 ## 0.3.0 - 2026-12-20
 
 ### Added
