@@ -2,6 +2,8 @@
 
 Agent Factory is a versioned library of AI-assisted software-development lifecycle guidance, project-document templates, and task-specific skills. It helps teams create consistent project context without pretending that one generic specification can describe every project.
 
+**New to Agent Factory?** Read [Getting started](docs/GETTING-STARTED.md). It explains what this is and why to use it, and walks you through adding it to your project in about 10 minutes.
+
 ## What this repository provides
 
 - A six-stage AI-SDLC workflow: assisted requirements, specification-driven design, context engineering, agentic development and harness guidance, continuous testing and evaluation, and AI safety/security.
