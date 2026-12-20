@@ -28,8 +28,8 @@ There is no app to run and no service to sign up for. It's text that makes your 
 
 | Path | What it is |
 |---|---|
-| [`.agents/skills/`](../.agents/skills/) | The 11 skills, one folder each |
-| [`templates/`](../templates/) | 7 fill-in project documents |
+| [`.agents/skills/`](../.agents/skills/) | The skills, one folder each |
+| [`templates/`](../templates/) | Fill-in project documents |
 | [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Agent instructions |
 | [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |

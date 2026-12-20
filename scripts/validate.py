@@ -154,11 +154,41 @@ def validate_skills(errors: list[str]) -> None:
             errors.append(f"Skill index has unknown entries: {', '.join(stale)}.")
 
 
+def guide_table_names(text: str, heading: str) -> set[str]:
+    """Return the backticked names in the first column of the table under a heading."""
+    section = text.split(f"\n## {heading}\n", 1)[-1].split("\n## ", 1)[0]
+    return set(re.findall(r"^\| `([^`]+)` \|", section, flags=re.MULTILINE))
+
+
+def validate_getting_started(errors: list[str]) -> None:
+    """Keep the newcomer guide's skill and template tables in step with the repository."""
+    guide = ROOT / "docs" / "GETTING-STARTED.md"
+    if not guide.is_file():
+        errors.append("docs/GETTING-STARTED.md is missing.")
+        return
+    text = guide.read_text(encoding="utf-8")
+    checks = (
+        (
+            "skill",
+            "Which skill do I need?",
+            {path.parent.name for path in (ROOT / ".agents" / "skills").glob("*/SKILL.md")},
+        ),
+        ("template", "Templates", {path.stem for path in (ROOT / "templates").glob("*.md")}),
+    )
+    for kind, heading, actual in checks:
+        listed = guide_table_names(text, heading)
+        for name in sorted(actual - listed):
+            errors.append(f"docs/GETTING-STARTED.md: '{heading}' table is missing {kind}: {name}.")
+        for name in sorted(listed - actual):
+            errors.append(f"docs/GETTING-STARTED.md: '{heading}' table lists unknown {kind}: {name}.")
+
+
 def main() -> int:
     errors: list[str] = []
     files = markdown_files()
     validate_links(files, errors)
     validate_skills(errors)
+    validate_getting_started(errors)
 
     if errors:
         for error in errors:
@@ -167,8 +197,8 @@ def main() -> int:
         return 1
 
     print(
-        f"Validation passed: local links in {len(files)} Markdown files "
-        "and skill manifests checked."
+        f"Validation passed: local links in {len(files)} Markdown files, "
+        "skill manifests, and the getting-started guide checked."
     )
     return 0
 
