@@ -7,6 +7,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Added
 
 - `scripts/trace_check.py`: reports traceability gaps in a project. Every `REQ-###` in `requirements.md` needs a row in `spec.md` with a `DES`, `AC` and `TEST`; every `REQ-###` in `spec.md` must be defined in `requirements.md`; every `THR-###` in `security-threat-model.md` needs a control or an owner. It reads only and exits with 1 when it finds a gap.
+- Example guard hooks (`examples/hooks/`) for Claude Code and GitHub Copilot. `guard.py` blocks destructive shell commands, access to secret files, and changes to the hook configuration, with install and test steps and its limits. Not installed by `adopt.py`.
 
 ## 0.2.0 - 2026-12-20
 

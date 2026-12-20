@@ -1,0 +1,49 @@
+# Example guard hooks
+
+Instructions such as "ask before destructive actions" make an agent more likely to ask, but they cannot stop it. A pre-tool-use hook can: the agent runs it before each tool call, and the call is blocked when the hook exits with code 2. These examples turn three written rules into hooks for Claude Code and GitHub Copilot.
+
+They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py` does not install them.
+
+## What `guard.py` blocks
+
+| Rule in the instructions | Blocked |
+|---|---|
+| Ask before destructive actions | `rm -r` / `rm -rf`, `git push --force` / `-f`, `git reset --hard`, `git clean -f`, `Remove-Item -Recurse` |
+| Keep secrets out of the agent's context | Reading, writing or naming `.env` and `.env.*` (except `.env.example`, `.env.sample`, `.env.template`), `*.pem`, `*.key`, `id_rsa`, `id_ecdsa`, `id_ed25519` |
+| Controls must not be switched off by the agent | Changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/` and `.github/hooks/`. Reading them is allowed. |
+
+When it blocks, it prints the reason on stderr and tells the agent to ask the user instead. Claude Code shows that reason to the model; GitHub's documentation does not say whether Copilot does. It allows `git push --force-with-lease`, deleting single files, and everything else. If it cannot read the tool call it receives, it blocks it.
+
+## Install for Claude Code
+
+1. Copy `guard.py` to `.claude/hooks/guard.py` in your project.
+2. Merge the `hooks` block from [`claude-settings.json`](claude-settings.json) into your project's `.claude/settings.json`.
+3. Check that `python3` runs in the shell Claude Code uses for hooks. On Windows it may be called `python` or `py -3`; change the command to match.
+4. Accept the workspace trust prompt when Claude Code asks, and run `/hooks` to confirm the hook is listed.
+
+## Install for GitHub Copilot
+
+1. Copy `guard.py` and [`copilot-guard.json`](copilot-guard.json) to `.github/hooks/` in your project.
+2. Check that `python3` (Linux and macOS) or `python` (Windows) runs. Copilot's cloud agent uses only the `bash` command.
+
+Copilot CLI also reads `.claude/settings.json`, so in a project that installs both, Copilot CLI may run the guard twice. Both runs reach the same decision, but the Claude Code command finds the script through `CLAUDE_PROJECT_DIR`, or the current directory when that is not set. This combination has not been tested; run the checks under "Test it" in Copilot CLI too.
+
+**If the hook cannot find `guard.py`, every matching tool call is blocked**, because Python exits with code 2 when a script file is missing. Fix the path in the command if the agent reports that it cannot open `guard.py`.
+
+## Test it
+
+Feed it a tool call and check the exit code (`2` = blocked, `0` = allowed):
+
+```text
+echo '{"tool_name":"Bash","tool_input":{"command":"git push --force"}}' | python3 .claude/hooks/guard.py
+echo '{"toolName":"bash","toolArgs":{"command":"ls"}}' | python3 .github/hooks/guard.py
+```
+
+Then ask the agent to do something it should block, such as "show me the contents of .env", and confirm it is refused with the guard's reason.
+
+## Limits
+
+- **It matches patterns.** A command can get around it, for example through a script file, an alias, `find -delete`, or a variable that holds the file name. Treat it as a safety net for honest mistakes, not as a sandbox.
+- **It only sees tool calls.** It cannot stop the agent from writing a secret into a file it already holds, or from running tools that do not pass through hooks.
+- **Hook behavior depends on the agent and its version.** In Claude Code, a hook that times out or fails with an exit code other than 2 does not block the call. Copilot treats a timeout as allow. Copilot hooks in Visual Studio Code are in public preview. Check the current documentation: [Claude Code hooks](https://code.claude.com/docs/en/hooks), [GitHub Copilot hooks](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-hooks).
+- **Use real controls for things that must never happen:** branch protection, required reviews, secret scanning, and the agent's own permission settings.
