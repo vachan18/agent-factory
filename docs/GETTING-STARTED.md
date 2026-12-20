@@ -34,6 +34,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
 | [`scripts/check_updates.py`](../scripts/check_updates.py) | A check that tells you which copied skills and instructions are out of date |
+| [`scripts/update_adopted.py`](../scripts/update_adopted.py) | A tool that updates those copies after showing a diff, backs up what it replaces, and can roll back |
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, and threats without a control or owner |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |

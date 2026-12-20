@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Update the skills and instructions a project copied from Agent Factory, with a rollback.
+
+Uses the comparison from check_updates.py. Previews by default, showing a diff for each file it
+would replace. With --apply it replaces outdated files and adds files new to adopted skills, after
+backing up every file it replaces to .agent-factory-backup/<time>/, and updates .agent-factory.json.
+Files changed on both sides (or that differ when there is no record) are kept unless
+--replace-conflicts is given. Files the project edited, deleted, or that the factory removed are
+left alone. --rollback restores the most recent backup.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import difflib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+from adopt import FACTORY_ROOT, RECORD_NAME, content_hash, factory_version, load_record, write_record
+from check_updates import compare_known_paths, compare_recorded
+
+BACKUP_DIR = ".agent-factory-backup"
+BACKUP_INFO = "backup.json"
+
+
+def project_path(target: Path, relative: str, parser: argparse.ArgumentParser) -> Path:
+    """Resolve a project-relative path, refusing symlinks and paths that leave the project."""
+    path = target / relative
+    if path.is_symlink() or not path.resolve().is_relative_to(target):
+        parser.error(f"refusing to touch {relative}: it is a symbolic link or outside the project")
+    return path
+
+
+def show_diff(local: Path, factory: Path, relative: str) -> None:
+    old = local.read_text(encoding="utf-8").splitlines(keepends=True)
+    new = factory.read_text(encoding="utf-8").splitlines(keepends=True)
+    sys.stdout.writelines(difflib.unified_diff(old, new, f"project/{relative}", f"factory/{relative}"))
+    print()
+
+
+def new_backup_dir(target: Path) -> Path:
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = target / BACKUP_DIR / stamp
+    counter = 2
+    while backup.exists():
+        backup = target / BACKUP_DIR / f"{stamp}-{counter}"
+        counter += 1
+    return backup
+
+
+def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    try:
+        record = load_record(target)
+    except ValueError as error:
+        parser.error(str(error))
+    results = compare_known_paths(target) if record is None else compare_recorded(target, record["files"])
+    recorded_files = {} if record is None else record["files"]
+
+    replace, add, kept, to_record = [], [], [], []
+    for status, destination, source in sorted(results):
+        if status == "OUTDATED" or (status in ("CONFLICT", "DIFFERS") and args.replace_conflicts):
+            replace.append((destination, source))
+        elif status == "NEW IN FACTORY":
+            add.append((destination, source))
+        elif status in ("CONFLICT", "DIFFERS"):
+            kept.append((status, destination))
+            if destination not in recorded_files:
+                # Keep it in the record so check_updates.py still reports it; its origin is unknown.
+                to_record.append((destination, source, None))
+        elif status == "UP TO DATE":
+            entry = recorded_files.get(destination, {})
+            factory_hash = content_hash(FACTORY_ROOT / source)
+            if entry.get("sha256") != factory_hash or entry.get("source") != source:
+                to_record.append((destination, source, factory_hash))
+
+    for status, destination in kept:
+        reason = "changed in both your project and the factory" if status == "CONFLICT" else (
+            "differs from the factory and may hold your changes")
+        print(f"KEPT ({reason}; merge by hand or rerun with --replace-conflicts): {destination}")
+    if not (replace or add or to_record):
+        print("Nothing to update.")
+        return 0
+
+    for destination, source in replace:
+        path = project_path(target, destination, parser)
+        print(f"{'REPLACED' if args.apply else 'WOULD REPLACE'}: {destination}")
+        if not args.apply:
+            show_diff(path, FACTORY_ROOT / source, destination)
+    for destination, _ in add:
+        project_path(target, destination, parser)
+        print(f"{'ADDED' if args.apply else 'WOULD ADD'}: {destination}")
+    if to_record:
+        print(f"{'RECORDED' if args.apply else 'WOULD RECORD'}: {len(to_record)} file(s) in {RECORD_NAME}")
+
+    if not args.apply:
+        print("Dry run only. Add --apply to make these changes; replaced files are backed up first.")
+        return 0
+
+    backup = new_backup_dir(target)
+    backup.mkdir(parents=True)
+    if record is not None:
+        shutil.copy2(target / RECORD_NAME, backup / RECORD_NAME)
+    for destination, source in replace:
+        saved = backup / destination
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(target / destination, saved)
+        shutil.copy2(FACTORY_ROOT / source, target / destination)
+    for destination, source in add:
+        (target / destination).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(FACTORY_ROOT / source, target / destination)
+    info = {
+        "replaced": [destination for destination, _ in replace],
+        "added": [destination for destination, _ in add],
+        "had_record": record is not None,
+    }
+    (backup / BACKUP_INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+
+    new_record = record or {"files": {}}
+    new_record["factory_version"] = factory_version()
+    for destination, source in [*replace, *add]:
+        new_record["files"][destination] = {"source": source, "sha256": content_hash(FACTORY_ROOT / source)}
+    for destination, source, sha256 in to_record:
+        new_record["files"][destination] = {"source": source, "sha256": sha256}
+    write_record(target, new_record)
+    print(f"Backup: {backup.relative_to(target).as_posix()}. Undo with --rollback --apply.")
+    return 0
+
+
+def rollback(target: Path, args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    root = target / BACKUP_DIR
+    backups = sorted(path for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
+    if not backups:
+        parser.error(f"no backup to roll back in {BACKUP_DIR}")
+    backup = backups[-1]
+    try:
+        info = json.loads((backup / BACKUP_INFO).read_text(encoding="utf-8"))
+        info["replaced"], info["added"], info["had_record"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.error(f"cannot read {BACKUP_INFO} in {backup.relative_to(target).as_posix()}: {error}")
+
+    for destination in info["replaced"]:
+        project_path(target, destination, parser)
+        print(f"{'RESTORED' if args.apply else 'WOULD RESTORE'}: {destination}")
+    for destination in info["added"]:
+        project_path(target, destination, parser)
+        print(f"{'REMOVED' if args.apply else 'WOULD REMOVE'}: {destination}")
+    print(f"{'RESTORED' if args.apply else 'WOULD RESTORE'}: {RECORD_NAME} from {backup.name}"
+          if info["had_record"] else f"{'REMOVED' if args.apply else 'WOULD REMOVE'}: {RECORD_NAME}")
+
+    if not args.apply:
+        print("Dry run only. Add --apply to roll back.")
+        return 0
+    for destination in info["replaced"]:
+        shutil.copy2(backup / destination, target / destination)
+    for destination in info["added"]:
+        (target / destination).unlink(missing_ok=True)
+    if info["had_record"]:
+        shutil.copy2(backup / RECORD_NAME, target / RECORD_NAME)
+    else:
+        (target / RECORD_NAME).unlink(missing_ok=True)
+    shutil.rmtree(backup)
+    print(f"Rolled back the update from {backup.name}.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Update the skills and instructions a project copied from Agent Factory. Previews by "
+            "default; backs up every replaced file; --rollback undoes the last update."
+        ),
+        epilog="Example: python scripts/update_adopted.py C:\\work\\my-app --apply",
+    )
+    parser.add_argument("target", type=Path, help="existing project directory")
+    parser.add_argument("--apply", action="store_true", help="make the changes (without it, only preview)")
+    parser.add_argument(
+        "--replace-conflicts",
+        action="store_true",
+        help="also replace files changed in both the project and the factory (they are backed up)",
+    )
+    parser.add_argument("--rollback", action="store_true", help="restore the most recent backup")
+    args = parser.parse_args(argv)
+    # Diffs can hold characters the console encoding lacks; print a replacement instead of failing.
+    sys.stdout.reconfigure(errors="replace")
+
+    if args.rollback and args.replace_conflicts:
+        parser.error("--rollback cannot be combined with --replace-conflicts")
+    target = args.target.expanduser().resolve()
+    if not target.is_dir():
+        parser.error("target must be an existing project directory")
+    if target == FACTORY_ROOT or target.is_relative_to(FACTORY_ROOT):
+        parser.error("target must not be the Agent Factory directory or one of its subdirectories")
+    project_path(target, BACKUP_DIR, parser)
+    project_path(target, RECORD_NAME, parser)
+
+    return rollback(target, args, parser) if args.rollback else update(target, args, parser)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

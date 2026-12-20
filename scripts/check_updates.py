@@ -41,8 +41,11 @@ def hash_or_none(path: Path) -> str | None:
     return content_hash(path) if path.is_file() else None
 
 
-def compare_recorded(target: Path, files: dict) -> list[tuple[str, str]]:
-    results: list[tuple[str, str]] = []
+Result = tuple[str, str, str]  # (status, destination in the project, source in the factory)
+
+
+def compare_recorded(target: Path, files: dict) -> list[Result]:
+    results: list[Result] = []
     adopted_skill_dirs: dict[PurePosixPath, PurePosixPath] = {}
     for destination, entry in files.items():
         source = PurePosixPath(entry["source"])
@@ -51,42 +54,44 @@ def compare_recorded(target: Path, files: dict) -> list[tuple[str, str]]:
 
         local = hash_or_none(target / destination)
         factory = hash_or_none(FACTORY_ROOT / source)
-        recorded = entry["sha256"]
+        recorded = entry.get("sha256")
         if local is None:
             status = "MISSING"
         elif factory is None:
             status = "REMOVED FROM FACTORY"
         elif local == factory:
             status = "UP TO DATE"
+        elif recorded is None:  # recorded without knowing which factory version it came from
+            status = "DIFFERS"
         elif local == recorded:
             status = "OUTDATED"
         elif factory == recorded:
             status = "EDITED"
         else:
             status = "CONFLICT"
-        results.append((status, destination))
+        results.append((status, destination, source.as_posix()))
 
     for source_dir, destination_dir in adopted_skill_dirs.items():
         for source in sorted((FACTORY_ROOT / source_dir).rglob("*")):
             destination = (destination_dir / source.relative_to(FACTORY_ROOT / source_dir).as_posix()).as_posix()
             if source.is_file() and destination not in files and not (target / destination).exists():
-                results.append(("NEW IN FACTORY", destination))
+                results.append(("NEW IN FACTORY", destination, source.relative_to(FACTORY_ROOT).as_posix()))
     return results
 
 
-def compare_known_paths(target: Path) -> list[tuple[str, str]]:
+def compare_known_paths(target: Path) -> list[Result]:
     pairs = [*INSTRUCTION_BUNDLE, *AGENT_INSTRUCTIONS.values()]
     for skill in sorted(path for path in (FACTORY_ROOT / SKILL_SOURCES).iterdir() if path.is_dir()):
         for base in SKILL_DESTINATIONS:
             for source in sorted(path for path in skill.rglob("*") if path.is_file()):
                 relative = source.relative_to(FACTORY_ROOT).as_posix()
                 pairs.append((relative, f"{base}/{source.relative_to(skill.parent).as_posix()}"))
-    results: list[tuple[str, str]] = []
+    results: list[Result] = []
     for source, destination in pairs:
         local = hash_or_none(target / destination)
         if local is not None:
             same = local == content_hash(FACTORY_ROOT / source)
-            results.append(("UP TO DATE" if same else "DIFFERS", destination))
+            results.append(("UP TO DATE" if same else "DIFFERS", destination, source))
     return results
 
 
@@ -118,18 +123,18 @@ def main(argv: list[str] | None = None) -> int:
             )
     else:
         results = compare_recorded(target, record["files"])
-        print(f"Adopted from Agent Factory {record.get('factory_version', 'unknown')}; the factory is now {factory_version()}.")
+        print(f"Last recorded with Agent Factory {record.get('factory_version', 'unknown')}; the factory is now {factory_version()}.")
 
     if not results:
         print(f"Nothing to check: no files copied from Agent Factory found in {target}.")
         return 0
 
-    for status, destination in sorted(results):
+    for status, destination, _ in sorted(results):
         if status != "UP TO DATE":
             print(f"{status}: {destination} ({EXPLANATIONS[status]})")
-    counts = {status: sum(1 for found, _ in results if found == status) for status, _ in results}
+    counts = {status: sum(1 for found, _, _ in results if found == status) for status, _, _ in results}
     print("Summary: " + ", ".join(f"{count} {status.lower()}" for status, count in sorted(counts.items())) + ".")
-    return 1 if any(status in NEEDS_ACTION for status, _ in results) else 0
+    return 1 if any(status in NEEDS_ACTION for status, _, _ in results) else 0
 
 
 if __name__ == "__main__":

@@ -175,6 +175,11 @@ def record_copies(target: Path, copied: list[Artifact]) -> None:
                 "source": source.relative_to(FACTORY_ROOT).as_posix(),
                 "sha256": content_hash(source),
             }
+    write_record(target, record)
+
+
+def write_record(target: Path, record: dict) -> None:
+    """Write the adoption record with the version first and files sorted."""
     ordered = {"factory_version": record.pop("factory_version"), **record}
     ordered["files"] = dict(sorted(record["files"].items()))
     (target / RECORD_NAME).write_text(json.dumps(ordered, indent=2) + "\n", encoding="utf-8")
