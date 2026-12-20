@@ -124,6 +124,45 @@ class ValidateTests(unittest.TestCase):
 
         self.assertTrue(any("'## Done when'" in error for error in errors), errors)
 
+    def test_each_empty_required_section_is_reported(self) -> None:
+        for heading, content in (
+            ("When to use", "X."),
+            ("Example", "Y."),
+            ("Done when", "- Z."),
+            ("Boundaries", "- W."),
+        ):
+            with self.subTest(heading=heading):
+                self.write_skill(
+                    "demo", "name: demo\ndescription: Does a thing.",
+                    SKILL_BODY.replace(f"## {heading}\n\n{content}\n", f"## {heading}\n\n"),
+                )
+
+                errors = self.skill_errors()
+
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"section '## {heading}' is empty", errors[0])
+
+    def test_section_with_only_a_subheading_or_comment_is_empty(self) -> None:
+        for filler in ("### Later\n", "<!-- TODO -->\n"):
+            with self.subTest(filler=filler):
+                self.write_skill(
+                    "demo", "name: demo\ndescription: Does a thing.",
+                    SKILL_BODY.replace("## Example\n\nY.\n", f"## Example\n\n{filler}"),
+                )
+
+                errors = self.skill_errors()
+
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("section '## Example' is empty", errors[0])
+
+    def test_code_block_counts_as_section_content(self) -> None:
+        self.write_skill(
+            "demo", "name: demo\ndescription: Does a thing.",
+            SKILL_BODY.replace("## Example\n\nY.\n", "## Example\n\n```text\nWeak: ...\n```\n"),
+        )
+
+        self.assertEqual(self.skill_errors(), [])
+
     def test_safety_heading_counts_as_boundaries_section(self) -> None:
         for heading in ("Safety and quality boundaries", "External actions and safety"):
             with self.subTest(heading=heading):
@@ -209,6 +248,45 @@ class ValidateTests(unittest.TestCase):
                 self.assertEqual(len(errors), 1, errors)
                 self.assertIn("ci.yml:3:", errors[0])
                 self.assertIn("full commit SHA", errors[0])
+
+    def test_uses_text_inside_a_run_script_is_ignored(self) -> None:
+        errors = self.workflow_errors(
+            "steps:\n"
+            "  - name: Explain\n"
+            "    run: |\n"
+            "      echo \"uses: actions/checkout@v7\"\n"
+            "        uses: also/not-a-step@main\n"
+            "  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
+        )
+
+        self.assertEqual(errors, [])
+
+    def test_uses_value_on_the_next_line_is_checked(self) -> None:
+        for text in (
+            "steps:\n  - uses:\n      actions/checkout@v7\n",
+            "steps:\n  - uses: >-\n      actions/checkout@v7\n",
+            "steps:\n  - uses: |\n      actions/checkout@v7\n",
+        ):
+            with self.subTest(text=text):
+                errors = self.workflow_errors(text)
+
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("ci.yml:2:", errors[0])
+                self.assertIn("actions/checkout@v7", errors[0])
+
+    def test_uses_in_a_flow_mapping_is_checked(self) -> None:
+        errors = self.workflow_errors("steps:\n  - { name: x, uses: actions/checkout@v7 }\n")
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("actions/checkout@v7", errors[0])
+
+    def test_reusable_workflow_must_be_pinned(self) -> None:
+        errors = self.workflow_errors(
+            "jobs:\n  call:\n    uses: org/repo/.github/workflows/build.yml@main\n"
+        )
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("ci.yml:3:", errors[0])
 
 
 if __name__ == "__main__":
