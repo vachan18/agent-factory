@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ADOPT = ROOT / "scripts" / "adopt.py"
+UPDATE = ROOT / "scripts" / "update_adopted.py"
+CHECK = ROOT / "scripts" / "check_updates.py"
+SKILL = ".agents/skills/debugging/SKILL.md"
+FACTORY_SKILL = ROOT / ".agents" / "skills" / "debugging" / "SKILL.md"
+RECORD = ".agent-factory.json"
+BACKUPS = ".agent-factory-backup"
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def factory_text() -> str:
+    return FACTORY_SKILL.read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+
+
+class UpdateAdoptedCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.target = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.target)
+
+    def run_script(self, script: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(script), str(self.target), *arguments],
+            capture_output=True, text=True, check=False,
+        )
+
+    def adopt(self, *arguments: str) -> None:
+        result = self.run_script(ADOPT, *arguments, "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def update(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+        return self.run_script(UPDATE, *arguments)
+
+    def record(self) -> dict:
+        return json.loads((self.target / RECORD).read_text(encoding="utf-8"))
+
+    def save_record(self, record: dict) -> None:
+        (self.target / RECORD).write_text(json.dumps(record), encoding="utf-8")
+
+    def make_outdated(self, text: str = "old factory text\n") -> None:
+        """Pretend SKILL was copied from an older factory whose file said `text`."""
+        self.adopt("--agent", "copilot", "--skills", "debugging")
+        (self.target / SKILL).write_text(text, encoding="utf-8")
+        record = self.record()
+        record["files"][SKILL]["sha256"] = digest(text)
+        self.save_record(record)
+
+    def make_conflict(self) -> None:
+        self.make_outdated()
+        (self.target / SKILL).write_text("our edited text\n", encoding="utf-8")
+
+    def read(self, relative: str) -> str:
+        return (self.target / relative).read_text(encoding="utf-8")
+
+    def test_preview_shows_diff_and_changes_nothing(self) -> None:
+        self.make_outdated()
+
+        result = self.update()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"WOULD REPLACE: {SKILL}", result.stdout)
+        self.assertIn("-old factory text", result.stdout)
+        self.assertIn("Dry run only", result.stdout)
+        self.assertEqual(self.read(SKILL), "old factory text\n")
+        self.assertFalse((self.target / BACKUPS).exists())
+
+    def test_apply_replaces_outdated_file_backs_it_up_and_updates_record(self) -> None:
+        self.make_outdated()
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"REPLACED: {SKILL}", result.stdout)
+        self.assertEqual(self.read(SKILL).replace("\r\n", "\n"), factory_text())
+        backups = list((self.target / BACKUPS).iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / SKILL).read_text(encoding="utf-8"), "old factory text\n")
+        self.assertEqual(self.record()["files"][SKILL]["sha256"], digest(factory_text()))
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+    def test_conflict_is_kept_unless_replacing_conflicts_is_asked_for(self) -> None:
+        self.make_conflict()
+
+        kept = self.update("--apply")
+
+        self.assertEqual(kept.returncode, 0, kept.stderr)
+        self.assertIn("KEPT (changed in both", kept.stdout)
+        self.assertEqual(self.read(SKILL), "our edited text\n")
+
+        replaced = self.update("--apply", "--replace-conflicts")
+
+        self.assertEqual(replaced.returncode, 0, replaced.stderr)
+        self.assertIn(f"REPLACED: {SKILL}", replaced.stdout)
+        backup = next((self.target / BACKUPS).iterdir())
+        self.assertEqual((backup / SKILL).read_text(encoding="utf-8"), "our edited text\n")
+
+    def test_local_edit_is_left_alone(self) -> None:
+        self.adopt("--agent", "copilot", "--skills", "debugging")
+        with (self.target / SKILL).open("a", encoding="utf-8") as handle:
+            handle.write("\nOur team rule.\n")
+
+        result = self.update("--apply", "--replace-conflicts")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Nothing to update", result.stdout)
+        self.assertTrue(self.read(SKILL).endswith("Our team rule.\n"))
+
+    def test_rollback_restores_replaced_files_and_record(self) -> None:
+        self.make_outdated()
+        record_before = self.record()
+        self.update("--apply")
+
+        preview = self.update("--rollback")
+
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn(f"WOULD RESTORE: {SKILL}", preview.stdout)
+        self.assertNotEqual(self.read(SKILL), "old factory text\n")
+
+        result = self.update("--rollback", "--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"RESTORED: {SKILL}", result.stdout)
+        self.assertEqual(self.read(SKILL), "old factory text\n")
+        self.assertEqual(self.record(), record_before)
+        self.assertEqual(list((self.target / BACKUPS).iterdir()), [])
+
+    def test_new_factory_file_is_added_and_rollback_removes_it(self) -> None:
+        self.adopt("--agent", "copilot", "--skills", "debugging")
+        record = self.record()
+        entry = record["files"].pop(SKILL)
+        record["files"][".agents/skills/debugging/OLD.md"] = {
+            "source": ".agents/skills/debugging/OLD.md", "sha256": entry["sha256"],
+        }
+        self.save_record(record)
+        (self.target / SKILL).unlink()
+
+        added = self.update("--apply")
+
+        self.assertEqual(added.returncode, 0, added.stderr)
+        self.assertIn(f"ADDED: {SKILL}", added.stdout)
+        self.assertTrue((self.target / SKILL).is_file())
+
+        rolled_back = self.update("--rollback", "--apply")
+
+        self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+        self.assertIn(f"REMOVED: {SKILL}", rolled_back.stdout)
+        self.assertFalse((self.target / SKILL).exists())
+
+    def test_project_without_record_gets_recorded_and_differences_are_conflicts(self) -> None:
+        self.adopt("--agent", "claude-code", "--instructions", "--skills", "debugging")
+        (self.target / RECORD).unlink()
+        with (self.target / "CLAUDE.md").open("a", encoding="utf-8") as handle:
+            handle.write("\nLocal line.\n")
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("KEPT (differs from the factory", result.stdout)
+        self.assertIn("CLAUDE.md", result.stdout)
+        files = self.record()["files"]
+        self.assertIn(".claude/skills/debugging/SKILL.md", files)
+        self.assertEqual(len(files["AGENTS.md"]["sha256"]), 64)
+        self.assertIsNone(files["CLAUDE.md"]["sha256"])
+        self.assertTrue(self.read("CLAUDE.md").endswith("Local line.\n"))
+
+        check = self.run_script(CHECK)
+        self.assertEqual(check.returncode, 1)
+        self.assertIn("DIFFERS: CLAUDE.md", check.stdout)
+
+        replaced = self.update("--apply", "--replace-conflicts")
+        self.assertIn("REPLACED: CLAUDE.md", replaced.stdout)
+        self.assertEqual(len(self.record()["files"]["CLAUDE.md"]["sha256"]), 64)
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+    def test_damaged_backup_info_is_an_error(self) -> None:
+        self.make_outdated()
+        self.update("--apply")
+        backup = next((self.target / BACKUPS).iterdir())
+        (backup / "backup.json").write_text("{broken", encoding="utf-8")
+
+        result = self.update("--rollback", "--apply")
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("cannot read backup.json", result.stderr)
+
+    def test_rollback_without_backup_is_an_error(self) -> None:
+        result = self.update("--rollback")
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no backup", result.stderr)
+
+    def test_factory_directory_cannot_be_a_target(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(UPDATE), str(ROOT)], capture_output=True, text=True, check=False
+        )
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Agent Factory directory", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
