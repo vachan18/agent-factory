@@ -13,14 +13,16 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # 3.10 is the minimum version the README promises.
+        python-version: ["3.10", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - name: Validate local Markdown links and skills
         run: python scripts/validate.py
       - name: Test adoption CLI
