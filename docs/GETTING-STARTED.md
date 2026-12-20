@@ -35,6 +35,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, and threats without a control or owner |
+| [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)
@@ -143,7 +144,7 @@ The full checklist is in [adoption guidance](ADOPTION.md).
 
 ## What it does not do
 
-- **It is guidance, not enforcement.** An instruction such as "ask before deleting files" makes the agent more likely to ask, but it can't technically stop it. For things that must never happen, use real controls: branch protection, required reviews, CI checks, and the agent's own permission settings.
+- **It is guidance, not enforcement.** An instruction such as "ask before deleting files" makes the agent more likely to ask, but it can't technically stop it. For things that must never happen, use real controls: branch protection, required reviews, CI checks, and the agent's own permission settings. The [example hooks](../examples/hooks/) show how to turn a few of these rules into checks the agent cannot skip.
 - **Skills are picked by the AI.** Agents usually load a matching skill on their own, but not every time. Name the skill in your request when it matters.
 - **It doesn't update itself.** Copies in your project stay as they are until you adopt a newer version. See [versioning](VERSIONING.md).
 

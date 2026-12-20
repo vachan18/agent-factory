@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOKS = ROOT / "examples" / "hooks"
+GUARD = HOOKS / "guard.py"
+
+
+def claude_payload(tool_name: str, tool_input: dict) -> str:
+    return json.dumps(
+        {
+            "session_id": "test",
+            "cwd": "/repo",
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool_name,
+            "tool_input": tool_input,
+        }
+    )
+
+
+def copilot_payload(tool_name: str, tool_args: dict, as_string: bool = False) -> str:
+    args = json.dumps(tool_args) if as_string else tool_args
+    return json.dumps({"timestamp": 1704614400000, "cwd": "/repo", "toolName": tool_name, "toolArgs": args})
+
+
+class GuardHookTests(unittest.TestCase):
+    def run_guard(self, payload: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(GUARD)],
+            input=payload,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def assert_blocked(self, payload: str, reason: str) -> None:
+        result = self.run_guard(payload)
+        self.assertEqual(result.returncode, 2, f"expected a block: {payload}")
+        self.assertIn(reason, result.stderr)
+
+    def assert_allowed(self, payload: str) -> None:
+        result = self.run_guard(payload)
+        self.assertEqual(result.returncode, 0, f"expected allow: {payload}\n{result.stderr}")
+
+    def test_destructive_shell_commands_are_blocked(self) -> None:
+        commands = (
+            "rm -rf build",
+            "rm -r -f node_modules",
+            "rm --recursive dist",
+            "cd src && rm -fr cache",
+            "git push --force origin main",
+            "git push -f",
+            "git -C repo push origin main --force",
+            "git reset --hard HEAD~1",
+            "git clean -fdx",
+            "Remove-Item -Recurse -Force build",
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+
+    def test_ordinary_shell_commands_are_allowed(self) -> None:
+        commands = (
+            "npm test",
+            "rm build/output.txt",
+            "git push origin feature",
+            "git push --force-with-lease origin feature",
+            "git reset --soft HEAD~1",
+            "git clean -n",
+            "cat .env.example",
+            "grep -r term src",
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+
+    def test_secret_files_are_blocked_in_shell_and_file_tools(self) -> None:
+        payloads = (
+            claude_payload("Bash", {"command": "cat .env"}),
+            claude_payload("Bash", {"command": "cp config/.env.production /tmp/x"}),
+            claude_payload("Bash", {"command": "type C:\\Users\\me\\.ssh\\id_rsa"}),
+            claude_payload("Read", {"file_path": "/repo/.env"}),
+            claude_payload("Write", {"file_path": "/repo/certs/server.pem", "content": "x"}),
+            claude_payload("Edit", {"file_path": "/repo/keys/signing.key", "old_string": "a", "new_string": "b"}),
+            copilot_payload("view", {"path": "/repo/.env.local"}),
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                self.assert_blocked(payload, "secret")
+
+    def test_example_env_files_are_allowed(self) -> None:
+        for name in (".env.example", ".env.sample", ".env.template"):
+            with self.subTest(name=name):
+                self.assert_allowed(claude_payload("Read", {"file_path": f"/repo/{name}"}))
+
+    def test_changes_to_hook_configuration_are_blocked(self) -> None:
+        payloads = (
+            claude_payload("Edit", {"file_path": "/repo/.claude/settings.json", "old_string": "a", "new_string": "b"}),
+            claude_payload("Write", {"file_path": "C:\\repo\\.claude\\hooks\\guard.py", "content": "x"}),
+            claude_payload("Write", {"file_path": ".claude/settings.local.json", "content": "{}"}),
+            copilot_payload("edit", {"path": "/repo/.github/hooks/guard.json"}),
+            copilot_payload("create", {"path": ".github/hooks/other.json"}),
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                self.assert_blocked(payload, "hook configuration")
+
+    def test_reading_hook_configuration_is_allowed(self) -> None:
+        self.assert_allowed(claude_payload("Read", {"file_path": "/repo/.claude/settings.json"}))
+        self.assert_allowed(copilot_payload("view", {"path": "/repo/.github/hooks/guard.json"}))
+
+    def test_copilot_payloads_are_understood(self) -> None:
+        self.assert_blocked(copilot_payload("bash", {"command": "rm -rf /"}), "destructive")
+        self.assert_blocked(copilot_payload("bash", {"command": "git reset --hard"}, as_string=True), "destructive")
+        self.assert_allowed(copilot_payload("bash", {"command": "ls"}))
+
+    def test_ordinary_file_edits_are_allowed(self) -> None:
+        self.assert_allowed(claude_payload("Write", {"file_path": "/repo/src/app.py", "content": "x"}))
+        self.assert_allowed(copilot_payload("edit", {"path": "/repo/README.md"}))
+
+    def test_unreadable_input_is_blocked(self) -> None:
+        self.assert_blocked("not json", "could not read")
+
+    def test_example_configs_are_valid_and_point_at_the_guard(self) -> None:
+        claude = json.loads((HOOKS / "claude-settings.json").read_text(encoding="utf-8"))
+        claude_hooks = claude["hooks"]["PreToolUse"]
+        self.assertTrue(claude_hooks)
+        self.assertTrue(all("guard.py" in hook["command"] for group in claude_hooks for hook in group["hooks"]))
+
+        copilot = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))
+        self.assertEqual(copilot["version"], 1)
+        self.assertTrue(all("guard.py" in hook["bash"] for hook in copilot["hooks"]["preToolUse"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
