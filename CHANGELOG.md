@@ -15,6 +15,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - `code-review` skill: read the change in context, check correctness, security, tests and design, confirm each finding, and report findings by severity with location, evidence and a suggested fix. Listed in the skill index and getting-started guide, with an eval case. `pr-ticket-quality` now points to it for reviewing someone else's code.
 - `release` skill: confirm what is included, check release gates, choose the version number, update the changelog, plan rollout and rollback, publish only after approval, and verify afterwards. Listed in the skill index and getting-started guide, with an eval case.
 - The validator requires every skill to have `When to use`, `Example`, `Done when`, and a boundaries section, so new skills keep the same structure.
+- The validator requires every GitHub Action in a workflow to be pinned to a full commit SHA.
 
 - All 11 skills now have when-to-use and when-not-to-use guidance, a weak-versus-reviewable example, and a "Done when" checklist. `api-design`, `database-design`, and `ui-ux-accessibility` also gained a full output checklist.
 - The validator rejects unquoted frontmatter values that contain `: `, which are invalid YAML.
@@ -30,6 +31,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - CI now runs on Python 3.10, the minimum the README states, as well as 3.12.
 - CI uses `actions/checkout@v7` and `actions/setup-python@v7`, which run on Node 24 instead of the deprecated Node 20.
+- CI pins `actions/checkout` (v7.0.1) and `actions/setup-python` (v7.1.0) to full commit SHAs instead of the movable `v7` tag.
 
 ## 0.1.0 - 2026-12-20
 

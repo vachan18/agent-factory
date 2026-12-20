@@ -185,6 +185,31 @@ class ValidateTests(unittest.TestCase):
         self.assertIn("Skill index is missing: demo.", errors)
         self.assertIn("Skill index has unknown entries: stale.", errors)
 
+    def workflow_errors(self, text: str) -> list[str]:
+        self.write(".github/workflows/ci.yml", text)
+        errors: list[str] = []
+        validate.validate_workflow_pins(errors)
+        return errors
+
+    def test_action_pinned_to_full_commit_sha_passes(self) -> None:
+        errors = self.workflow_errors(
+            "steps:\n"
+            "  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "  - uses: ./.github/actions/local\n"
+            "  - uses: docker://alpine:3.20\n"
+        )
+
+        self.assertEqual(errors, [])
+
+    def test_action_pinned_to_tag_or_branch_fails(self) -> None:
+        for ref in ("v7", "main", "3d3c42e"):
+            with self.subTest(ref=ref):
+                errors = self.workflow_errors(f"steps:\n  - name: x\n    uses: 'actions/checkout@{ref}'\n")
+
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("ci.yml:3:", errors[0])
+                self.assertIn("full commit SHA", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()
