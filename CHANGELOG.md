@@ -26,6 +26,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Fixed
 
 - The `karpathy-guidelines` description was invalid YAML (an unquoted `: `); it is now quoted.
+- The `karpathy-guidelines` credit now names Karpathy's post, and says the linked repository is a third-party summary that he did not write or endorse.
 - The validator reported the wrong line for link errors that came after a code block.
 - The validator accepted a skill whose multi-line `description: >` had no text. Multi-line descriptions are now read in full, and empty ones are rejected.
 - `CLAUDE.md` told Claude Code to read skills from `.agents/skills/`, but `adopt.py` installs Claude Code skills in `.claude/skills/`.

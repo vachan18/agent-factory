@@ -58,4 +58,4 @@ Focused response: adds a fallback when `avatarUrl` is missing, adds one test for
 - Do not skip required security review, approvals, or repository checks in the name of simplicity or speed.
 - Keep routine, low-risk work moving with explicit assumptions rather than asking unnecessary questions.
 
-Inspired by public coding-agent observations summarized in [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills).
+Based on the four principles in [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT), a third-party summary of Andrej Karpathy's [post on LLM coding pitfalls](https://x.com/karpathy/status/2015883857489522876). Not written or endorsed by Karpathy.
