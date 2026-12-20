@@ -34,6 +34,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
+| [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, and threats without a control or owner |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)

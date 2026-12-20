@@ -12,4 +12,4 @@
 
 ## Traceability convention
 
-Use stable identifiers (`REQ-###`, `DES-###`, `AC-###`, `TEST-###`, `THR-###`, `CTRL-###`) where useful. Maintain links rather than copying the same decision into multiple documents. A requirement without an acceptance check, or a threat without a mitigation/acceptance owner, should be visible as incomplete.
+Use stable identifiers (`REQ-###`, `DES-###`, `AC-###`, `TEST-###`, `THR-###`, `CTRL-###`) where useful. Maintain links rather than copying the same decision into multiple documents. A requirement without an acceptance check, or a threat without a mitigation/acceptance owner, should be visible as incomplete. `python scripts/trace_check.py <project>` reports these gaps in a project's `requirements.md`, `spec.md` and `security-threat-model.md`, and exits with 1 when it finds any, so it can run in CI.

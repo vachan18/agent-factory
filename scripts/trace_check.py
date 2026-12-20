@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Report traceability gaps in a project's requirements, specification and threat model.
+
+Checks the documents adopt.py creates at the project root:
+- every REQ-### in requirements.md has a row in spec.md naming a DES, an AC and a TEST;
+- every REQ-### in spec.md's tables is defined in requirements.md;
+- every THR-### in security-threat-model.md has a control or an owner.
+It reads only. Exit code 0 means no gaps, 1 means gaps were found, 2 means a usage error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+
+REQUIREMENTS = "requirements.md"
+SPEC = "spec.md"
+THREAT_MODEL = "security-threat-model.md"
+REQ_ID = re.compile(r"^REQ-\d+$")
+THR_ID = re.compile(r"^THR-\d+$")
+SEPARATOR_ROW = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")
+LINKS = ("DES", "AC", "TEST")
+
+
+def table_rows(path: Path) -> list[tuple[list[str], list[str]]]:
+    """Return (header, cells) for every body row of every Markdown table outside code blocks."""
+    rows: list[tuple[list[str], list[str]]] = []
+    header: list[str] = []
+    in_code = False
+    previous_was_table = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            in_code = not in_code
+            previous_was_table = False
+            continue
+        if in_code or not stripped.startswith("|"):
+            previous_was_table = False
+            continue
+        if SEPARATOR_ROW.match(stripped):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if not previous_was_table:
+            header = [cell.lower() for cell in cells]
+            previous_was_table = True
+            continue
+        rows.append((header, cells))
+    return rows
+
+
+def check_requirements(target: Path, errors: list[str]) -> int:
+    requirements_path = target / REQUIREMENTS
+    spec_path = target / SPEC
+    if not requirements_path.is_file():
+        return 0
+
+    defined = {cells[0] for _, cells in table_rows(requirements_path) if REQ_ID.match(cells[0])}
+    if not spec_path.is_file():
+        if defined:
+            errors.append(f"{SPEC} not found, so {len(defined)} requirement(s) have no design, acceptance or test links.")
+        return len(defined)
+
+    linked: dict[str, set[str]] = {}
+    for _, cells in table_rows(spec_path):
+        if REQ_ID.match(cells[0]):
+            row_text = " ".join(cells[1:])
+            found = linked.setdefault(cells[0], set())
+            found.update(kind for kind in LINKS if re.search(rf"\b{kind}-\d+", row_text))
+
+    for req in sorted(defined, key=lambda value: int(value.split("-")[1])):
+        if req not in linked:
+            errors.append(f"{req} has no row in {SPEC} (needs DES, AC and TEST).")
+            continue
+        missing = [kind for kind in LINKS if kind not in linked[req]]
+        if missing:
+            errors.append(f"{req} in {SPEC} has no {', '.join(missing)}.")
+    for req in sorted(set(linked) - defined):
+        errors.append(f"{req} is not defined in {REQUIREMENTS} but appears in {SPEC}.")
+    return len(defined)
+
+
+def check_threats(target: Path, errors: list[str]) -> int:
+    path = target / THREAT_MODEL
+    if not path.is_file():
+        return 0
+    count = 0
+    for header, cells in table_rows(path):
+        if not THR_ID.match(cells[0]):
+            continue
+        count += 1
+        answered = any(
+            cell
+            for name, cell in zip(header, cells)
+            if "control" in name or "owner" in name
+        )
+        if not (answered or re.search(r"\bCTRL-\d+", " ".join(cells))):
+            errors.append(f"{cells[0]} has no control and no owner in {THREAT_MODEL}.")
+    return count
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Report traceability gaps in a project's requirements.md, spec.md and "
+            "security-threat-model.md. Reads only; exits 1 when gaps are found."
+        ),
+        epilog="Example: python scripts/trace_check.py C:\\work\\my-app",
+    )
+    parser.add_argument("target", type=Path, help="existing project directory")
+    args = parser.parse_args(argv)
+
+    target = args.target.expanduser().resolve()
+    if not target.is_dir():
+        parser.error("target must be an existing project directory")
+
+    errors: list[str] = []
+    requirements = check_requirements(target, errors)
+    threats = check_threats(target, errors)
+
+    if not (target / REQUIREMENTS).is_file() and not (target / THREAT_MODEL).is_file():
+        print(f"Nothing to check: no {REQUIREMENTS} or {THREAT_MODEL} in {target}.")
+        return 0
+    for error in errors:
+        print(f"GAP: {error}")
+    summary = f"Checked {requirements} requirements and {threats} threats"
+    if errors:
+        print(f"{summary}: {len(errors)} gap(s).")
+        return 1
+    print(f"{summary}: no gaps.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
