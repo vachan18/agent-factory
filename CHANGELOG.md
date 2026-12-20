@@ -7,6 +7,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Added
 
 - A manual test for GitHub Copilot in `docs/COMPATIBILITY-TESTS.md`: step-by-step checks in VS Code and Copilot CLI of whether a skill installed by `adopt.py` is discovered, loaded for a matching prompt, and left unused for an unrelated one, at both `.agents/skills/` and `.github/skills/`, with a results table. VS Code's skills reference lists only `.github/skills/` for Copilot, while `adopt.py` installs to `.agents/skills/`; the test checks which one VS Code reads.
+- A live test of the example guard hooks in `docs/COMPATIBILITY-TESTS.md`, linked from `examples/hooks/README.md`: steps for Claude Code, Copilot in VS Code and Copilot CLI in a scratch project, checking that blocked calls are stopped, whether you and the agent see the guard's reason, that a wrong `guard.py` path blocks every call, and whether Copilot also runs the hook in `.claude/settings.json`, with a results table.
 
 ## 0.3.0 - 2026-12-20
 
