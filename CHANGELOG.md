@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-20
+
 ### Added
 
 - `scripts/trace_check.py`: reports traceability gaps in a project. Every `REQ-###` in `requirements.md` needs a row in `spec.md` with a `DES`, `AC` and `TEST`; every `REQ-###` in `spec.md` must be defined in `requirements.md`; every `THR-###` in `security-threat-model.md` needs a control or an owner. It reads only and exits with 1 when it finds a gap.
