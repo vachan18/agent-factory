@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 SKILL_INDEX_PATTERN = re.compile(r"^- `([^`]+)`\s*$")
 REQUIRED_SKILL_SECTIONS = ("When to use", "Example", "Done when")
+USES_PATTERN = re.compile(r"""^\s*(?:-\s+)?uses:\s*['"]?([^'"\s#]+)""")
+PINNED_ACTION_PATTERN = re.compile(r"@[0-9a-f]{40}$")
 
 
 def without_fenced_code(text: str) -> str:
@@ -202,12 +204,31 @@ def validate_getting_started(errors: list[str]) -> None:
             errors.append(f"docs/GETTING-STARTED.md: '{heading}' table lists unknown {kind}: {name}.")
 
 
+def validate_workflow_pins(errors: list[str]) -> None:
+    """Require third-party GitHub Actions to be pinned to a full commit SHA, not a movable tag."""
+    workflows = ROOT / ".github" / "workflows"
+    for workflow in sorted([*workflows.glob("*.yml"), *workflows.glob("*.yaml")]):
+        lines = workflow.read_text(encoding="utf-8").splitlines()
+        for line_number, line in enumerate(lines, start=1):
+            match = USES_PATTERN.match(line)
+            if not match:
+                continue
+            action = match.group(1)
+            if action.startswith(("./", "docker://")) or PINNED_ACTION_PATTERN.search(action):
+                continue
+            errors.append(
+                f"{workflow.relative_to(ROOT)}:{line_number}: action '{action}' must be "
+                "pinned to a full commit SHA; keep the version in a comment."
+            )
+
+
 def main() -> int:
     errors: list[str] = []
     files = markdown_files()
     validate_links(files, errors)
     validate_skills(errors)
     validate_getting_started(errors)
+    validate_workflow_pins(errors)
 
     if errors:
         for error in errors:
