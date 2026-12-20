@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,53 @@ class AdoptCliTests(unittest.TestCase):
             self.assertIn("SKIP (already exists): requirements.md", result.stdout)
             skill_path = Path(".agents") / "skills" / "api-design"
             self.assertIn(f"SKIP (already exists): {skill_path}", result.stdout)
+
+    def test_apply_records_copied_skills_and_instructions(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            result = self.run_adopt(
+                target, "--agent", "claude-code", "--instructions",
+                "--skills", "debugging", "--templates", "requirements", "--apply",
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("RECORDED: .agent-factory.json", result.stdout)
+            record = json.loads((target / ".agent-factory.json").read_text(encoding="utf-8"))
+            self.assertEqual(record["factory_version"], (ROOT / "VERSION").read_text(encoding="utf-8").strip())
+            files = record["files"]
+            self.assertEqual(files[".claude/skills/debugging/SKILL.md"]["source"], ".agents/skills/debugging/SKILL.md")
+            self.assertEqual(len(files["AGENTS.md"]["sha256"]), 64)
+            self.assertIn("CLAUDE.md", files)
+            self.assertNotIn("requirements.md", files, "filled-in templates belong to the project")
+
+    def test_later_apply_adds_to_the_record(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            self.run_adopt(target, "--agent", "copilot", "--skills", "debugging", "--apply")
+            self.run_adopt(target, "--agent", "copilot", "--skills", "release", "--apply")
+
+            files = json.loads((target / ".agent-factory.json").read_text(encoding="utf-8"))["files"]
+            self.assertIn(".agents/skills/debugging/SKILL.md", files)
+            self.assertIn(".agents/skills/release/SKILL.md", files)
+
+    def test_unreadable_record_stops_before_copying(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / ".agent-factory.json").write_text("{not json", encoding="utf-8")
+
+            result = self.run_adopt(target, "--agent", "copilot", "--skills", "debugging", "--apply")
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(".agent-factory.json", result.stderr)
+            self.assertFalse((target / ".agents").exists())
+
+    def test_dry_run_and_templates_only_write_no_record(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            self.run_adopt(target, "--agent", "copilot", "--skills", "debugging")
+            self.run_adopt(target, "--templates", "requirements", "--apply")
+
+            self.assertFalse((target / ".agent-factory.json").exists())
 
     def test_factory_directory_cannot_be_a_target(self) -> None:
         result = self.run_adopt(ROOT, "--templates", "requirements", "--apply")

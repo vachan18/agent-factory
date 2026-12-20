@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import shutil
 import sys
 from dataclasses import dataclass
@@ -11,6 +13,7 @@ from pathlib import Path
 
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
+RECORD_NAME = ".agent-factory.json"
 TEMPLATES = {
     "requirements": ("templates/requirements.md", "requirements.md"),
     "specification": ("templates/specification.md", "spec.md"),
@@ -49,6 +52,9 @@ class Artifact:
     source: Path
     destination: Path
     is_directory: bool = False
+    # Skills and instructions are recorded so check_updates.py can compare them with the factory
+    # later. Templates copied with --templates are not: they become the project's own documents.
+    recorded: bool = True
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -128,9 +134,50 @@ def build_artifacts(args: argparse.Namespace) -> list[Artifact]:
     if args.templates:
         for name in args.templates:
             source, destination = TEMPLATES[name]
-            artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination)))
+            artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination), recorded=False))
 
     return artifacts
+
+
+def content_hash(path: Path) -> str:
+    """SHA-256 of a file with line endings normalized, so a CRLF checkout is not an edit."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def factory_version() -> str:
+    return (FACTORY_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+
+
+def load_record(target: Path) -> dict | None:
+    """Return the project's adoption record, None if there is none; raise ValueError if unreadable."""
+    path = target / RECORD_NAME
+    if not path.is_file():
+        return None
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{RECORD_NAME} is not valid JSON: {error}") from error
+    if not isinstance(record, dict) or not isinstance(record.get("files"), dict):
+        raise ValueError(f"{RECORD_NAME} has no 'files' object")
+    return record
+
+
+def record_copies(target: Path, copied: list[Artifact]) -> None:
+    """Add the copied files, with their source and hash, to the project's adoption record."""
+    record = load_record(target) or {"files": {}}
+    record["factory_version"] = factory_version()
+    for artifact in copied:
+        sources = sorted(p for p in artifact.source.rglob("*") if p.is_file()) if artifact.is_directory else [artifact.source]
+        for source in sources:
+            relative = source.relative_to(artifact.source) if artifact.is_directory else Path()
+            destination = (artifact.destination / relative).as_posix()
+            record["files"][destination] = {
+                "source": source.relative_to(FACTORY_ROOT).as_posix(),
+                "sha256": content_hash(source),
+            }
+    ordered = {"factory_version": record.pop("factory_version"), **record}
+    ordered["files"] = dict(sorted(record["files"].items()))
+    (target / RECORD_NAME).write_text(json.dumps(ordered, indent=2) + "\n", encoding="utf-8")
 
 
 def validate_source(source_path: Path, parser: argparse.ArgumentParser) -> Path:
@@ -171,7 +218,17 @@ def main(argv: list[str] | None = None) -> int:
             "target must not be the Agent Factory directory or one of its subdirectories"
         )
 
+    if args.apply:
+        record_path = target / RECORD_NAME
+        if record_path.is_symlink() or not record_path.resolve().is_relative_to(target):
+            parser.error(f"{RECORD_NAME} must be a regular file inside the target directory")
+        try:
+            load_record(target)
+        except ValueError as error:
+            parser.error(f"{error}; fix or remove it, then run again")
+
     artifacts = build_artifacts(args)
+    recorded: list[Artifact] = []
     copied = 0
     skipped = 0
     planned = 0
@@ -201,11 +258,16 @@ def main(argv: list[str] | None = None) -> int:
             shutil.copy2(source, destination)
         print(f"COPIED: {artifact.destination}")
         copied += 1
+        if artifact.recorded:
+            recorded.append(artifact)
 
     if not args.apply:
         print("Dry run only. Add --apply to copy the listed artifacts.")
         print(f"Summary: {planned} planned, {skipped} skipped.")
     else:
+        if recorded:
+            record_copies(target, recorded)
+            print(f"RECORDED: {RECORD_NAME}")
         print(f"Summary: {copied} copied, {skipped} skipped.")
     return 0
 

@@ -14,10 +14,10 @@ Until version `1.0.0`, expect content and paths to evolve. Projects should recor
 
 ## Update procedure
 
-1. Review the [changelog](../CHANGELOG.md) and diff, and identify changed guidance, templates, skills, and adapters.
+1. Run `python scripts/check_updates.py <project>` from the new factory version to list which copied skills and instructions are outdated, edited locally, or changed on both sides. Then review the [changelog](../CHANGELOG.md) and diff for those files.
 2. Compare against project-local edits before adopting any file.
 3. Merge only relevant changes, preserving project decisions and history.
 4. Revalidate the project’s agent discovery paths and run relevant tests/evaluations/security checks.
 5. Update the recorded factory version and document any intentional divergence.
 
-The factory includes a local, non-overwriting adoption CLI, but no automatic updater, migration runner, or runtime-enforced compatibility check. Adoption is a reviewed copy operation; it does not keep project copies synchronized with future factory releases.
+The factory includes a local, non-overwriting adoption CLI and a read-only update check, but no automatic updater, migration runner, or runtime-enforced compatibility check. Adoption is a reviewed copy operation; `adopt.py` records what it copied in `.agent-factory.json`, and `check_updates.py` reports differences, but neither changes project copies to match future factory releases.
