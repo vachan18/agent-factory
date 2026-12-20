@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "model": "claude-sonnet-5-5", "skills": ["api-design"], "apiKeySource": "none"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "C:\\proj\\.claude\\skills\\api-design\\SKILL.md"}}]}}
+{"type": "result", "subtype": "success", "is_error": false, "num_turns": 3, "total_cost_usd": 0.05, "result": "Done."}
+not json noise line

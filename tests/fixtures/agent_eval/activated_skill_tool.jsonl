@@ -1,0 +1,5 @@
+{"type": "system", "subtype": "init", "model": "claude-sonnet-5-5", "skills": ["api-design"], "apiKeySource": "none"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "id": "t1", "name": "Skill", "input": {"skill": "api-design"}}]}}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "id": "t1", "name": "Write", "input": {"file_path": "api.md", "content": "x"}}]}}
+{"type": "result", "subtype": "success", "is_error": false, "num_turns": 3, "total_cost_usd": 0.12, "result": "Done."}
+not json noise line
