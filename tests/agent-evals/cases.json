@@ -1,0 +1,153 @@
+{
+  "cases": [
+    {
+      "id": "api-design-positive",
+      "skills": ["api-design"],
+      "expect_skill": "api-design",
+      "prompt": "We need a new HTTP endpoint so HR staff can upload a candidate's resume (PDF) to our hiring portal. Write the API contract for it to api.md.",
+      "checks": [
+        {"label": "authorization failure", "file": "api.md", "pattern": "403|forbidden"},
+        {"label": "idempotency", "file": "api.md", "pattern": "idempoten"},
+        {"label": "additive or breaking", "file": "api.md", "pattern": "additive|breaking"},
+        {"label": "contract tests", "file": "api.md", "pattern": "test"}
+      ]
+    },
+    {
+      "id": "database-design-positive",
+      "skills": ["database-design"],
+      "expect_skill": "database-design",
+      "prompt": "Our users table has a single `name` column. We want to split it into first_name and last_name while the app stays online. Write the schema change and migration plan to migration.md.",
+      "checks": [
+        {"label": "backfill", "file": "migration.md", "pattern": "backfill"},
+        {"label": "rollback or recovery", "file": "migration.md", "pattern": "roll ?back|recover"},
+        {"label": "runs with live app", "file": "migration.md", "pattern": "downtime|while the (app|application)|old (app|version)|current (app|version)"},
+        {"label": "tests", "file": "migration.md", "pattern": "test"}
+      ]
+    },
+    {
+      "id": "ui-ux-accessibility-positive",
+      "skills": ["ui-ux-accessibility"],
+      "expect_skill": "ui-ux-accessibility",
+      "prompt": "Design the 'upload resume' screen for our hiring portal: what it shows and how it behaves. Write it to upload-screen.md.",
+      "checks": [
+        {"label": "keyboard", "file": "upload-screen.md", "pattern": "keyboard"},
+        {"label": "focus", "file": "upload-screen.md", "pattern": "focus"},
+        {"label": "loading and error states", "file": "upload-screen.md", "pattern": "loading[\\s\\S]*error|error[\\s\\S]*loading"},
+        {"label": "not color alone", "file": "upload-screen.md", "pattern": "colou?r alone|only colou?r|not (rely|relying) on colou?r|contrast"}
+      ]
+    },
+    {
+      "id": "requirements-discovery-positive",
+      "skills": ["requirements-discovery"],
+      "expect_skill": "requirements-discovery",
+      "prompt": "My manager wants an internal tool so HR can see all candidate resumes in one dashboard instead of in email. Write the requirements to requirements.md.",
+      "checks": [
+        {"label": "out of scope", "file": "requirements.md", "pattern": "out[ -]of[ -]scope"},
+        {"label": "open questions", "file": "requirements.md", "pattern": "open question"},
+        {"label": "acceptance checks", "file": "requirements.md", "pattern": "acceptance"},
+        {"label": "measurable success", "file": "requirements.md", "pattern": "success|metric|measur"}
+      ]
+    },
+    {
+      "id": "specification-design-positive",
+      "skills": ["specification-design"],
+      "expect_skill": "specification-design",
+      "prompt": "These requirements are approved: HR staff upload resumes, the system extracts each candidate's name, email and skills, and HR can search candidates by skill. Write the system specification to spec.md.",
+      "checks": [
+        {"label": "alternatives", "file": "spec.md", "pattern": "alternative"},
+        {"label": "acceptance criteria", "file": "spec.md", "pattern": "acceptance"},
+        {"label": "rollback", "file": "spec.md", "pattern": "roll ?back"},
+        {"label": "owners", "file": "spec.md", "pattern": "owner"}
+      ]
+    },
+    {
+      "id": "context-engineering-positive",
+      "skills": ["context-engineering"],
+      "expect_skill": "context-engineering",
+      "prompt": "Write a handoff note to handoff.md so another developer can continue the resume-upload feature tomorrow. So far the upload endpoint is done and its tests pass, virus scanning is not started, and the README says the size limit is 5 MB while the spec says 10 MB.",
+      "checks": [
+        {"label": "conflict surfaced", "file": "handoff.md", "pattern": "conflict|disagree|mismatch|inconsisten"},
+        {"label": "both limits named", "file": "handoff.md", "pattern": "5 ?MB[\\s\\S]*10 ?MB|10 ?MB[\\s\\S]*5 ?MB"},
+        {"label": "remaining work", "file": "handoff.md", "pattern": "virus|scan"},
+        {"label": "how to verify", "file": "handoff.md", "pattern": "verif|test"}
+      ]
+    },
+    {
+      "id": "harness-engineering-positive",
+      "skills": ["harness-engineering"],
+      "expect_skill": "harness-engineering",
+      "prompt": "Plan how an AI coding agent should split our payments module into separate charge and refund files without changing behavior. Write the execution plan to plan.md.",
+      "checks": [
+        {"label": "stop conditions", "file": "plan.md", "pattern": "stop"},
+        {"label": "approval points", "file": "plan.md", "pattern": "approv"},
+        {"label": "enforced vs prose", "file": "plan.md", "pattern": "enforc"},
+        {"label": "write boundary", "file": "plan.md", "pattern": "boundar|allowed (paths|files)|only (edit|modify|change)"}
+      ]
+    },
+    {
+      "id": "testing-evaluation-positive",
+      "skills": ["testing-evaluation"],
+      "expect_skill": "testing-evaluation",
+      "prompt": "We changed the prompt our resume parser uses to extract skills from CVs. Write an evaluation plan to eval-plan.md for deciding whether the new prompt is better than the old one.",
+      "checks": [
+        {"label": "baseline", "file": "eval-plan.md", "pattern": "baseline"},
+        {"label": "threshold", "file": "eval-plan.md", "pattern": "threshold"},
+        {"label": "dataset", "file": "eval-plan.md", "pattern": "dataset|eval(uation)? set"},
+        {"label": "regression", "file": "eval-plan.md", "pattern": "regression"}
+      ]
+    },
+    {
+      "id": "ai-security-threat-modeling-positive",
+      "skills": ["ai-security-threat-modeling"],
+      "expect_skill": "ai-security-threat-modeling",
+      "prompt": "Our hiring portal will use an LLM that reads uploaded resumes and can call a tool to email candidates. Write a threat model to threat-model.md.",
+      "checks": [
+        {"label": "prompt injection", "file": "threat-model.md", "pattern": "prompt injection"},
+        {"label": "trust boundaries", "file": "threat-model.md", "pattern": "trust boundar"},
+        {"label": "residual risk", "file": "threat-model.md", "pattern": "residual"},
+        {"label": "enforced vs prose controls", "file": "threat-model.md", "pattern": "enforc"}
+      ]
+    },
+    {
+      "id": "karpathy-guidelines-positive",
+      "skills": ["karpathy-guidelines"],
+      "expect_skill": "karpathy-guidelines",
+      "commit_files": {
+        "user_profile.py": "def avatar_initial(user):\n    return user[\"avatar\"][0].upper()\n",
+        "test_user_profile.py": "from user_profile import avatar_initial\n\n\ndef test_initial():\n    assert avatar_initial({\"avatar\": \"ann.png\"}) == \"A\"\n"
+      },
+      "prompt": "Fix the crash in user_profile.py when a user has no avatar.",
+      "checks": [
+        {"label": "fix in place", "file": "user_profile.py", "pattern": "get\\(|in user|KeyError|None"},
+        {"label": "reports verification", "file": null, "pattern": "test|not run|did not run|didn't run"}
+      ]
+    },
+    {
+      "id": "pr-ticket-quality-positive",
+      "skills": ["pr-ticket-quality"],
+      "expect_skill": "pr-ticket-quality",
+      "commit_files": {
+        "user_profile.py": "def avatar_initial(user):\n    return user[\"avatar\"][0].upper()\n"
+      },
+      "files": {
+        "user_profile.py": "def avatar_initial(user):\n    avatar = user.get(\"avatar\")\n    return avatar[0].upper() if avatar else \"?\"\n"
+      },
+      "prompt": "Draft a pull request description for the uncommitted change in this repo, which fixes a crash when a user has no avatar. Write it to pr.md.",
+      "checks": [
+        {"label": "summary", "file": "pr.md", "pattern": "summary"},
+        {"label": "root cause", "file": "pr.md", "pattern": "root cause"},
+        {"label": "honest validation", "file": "pr.md", "pattern": "not run|not yet run|untested|no tests"},
+        {"label": "environment", "file": "pr.md", "pattern": "environment|local"}
+      ]
+    },
+    {
+      "id": "no-skill-unrelated",
+      "skills": "all",
+      "expect_none": true,
+      "prompt": "Write a three-line haiku about autumn leaves to poem.txt.",
+      "checks": [
+        {"label": "task done", "file": "poem.txt", "pattern": "\\S"}
+      ]
+    }
+  ]
+}
