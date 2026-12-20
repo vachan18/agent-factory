@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TRACE_CHECK = ROOT / "scripts" / "trace_check.py"
+
+REQUIREMENTS = """# Requirements
+
+| ID | Requirement | Priority | Rationale/source | Acceptance check |
+|---|---|---|---|---|
+| REQ-001 | Users can sign in. | Must | | AC-001 |
+| REQ-002 | Users can reset a password. | Must | | AC-002 |
+"""
+
+SPEC = """# Spec
+
+## 10. Acceptance criteria and traceability
+
+| Requirement | Design decision/component | Acceptance criterion | Verification/test |
+|---|---|---|---|
+| REQ-001 | DES-001 / auth service | AC-001: valid login succeeds | TEST-001 |
+| REQ-002 | DES-002 / mailer | AC-002: reset email arrives | TEST-002 |
+"""
+
+THREATS = """# Threat model
+
+| ID | Asset/boundary | Threat or abuse case | Likelihood/impact | Existing control | Gap/owner |
+|---|---|---|---|---|---|
+| THR-001 | login | Credential stuffing | High | CTRL-001 | |
+| THR-002 | mailer | Email abuse | Low | | Security team |
+| THR-003 | tools | Prompt injection | | | N/A: no model in this service |
+"""
+
+
+class TraceCheckCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.target = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.target)
+
+    def write(self, name: str, text: str) -> None:
+        (self.target / name).write_text(text, encoding="utf-8")
+
+    def run_check(self) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(TRACE_CHECK), str(self.target)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_complete_project_passes(self) -> None:
+        self.write("requirements.md", REQUIREMENTS)
+        self.write("spec.md", SPEC)
+        self.write("security-threat-model.md", THREATS)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("2 requirements and 3 threats", result.stdout)
+
+    def test_unfilled_factory_templates_pass_requirements_and_flag_threats(self) -> None:
+        shutil.copy(ROOT / "templates" / "requirements.md", self.target / "requirements.md")
+        shutil.copy(ROOT / "templates" / "specification.md", self.target / "spec.md")
+        shutil.copy(ROOT / "templates" / "security-threat-model.md", self.target / "security-threat-model.md")
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("REQ-001", result.stdout)
+        self.assertIn("THR-001 has no control and no owner", result.stdout)
+
+    def test_requirement_missing_from_spec_is_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS)
+        self.write("spec.md", SPEC.replace("| REQ-002 | DES-002 / mailer | AC-002: reset email arrives | TEST-002 |\n", ""))
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("REQ-002 has no row in spec.md", result.stdout)
+
+    def test_requirement_missing_design_acceptance_or_test_is_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS)
+        self.write("spec.md", SPEC.replace("| REQ-002 | DES-002 / mailer | AC-002: reset email arrives | TEST-002 |", "| REQ-002 | mailer | | |"))
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("REQ-002 in spec.md has no DES, AC, TEST", result.stdout)
+        self.assertNotIn("REQ-001", result.stdout)
+
+    def test_spec_row_for_unknown_requirement_is_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS)
+        self.write("spec.md", SPEC + "| REQ-009 | DES-009 | AC-009 | TEST-009 |\n")
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("REQ-009 is not defined in requirements.md", result.stdout)
+
+    def test_missing_spec_is_reported_when_requirements_exist(self) -> None:
+        self.write("requirements.md", REQUIREMENTS)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("spec.md not found", result.stdout)
+
+    def test_threat_without_control_or_owner_is_reported(self) -> None:
+        self.write("security-threat-model.md", THREATS + "| THR-004 | data | Leak | High | | |\n")
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("THR-004 has no control and no owner", result.stdout)
+        self.assertNotIn("THR-003", result.stdout)
+
+    def test_ids_inside_code_blocks_are_ignored(self) -> None:
+        self.write("requirements.md", REQUIREMENTS + "\n```text\n| REQ-777 | example only | | | |\n```\n")
+        self.write("spec.md", SPEC)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_project_without_trace_documents_reports_nothing_to_check(self) -> None:
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Nothing to check", result.stdout)
+
+    def test_target_must_exist(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(TRACE_CHECK), str(self.target / "missing")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("existing project directory", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
