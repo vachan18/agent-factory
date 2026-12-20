@@ -6,7 +6,7 @@ The canonical guidance is `AGENTS.md`, the lifecycle documents in `docs/`, templ
 
 | Agent/client | Repository instructions | Skill locations | Current evidence |
 |---|---|---|---|
-| GitHub Copilot | `.github/copilot-instructions.md`; Copilot also documents `AGENTS.md` for agents | Project: `.github/skills/`, `.claude/skills/`, `.agents/skills/`. Personal: `~/.agents/skills/` or `~/.copilot/skills/`. | Paths checked against official documentation. Automatic activation has not been smoke-tested in a Copilot client. |
+| GitHub Copilot | `.github/copilot-instructions.md`; Copilot also documents `AGENTS.md` for agents | Project: `.github/skills/`, `.claude/skills/`, `.agents/skills/`. Personal: `~/.agents/skills/` or `~/.copilot/skills/`. | Paths checked against official documentation. In VS Code 1.151.1 (2026-12-21, one run each), `api-design` was discovered and loaded automatically from both project `.agents/skills/` and `.github/skills/`, and not loaded for an unrelated prompt; personal `~/.agents/skills/` was read too, although the VS Code reference lists only `.github/skills/`. See the [results](COMPATIBILITY-TESTS.md#copilot-manual-test-results). Copilot CLI has not been tested. |
 | Claude Code | `CLAUDE.md` and supported `AGENTS.md` files | Project: `.claude/skills/`. Personal: `~/.claude/skills/`. | Paths checked against official documentation. Automatic activation has not been smoke-tested in Claude Code. |
 
 Use the [compatibility test matrix](COMPATIBILITY-TESTS.md) to verify actual client behavior. “Documented path” means the product documentation describes that location; it does not mean Agent Factory has tested every client or version.
