@@ -11,6 +11,11 @@ SPEC = importlib.util.spec_from_file_location("validate", ROOT / "scripts" / "va
 validate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(validate)
 
+SKILL_BODY = (
+    "# Title\n\n## When to use\n\nX.\n\n## Example\n\nY.\n\n"
+    "## Done when\n\n- Z.\n\n## Boundaries\n\n- W.\n"
+)
+
 
 class ValidateTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -29,10 +34,12 @@ class ValidateTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def write_skill(self, name: str, frontmatter: str) -> None:
+    def write_skill(self, name: str, frontmatter: str, body: str | None = None) -> None:
+        if body is None:
+            body = SKILL_BODY
         self.write(
             f".agents/skills/{name}/SKILL.md",
-            f"---\n{frontmatter}\n---\n\n# Title\n",
+            f"---\n{frontmatter}\n---\n\n{body}",
         )
         self.write(".agents/skills/README.md", f"- `{name}`\n")
 
@@ -93,6 +100,39 @@ class ValidateTests(unittest.TestCase):
         errors = self.skill_errors()
 
         self.assertTrue(any("does not match directory" in error for error in errors), errors)
+
+    def test_each_missing_required_section_is_reported(self) -> None:
+        for heading in ("When to use", "Example", "Done when", "Boundaries"):
+            with self.subTest(heading=heading):
+                self.write_skill(
+                    "demo", "name: demo\ndescription: Does a thing.",
+                    SKILL_BODY.replace(f"## {heading}\n", f"## Renamed {len(heading)}\n"),
+                )
+
+                errors = self.skill_errors()
+
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("missing required section", errors[0])
+
+    def test_section_heading_inside_code_block_does_not_count(self) -> None:
+        self.write_skill(
+            "demo", "name: demo\ndescription: Does a thing.",
+            SKILL_BODY.replace("## Done when\n", "```\n## Done when\n```\n"),
+        )
+
+        errors = self.skill_errors()
+
+        self.assertTrue(any("'## Done when'" in error for error in errors), errors)
+
+    def test_safety_heading_counts_as_boundaries_section(self) -> None:
+        for heading in ("Safety and quality boundaries", "External actions and safety"):
+            with self.subTest(heading=heading):
+                self.write_skill(
+                    "demo", "name: demo\ndescription: Does a thing.",
+                    SKILL_BODY.replace("## Boundaries\n", f"## {heading}\n"),
+                )
+
+                self.assertEqual(self.skill_errors(), [])
 
     def write_guide(self, skills: list[str], templates: list[str]) -> None:
         skill_rows = "".join(f"| `{name}` | Use it. |\n" for name in skills)

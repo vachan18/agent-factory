@@ -14,6 +14,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - `debugging` skill: reproduce, isolate, find the root cause, write a failing test, fix, and verify. Listed in the skill index and getting-started guide, with an eval case.
 - `code-review` skill: read the change in context, check correctness, security, tests and design, confirm each finding, and report findings by severity with location, evidence and a suggested fix. Listed in the skill index and getting-started guide, with an eval case. `pr-ticket-quality` now points to it for reviewing someone else's code.
 - `release` skill: confirm what is included, check release gates, choose the version number, update the changelog, plan rollout and rollback, publish only after approval, and verify afterwards. Listed in the skill index and getting-started guide, with an eval case.
+- The validator requires every skill to have `When to use`, `Example`, `Done when`, and a boundaries section, so new skills keep the same structure.
 
 - All 11 skills now have when-to-use and when-not-to-use guidance, a weak-versus-reviewable example, and a "Done when" checklist. `api-design`, `database-design`, and `ui-ux-accessibility` also gained a full output checklist.
 - The validator rejects unquoted frontmatter values that contain `: `, which are invalid YAML.
