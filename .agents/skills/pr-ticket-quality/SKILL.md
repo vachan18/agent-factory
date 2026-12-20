@@ -1,11 +1,19 @@
 ---
 name: pr-ticket-quality
-description: Prepares complete GitHub issues/tickets and pull requests, verifies bug-fix closeout, and checks acceptance criteria, tests, evidence, scope, ownership, dependencies, and follow-up. Use automatically whenever creating, drafting, opening, updating, or closing an issue/ticket or pull request, especially bug-fix PRs.
+description: Prepares complete GitHub issues/tickets and pull requests, verifies bug-fix closeout, and checks acceptance criteria, tests, evidence, scope, ownership, dependencies, and follow-up. Use automatically whenever creating, drafting, opening, updating, or closing an issue/ticket or pull request, especially bug-fix PRs. Not for reviewing the code in someone else's PR.
 ---
 
 # Ticket and pull-request quality
 
 Use this workflow when asked to create or prepare a ticket, draft/open/update a pull request, or close out a merged bug fix. Inspect the repository, issue, diff, and available test evidence first. Populate fields from evidence; do not invent facts or claim unrun checks passed.
+
+## When to use
+
+- Creating or drafting an issue or ticket.
+- Drafting, opening, or updating a pull request description.
+- Closing a bug-fix ticket after its fix is merged.
+
+Do not use it to review the code in someone else's pull request; that is a code review. Commit messages follow the project's own conventions.
 
 ## Creating a ticket or issue
 
@@ -87,6 +95,33 @@ This is a post-merge closeout, not a pre-merge PR claim. Close the ticket only w
 - Remaining work or limitations have separate follow-up tickets.
 
 If any required item is incomplete, leave the ticket open or in the correct workflow state and report what remains.
+
+## Example
+
+Weak validation section:
+
+```markdown
+## Validation
+Tested locally, all good.
+```
+
+Reviewable validation section:
+
+```markdown
+## Validation and regression checks
+- `npm test -- cart` — Pass (42 tests, including new test for the empty-cart crash)
+- `npm run lint` — Pass
+- End-to-end checkout suite — Not run (needs the staging payment sandbox; tracked in #318)
+- Environment tested: local Dev only; not verified in UAT or Prod
+```
+
+## Done when
+
+- Every section of the ticket or PR is filled from evidence, or marked unknown, TBD with an owner, or N/A with a reason.
+- Each validation line names the exact command or check and says Pass, Fail, or Not run.
+- The environment tested is stated, and nothing implies Prod verification that did not happen.
+- A bug-fix PR states its root cause, and out-of-scope work has a linked follow-up ticket.
+- No merge, deployment, or closure is claimed before it has happened.
 
 ## External actions and safety
 

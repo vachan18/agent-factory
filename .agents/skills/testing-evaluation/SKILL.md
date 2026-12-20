@@ -1,20 +1,47 @@
 ---
 name: testing-evaluation
-description: Designs or runs software tests and AI system evaluations with measurable criteria, representative cases, regression tracking, and honest result reporting. Use when validating code, an AI feature, a prompt/model change, or a release gate.
+description: Designs or runs software tests and AI system evaluations with measurable criteria, representative cases, regression tracking, and honest result reporting. Use when validating code, an AI feature, a prompt or model change, or a release gate. Not for debugging a single known failure.
 ---
 
 # Testing and evaluation
 
+## When to use
+
+- Planning tests for a feature, or an evaluation for an AI feature, prompt, or model change.
+- Setting or checking a release gate.
+- Reporting test or evaluation results that others will rely on.
+
+Do not use it to debug one known failing test; fix the cause first, then use this skill to add the regression test.
+
 ## Workflow
 
 1. Derive checks from acceptance criteria and relevant risks; separate deterministic software tests from probabilistic AI evaluations.
-2. Choose representative normal, boundary, ambiguous, adversarial, and failure/recovery cases.
-3. Define metrics, thresholds, conditions, dataset provenance/version, grader type, and known limitations before evaluating.
+2. Choose representative normal, boundary, ambiguous, adversarial, and failure and recovery cases.
+3. Define metrics, thresholds, conditions, dataset provenance and version, grader type, and known limitations before evaluating.
 4. Protect sensitive data in datasets and logs; use synthetic or minimized data where practical.
-5. Run checks in an appropriate environment, record exact commands/configuration and outcomes, and preserve failures for regression.
+5. Run checks in an appropriate environment, record exact commands and configuration and outcomes, and preserve failures for regression.
 6. For model-graded evaluation, calibrate the rubric and review a sample with humans.
 7. Compare with a baseline, report variance and uncertainty, and avoid claiming statistical significance without an adequate method.
 8. Feed production incidents and user feedback into test cases and requirements.
+
+## Example
+
+Weak result report:
+
+```text
+Tested the new summarizer prompt, looks good.
+```
+
+Reviewable result report:
+
+```text
+Eval: summarizer prompt v4 vs v3 baseline, dataset support-tickets-eval v2 (200 synthetic tickets).
+Grader: model-graded rubric (faithfulness 1-5); 30 samples re-scored by a human, 27 agreed.
+Results: faithfulness >= 4 on 91% (v3: 84%); 6 hallucinated order numbers (v3: 11).
+Threshold: >= 90% and no hallucinated IDs; FAILED on the second condition.
+Not run: tickets in languages other than English.
+Decision: do not ship; the 6 failing cases are added to the regression set.
+```
 
 ## Output
 
@@ -24,12 +51,20 @@ If the template is unavailable, produce a plan or results report containing:
 
 - Quality objectives, measurable thresholds, measurement conditions, and release owners.
 - Software test layers, commands, environments, CI gates, and evidence locations.
-- AI evaluation data provenance/version, representativeness, privacy handling, rubric, thresholds, and grader method.
-- Normal, boundary, ambiguous, adversarial, and failure/recovery cases where relevant.
-- Baselines, model/prompt/tool versions, regression policy, and monitoring signals.
+- AI evaluation data provenance and version, representativeness, privacy handling, rubric, thresholds, and grader method.
+- Normal, boundary, ambiguous, adversarial, and failure and recovery cases where relevant.
+- Baselines, model, prompt, and tool versions, regression policy, and monitoring signals.
 - Run results with exact checks, failures, limitations, decision, and follow-up owner.
 
 Report unknown or unrun checks explicitly.
+
+## Done when
+
+- Every acceptance criterion maps to at least one test or evaluation case.
+- Thresholds were written down before the run, not chosen after seeing results.
+- Each result names the exact command or configuration, and the dataset or build version.
+- Failures are kept as regression cases, and checks that were not run are listed.
+- The report gives a pass or fail decision against the threshold, with an owner for follow-up.
 
 ## Boundaries
 

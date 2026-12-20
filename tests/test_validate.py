@@ -75,6 +75,18 @@ class ValidateTests(unittest.TestCase):
 
         self.assertTrue(any("non-empty description" in error for error in errors), errors)
 
+    def test_unquoted_colon_space_in_value_is_rejected(self) -> None:
+        self.write_skill("demo", "name: demo\ndescription: Applies practices: clarify scope.")
+
+        errors = self.skill_errors()
+
+        self.assertTrue(any("must be quoted" in error for error in errors), errors)
+
+    def test_quoted_colon_space_in_value_passes(self) -> None:
+        self.write_skill("demo", 'name: demo\ndescription: "Applies practices: clarify scope."')
+
+        self.assertEqual(self.skill_errors(), [])
+
     def test_name_must_match_directory(self) -> None:
         self.write_skill("demo", "name: other\ndescription: Does a thing.")
 

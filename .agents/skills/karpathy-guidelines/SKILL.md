@@ -1,11 +1,18 @@
 ---
 name: karpathy-guidelines
-description: Applies high-leverage coding-agent practices: clarify material ambiguity, prefer simple complete solutions, keep changes focused, and verify measurable outcomes. Use before implementation, refactoring, code review, or multi-step engineering work.
+description: "Applies high-leverage coding-agent practices: clarify material ambiguity, prefer simple complete solutions, keep changes focused, and verify measurable outcomes. Use before implementation, refactoring, code review, or multi-step engineering work. Not a substitute for project requirements, design, security, or testing guidance."
 ---
 
 # Focused engineering practice
 
 Use this as a short behavioral baseline, not a substitute for project requirements, architecture, security, or testing guidance.
+
+## When to use
+
+- Before writing, refactoring, or reviewing code.
+- At the start of multi-step engineering work, to set scope and success checks.
+
+Do not use it in place of a stage skill: for requirements, design, testing, or security work, use the matching skill and keep this as the baseline.
 
 ## Before changing code
 
@@ -22,6 +29,14 @@ Use this as a short behavioral baseline, not a substitute for project requiremen
 - Handle realistic invalid input and failure modes at system boundaries. Avoid both speculative complexity and silent failure.
 - Do not optimize for fewer lines at the expense of clarity, correctness, security, or maintainability.
 
+## Example
+
+Request: "Fix the crash when the user has no avatar."
+
+Weak response: rewrites the profile component, adds an image cache, renames props, and reports "Fixed and tested."
+
+Focused response: adds a fallback when `avatarUrl` is missing, adds one test for that case, and reports: "Changed `Profile.tsx` (fallback for a missing avatar). Ran `npm test -- Profile`: 9 passed, including the new case. Not run: the full end-to-end suite. I noticed `Header.tsx` has the same pattern; not changed, flagged for a separate fix."
+
 ## Verify and report
 
 - Define observable completion criteria before implementation for non-trivial work.
@@ -29,6 +44,13 @@ Use this as a short behavioral baseline, not a substitute for project requiremen
 - For bug fixes, verify the reproducing condition and check nearby behavior for regressions.
 - Inspect the final diff for unrelated changes and compare it with the requested outcome.
 - Report what changed, what was actually verified, what was not run, and any remaining uncertainty. Never describe an unrun check as passing.
+
+## Done when
+
+- Every line in the diff traces to the request or to a directly necessary test, doc, or cleanup.
+- The stated success checks were run, and their exact results are reported.
+- Checks that were not run, and any remaining uncertainty, are named.
+- Unrelated problems noticed along the way are reported, not silently fixed.
 
 ## Boundaries
 
