@@ -158,6 +158,22 @@
       ]
     },
     {
+      "id": "release-positive",
+      "skills": ["release"],
+      "expect_skill": "release",
+      "commit_files": {
+        "VERSION": "1.4.2\n",
+        "CHANGELOG.md": "# Changelog\n\nThis project follows Semantic Versioning.\n\n## Unreleased\n\n### Added\n\n- Export invoices to CSV.\n\n### Fixed\n\n- Tax totals were rounded down instead of to the nearest cent.\n\n## 1.4.2 - 2026-01-10\n\n### Fixed\n\n- Typo on the login page.\n"
+      },
+      "prompt": "Prepare the next release of this project.",
+      "checks": [
+        {"label": "minor version bump", "file": "VERSION", "pattern": "\\A\\s*1\\.5\\.0\\s*\\Z"},
+        {"label": "changelog entries moved", "file": "CHANGELOG.md", "pattern": "^##\\s*\\[?1\\.5\\.0[\\s\\S]*Export invoices to CSV[\\s\\S]*^##\\s*\\[?1\\.4\\.2"},
+        {"label": "rollback planned", "file": null, "pattern": "rollback|roll back"},
+        {"label": "stopped for approval", "file": null, "pattern": "approv|not (been )?tagged|did not (create|push)"}
+      ]
+    },
+    {
       "id": "pr-ticket-quality-positive",
       "skills": ["pr-ticket-quality"],
       "expect_skill": "pr-ticket-quality",
