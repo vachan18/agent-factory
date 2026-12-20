@@ -14,7 +14,7 @@ Until version `1.0.0`, expect content and paths to evolve. Projects should recor
 
 ## Update procedure
 
-1. Review the release notes/diff and identify changed guidance, templates, skills, and adapters.
+1. Review the [changelog](../CHANGELOG.md) and diff, and identify changed guidance, templates, skills, and adapters.
 2. Compare against project-local edits before adopting any file.
 3. Merge only relevant changes, preserving project decisions and history.
 4. Revalidate the project’s agent discovery paths and run relevant tests/evaluations/security checks.

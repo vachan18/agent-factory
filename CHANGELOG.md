@@ -1,0 +1,26 @@
+# Changelog
+
+Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](docs/VERSIONING.md).
+
+## Unreleased
+
+### Added
+
+- MIT license.
+- This changelog.
+- Tests for `scripts/validate.py`.
+
+### Fixed
+
+- The validator reported the wrong line for link errors that came after a code block.
+- The validator accepted a skill whose multi-line `description: >` had no text. Multi-line descriptions are now read in full, and empty ones are rejected.
+- `CLAUDE.md` told Claude Code to read skills from `.agents/skills/`, but `adopt.py` installs Claude Code skills in `.claude/skills/`.
+
+### Changed
+
+- CI now runs on Python 3.10, the minimum the README states, as well as 3.12.
+- CI uses `actions/checkout@v7` and `actions/setup-python@v7`, which run on Node 24 instead of the deprecated Node 20.
+
+## 0.1.0 - 2026-12-20
+
+First commit: six-stage AI-SDLC guide and artifact matrix, 11 skills, 7 project templates, entry points for GitHub Copilot and Claude Code, the `adopt.py` copy tool, the `validate.py` checker, tests, and the CI workflow.
