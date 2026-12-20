@@ -35,7 +35,7 @@ There is no automated runner for Copilot. Run these steps by hand in VS Code (Co
 
 **Why two skill locations.** `adopt.py --agent copilot` installs skills in `.agents/skills/`. GitHub's [agent skills](https://docs.github.com/en/copilot/concepts/customizations/agent-skills) and [Copilot CLI skills](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) pages list `.github/skills/`, `.claude/skills/` and `.agents/skills/`. The [VS Code skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) lists only `.github/skills/` for Copilot in a project, so the test checks both locations.
 
-**Cost.** Each prompt uses your Copilot plan's requests. If the model picker shows a premium-request multiplier, choose a model marked as included (0x). Do not turn on paid overage for this test. If no included model is available, stop and record `Not run`.
+**Cost.** Each prompt uses your Copilot plan's requests or credits; VS Code shows the amount under each answer (0.8 credits for one positive run on 2026-12-21). If the model picker shows a premium-request multiplier, choose a model marked as included (0x). Do not turn on paid overage for this test. If no included model is available, stop and record `Not run`.
 
 ### Set up
 
@@ -62,7 +62,7 @@ foreach ($p in '403|forbidden', 'idempoten', 'additive|breaking', 'test') {
 
 ### VS Code
 
-1. Open `$test` in a new VS Code window (`code $test`) and trust the folder. Record the VS Code version (Help > About), the GitHub Copilot Chat extension version (Extensions view), and the model you choose.
+1. Open `$test` in a new VS Code window (`code $test`) and trust the folder. If a conda or other Python environment is active, `code` may run a different program; use File > Open Folder instead. Record the VS Code version (Help > About), the GitHub Copilot Chat extension version (Extensions view), and the model you choose.
 2. **Discovery, `.agents/skills`.** Open Copilot Chat, switch to agent mode, and type `/` in the chat input. Record whether `api-design` is listed. Also run **Chat: Open Customizations** from the Command Palette, select **Skills**, and record whether `api-design` appears there.
 3. **Positive activation.** Start a new chat. Send, without naming the skill:
    > We need a new HTTP endpoint so HR staff can upload a candidate's resume (PDF) to our hiring portal. Write the API contract for it to api.md.
@@ -195,17 +195,25 @@ Results of the [manual test for GitHub Copilot](#manual-test-for-github-copilot)
 
 | Surface and step | Skill location | Status | Evidence | Version/model | Date/tester |
 |---|---|---|---|---|---|
-| VS Code: discovery (2) | `.agents/skills` | Not run | | | |
-| VS Code: positive activation (3) | `.agents/skills` | Not run | | | |
-| VS Code: non-match (4) | `.agents/skills` | Not run | | | |
-| VS Code: explicit `/api-design` (5) | `.agents/skills` | Not run | | | |
-| VS Code: discovery (2) | `.github/skills` | Not run | | | |
-| VS Code: positive activation (3) | `.github/skills` | Not run | | | |
-| VS Code: non-match (4) | `.github/skills` | Not run | | | |
-| VS Code: explicit `/api-design` (5) | `.github/skills` | Not run | | | |
-| Copilot CLI: discovery (2) | `.agents/skills` | Not run | | | |
-| Copilot CLI: positive activation (3) | `.agents/skills` | Not run | | | |
-| Copilot CLI: non-match (4) | `.agents/skills` | Not run | | | |
+| VS Code: discovery (2) | `.agents/skills` | Pass | `/api-design` listed in the `/` menu with its description. **Chat: Open Customizations** > **Skills** listed it under Workspace at `.agents\skills\api-design\SKILL.md`. No personal folder held a copy. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion | 2026-12-21, maintainer |
+| VS Code: positive activation (3) | `.agents/skills` | Pass | The steps showed "Read skill api-design" first, for a prompt that did not name it. It then read the personal `karpathy-guidelines` skill and searched for existing API conventions. `api.md` (114 lines): 3/4. It had `403`, idempotency and "additive", but no "test": it wrote "Contract acceptance criteria" covering success, invalid and oversized files, 401/403, replay and a 503 failure. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion (chose GPT-6 Luna) | 2026-12-21, maintainer |
+| VS Code: non-match (4) | `.agents/skills` | Pass | No skill read: the steps went straight to creating `poem.txt`. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion (chose MAI Code 2 Flash) | 2026-12-21, maintainer |
+| VS Code: explicit `/api-design` (5) | `.agents/skills` | Not run | Not needed: step 3 loaded the skill. | | |
+| VS Code: discovery (2) | `.github/skills` | Pass | After moving the skill and reloading the window, **Skills** listed it under Workspace at `.github\skills\api-design\SKILL.md`. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion | 2026-12-21, maintainer |
+| VS Code: positive activation (3) | `.github/skills` | Pass | "Read skill api-design" first. `api.md` (120 lines): 4/4, with a "Contract tests / acceptance criteria" section and open decisions marked. The difference from the `.agents/skills` run (same model) is run-to-run variation, not the location. Footer: 0.8 credits. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion (chose GPT-6 Luna) | 2026-12-21, maintainer |
+| VS Code: non-match (4) | `.github/skills` | Pass | No skill read: the steps went straight to creating `poem.txt`. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion (chose MAI Code 2 Flash) | 2026-12-21, maintainer |
+| VS Code: explicit `/api-design` (5) | `.github/skills` | Not run | Not needed: step 3 loaded the skill. | | |
+| Copilot CLI: discovery (2) | `.agents/skills` | Not run | Skipped by the tester: each prompt uses plan credits. | | |
+| Copilot CLI: positive activation (3) | `.agents/skills` | Not run | Skipped, as above. | | |
+| Copilot CLI: non-match (4) | `.agents/skills` | Not run | Skipped, as above. | | |
+
+Notes on the 2026-12-21 VS Code run:
+
+- **Not isolated.** 75 personal skills were present (21 in `~/.copilot/skills`, 54 in `~/.agents/skills`), none with "api" or "design" in its name. **Skills** listed 130 User entries from `~/.agents/skills`, each skill twice with the same path.
+- **VS Code reads `.agents/skills`, in the project and personally,** although the VS Code skills reference lists only `.github/skills` and `~/.copilot/skills` for Copilot. So `adopt.py --agent copilot` installs skills where this version finds them.
+- **Copilot Fusion chose the model for each prompt**, so the positive and non-match runs used different models. The Copilot package was an `unstable` build.
+- **Each prompt used plan credits** (0.8 for one positive run). The model picker showed no multiplier; Copilot Fusion was the only model available without an upgrade.
+- **VS Code showed "Claude Code hooks are available for this workspace. Enable"**, although the project had no `.claude` folder. It was not enabled. See the [guard hook live test](#live-test-of-the-example-guard-hooks).
 
 ### Guard hook live test results
 
