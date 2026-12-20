@@ -21,3 +21,4 @@ Initial skills:
 - `ui-ux-accessibility`
 - `debugging`
 - `code-review`
+- `release`
