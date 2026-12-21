@@ -10,10 +10,12 @@ Agent Factory is a versioned library of AI-assisted software-development lifecyc
 - Copy-and-customize templates for project-specific artifacts.
 - A small set of progressive-disclosure skills under `.agents/skills/`.
 - Thin agent entry points for GitHub Copilot and Claude Code.
-- A safe adoption CLI for copying selected skills, templates, and instructions into an existing project.
+- A safe adoption CLI for copying selected skills, templates, and instructions into an existing project, plus a check and a reviewed update tool for those copies.
+- `scripts/trace_check.py`, which reports requirements and threats that are not traced to a design, test, control or owner.
+- [Example guard hooks](examples/hooks/) for Claude Code and Copilot.
 - A documented release/versioning policy in [VERSIONING.md](docs/VERSIONING.md).
 
-It does **not** automatically install or update itself in other repositories, run an agent harness, enforce security controls, or replace engineering judgment. The adoption CLI is a reviewed copy workflow, not an updater or executable harness.
+It does **not** automatically install or update itself in other repositories, run an agent harness, enforce security controls, or replace engineering judgment. Adoption and updates are reviewed copy operations that you run, not an automatic updater or executable harness.
 
 Use Python 3.10 or newer to preview an adoption:
 
@@ -21,13 +23,13 @@ Use Python 3.10 or newer to preview an adoption:
 python scripts/adopt.py C:\path\to\project --agent copilot --skills api-design --templates requirements specification
 ```
 
-The CLI is a dry run unless `--apply` is provided. Existing files or skill directories are skipped, never overwritten. It records what it copied in `.agent-factory.json`; `python scripts/check_updates.py C:\path\to\project` later reports which copies are out of date, and `python scripts/update_adopted.py C:\path\to\project` updates them with a preview, backups, and `--rollback`. `--agent claude-code --hooks` installs the [example guard hook](examples/hooks/) in `.claude/hooks/`; if the project already has `.claude/settings.json`, it prints the settings to add (deny rules for secret files and the hook config, and the hooks block) instead of changing the file. Hook copies are recorded but not checked or updated, because projects are expected to adjust their rules. Run `python scripts/adopt.py --help` for all options. A GitHub Actions workflow is configured to check local Markdown file links, skill frontmatter/index consistency, and adoption behavior; run the same checks locally with `python scripts/validate.py` and `python -m unittest discover -s tests -v`. CI also runs `ruff check .` and `mypy` (settings in `pyproject.toml`).
+The CLI is a dry run unless `--apply` is provided. Existing files or skill directories are skipped, never overwritten. It records what it copied in `.agent-factory.json`; `python scripts/check_updates.py C:\path\to\project` later reports which copies are out of date, and `python scripts/update_adopted.py C:\path\to\project` updates them with a preview, backups, and `--rollback`. `--agent claude-code --hooks` installs the [example guard hook](examples/hooks/) in `.claude/hooks/`; if the project already has `.claude/settings.json`, it prints the settings to add (deny rules for secret files and the hook config, and the hooks block) instead of changing the file. Hook copies are recorded but not checked or updated, because projects are expected to adjust their rules. Run `python scripts/adopt.py --help` for all options. A GitHub Actions workflow is configured to check local Markdown file links and heading anchors, skill frontmatter/index consistency, and adoption behavior; run the same checks locally with `python scripts/validate.py` and `python -m unittest discover -s tests -v`. CI also runs `ruff check .` and `mypy` (settings in `pyproject.toml`).
 
 ## Start here
 
 1. Read [the AI-SDLC guide](docs/AI-SDLC.md) and [the artifact matrix](docs/ARTIFACT-MATRIX.md).
 2. For a new project, copy the relevant templates from `templates/` into that project and complete them with stakeholders. Do not copy blank factory documents as if they were project decisions.
-3. Adopt the short shared guidance in `AGENTS.md` and only the agent-specific adapter files you need. See [adoption guidance](docs/ADOPTION.md) and [agent compatibility](docs/AGENT-COMPATIBILITY.md).
+3. Adopt the project instructions in `instructions/` (`AGENTS.md`, and `CLAUDE.md` for Claude Code) and only the agent-specific adapter files you need; `adopt.py --instructions` copies them. The root `AGENTS.md` and `CLAUDE.md` are rules for working on Agent Factory itself, not for your project. See [adoption guidance](docs/ADOPTION.md) and [agent compatibility](docs/AGENT-COMPATIBILITY.md).
 4. Add only task-relevant skills to the project in a location supported by its coding agent. Do not load the entire skill library into every task.
 5. For an existing project, review proposed additions and merge them with local instructions; never blindly overwrite project-specific context.
 

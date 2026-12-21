@@ -83,7 +83,7 @@ What lands in your project:
 - The skills you chose. Claude Code skills go to `.claude/skills/`, and Copilot skills go to `.agents/skills/`.
 - `docs/` and `templates/` reference copies that the instructions point to.
 - `requirements.md` at the project root, ready to fill in.
-- With `--hooks` (Claude Code only), the [example guard hook](../examples/hooks/) in `.claude/hooks/guard.py` and its config in `.claude/settings.json`. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it.
+- With `--hooks` (Claude Code only), the [example guard hook](../examples/hooks/) in `.claude/hooks/guard.py` and its config in `.claude/settings.json`, which also has deny rules for secret files and the hook config. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it.
 - `.agent-factory.json`, a record of the skills and instructions copied and the factory version. Commit it: `check_updates.py` uses it later to tell you which copies are out of date.
 
 ### 5. Review and commit
@@ -151,7 +151,7 @@ The full checklist is in [adoption guidance](ADOPTION.md).
 
 - **It is guidance, not enforcement.** An instruction such as "ask before deleting files" makes the agent more likely to ask, but it can't technically stop it. For things that must never happen, use real controls: branch protection, required reviews, CI checks, and the agent's own permission settings. The [example hooks](../examples/hooks/) show how to turn a few of these rules into checks the agent cannot skip.
 - **Skills are picked by the AI.** Agents usually load a matching skill on their own, but not every time. Name the skill in your request when it matters.
-- **It doesn't update itself.** Copies in your project stay as they are until you adopt a newer version. See [versioning](VERSIONING.md).
+- **It doesn't update itself.** Copies in your project stay as they are until you update them: `check_updates.py` lists which are out of date, and `update_adopted.py` updates them after showing a diff. See [versioning](VERSIONING.md).
 
 ## Common questions
 

@@ -1,6 +1,6 @@
 # Agent compatibility
 
-The canonical guidance is `AGENTS.md`, the lifecycle documents in `docs/`, templates in `templates/`, and skills in `.agents/skills/`. Agent-specific files are thin entry points; their presence does not prove that a particular client loads or activates them.
+The canonical guidance is the project instructions in `instructions/` (copied into a project as `AGENTS.md` and `CLAUDE.md`), the lifecycle documents in `docs/`, templates in `templates/`, and skills in `.agents/skills/`. Agent-specific files are thin entry points; their presence does not prove that a particular client loads or activates them.
 
 ## Supported paths and evidence status
 
