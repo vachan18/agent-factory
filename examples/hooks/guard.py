@@ -22,7 +22,9 @@ import sys
 
 SEGMENT = r"[^;&|\n]*"
 DESTRUCTIVE = (
-    (re.compile(rf"\brm\b{SEGMENT}\s(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\b"), "recursive delete (rm -r)"),
+    # A bundle of rm's own short options (-f -i -I -r -R -d -v) with -r or -R in it, such as -rf. PowerShell
+    # parameters such as -Force are not rm options; its rm -Recurse is caught by the Remove-Item rule below.
+    (re.compile(rf"\brm\b{SEGMENT}\s(-[fiIdv]*[rR][fiIrRdv]*|--recursive)\b"), "recursive delete (rm -r)"),
     (re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s(--force|-[a-zA-Z]*f[a-zA-Z]*)(\s|$)"), "force push (git push --force)"),
     (re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s\+\S"), "force push (git push +refspec)"),
     (re.compile(rf"\bgit\b{SEGMENT}\breset\b{SEGMENT}\s--hard\b"), "hard reset (git reset --hard)"),

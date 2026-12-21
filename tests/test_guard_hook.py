@@ -78,6 +78,15 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
 
+    def test_rm_flags_are_read_as_rm_options_not_any_word_with_r(self) -> None:
+        # PowerShell parameters such as -Force contain an "r" but are not recursive.
+        for command in ("rm -Force build.log", "rm build.log -Verbose", "rm -ErrorAction Stop x.txt", "rm -f a.txt", "rm -i a.txt"):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+        for command in ("rm -fR build", "rm -rfv build", "rm -dr build", "rm -f -r build", "rm -Force -Recurse build", "rm build -r -Force"):
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+
     def test_ordinary_shell_commands_are_allowed(self) -> None:
         commands = (
             "npm test",
