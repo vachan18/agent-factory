@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -44,15 +45,44 @@ def without_fenced_code(text: str) -> str:
 
 
 def markdown_files() -> list[Path]:
-    return sorted(
-        path
-        for path in ROOT.rglob("*")
-        if path.is_file() and path.suffix.lower() in {".md", ".mdc"}
-    )
+    """Markdown files in the repository. In a git checkout, files git ignores (such as .venv/) are
+    skipped; files not yet added are still checked."""
+    if (ROOT / ".git").exists():
+        listed = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            capture_output=True,
+            check=True,
+        ).stdout.decode("utf-8")
+        candidates = [ROOT / name for name in listed.split("\0") if name]
+    else:
+        candidates = [path for path in ROOT.rglob("*") if ".git" not in path.relative_to(ROOT).parts]
+    return sorted(path for path in candidates if path.is_file() and path.suffix.lower() in {".md", ".mdc"})
+
+
+def heading_slug(heading: str) -> str:
+    """The anchor GitHub gives a heading: link text kept, punctuation dropped, spaces to hyphens."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+    return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
+
+
+def heading_anchors(path: Path) -> set[str]:
+    """Anchors a Markdown file defines: one per heading outside code blocks, plus <a id/name>."""
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    for line in without_fenced_code(path.read_text(encoding="utf-8")).splitlines():
+        heading = re.match(r"^#{1,6}\s+(.*?)(?:\s+#+)?\s*$", line)
+        if heading:
+            slug = heading_slug(heading.group(1))
+            count = seen.get(slug, 0)
+            seen[slug] = count + 1
+            anchors.add(slug if count == 0 else f"{slug}-{count}")
+        anchors.update(re.findall(r"""<a\s[^>]*\b(?:id|name)=["']([^"']+)["']""", line))
+    return anchors
 
 
 def validate_links(files: list[Path], errors: list[str]) -> None:
     root = ROOT.resolve()
+    anchors: dict[Path, set[str]] = {}
     for file_path in files:
         text = without_fenced_code(file_path.read_text(encoding="utf-8"))
         for line_number, line in enumerate(text.splitlines(), start=1):
@@ -69,10 +99,10 @@ def validate_links(files: list[Path], errors: list[str]) -> None:
                     target = raw_target.split(maxsplit=1)[0]
 
                 parsed = urlsplit(target)
-                if parsed.scheme or target.startswith("//") or not parsed.path:
+                if parsed.scheme or target.startswith("//"):
                     continue
 
-                candidate = (file_path.parent / unquote(parsed.path)).resolve()
+                candidate = (file_path.parent / unquote(parsed.path)).resolve() if parsed.path else file_path
                 if not candidate.is_relative_to(root):
                     errors.append(
                         f"{file_path.relative_to(ROOT)}:{line_number}: "
@@ -83,6 +113,14 @@ def validate_links(files: list[Path], errors: list[str]) -> None:
                         f"{file_path.relative_to(ROOT)}:{line_number}: "
                         f"missing local link target: {target}"
                     )
+                elif parsed.fragment and candidate.is_file() and candidate.suffix.lower() in {".md", ".mdc"}:
+                    if candidate not in anchors:
+                        anchors[candidate] = heading_anchors(candidate)
+                    if unquote(parsed.fragment).lower() not in anchors[candidate]:
+                        errors.append(
+                            f"{file_path.relative_to(ROOT)}:{line_number}: "
+                            f"missing heading anchor: {target}"
+                        )
 
 
 def skill_sections(body: str) -> list[tuple[str, list[str]]]:
@@ -292,7 +330,7 @@ def main() -> int:
         return 1
 
     print(
-        f"Validation passed: local links in {len(files)} Markdown files, "
+        f"Validation passed: local links and heading anchors in {len(files)} Markdown files, "
         "skill manifests, and the getting-started guide checked."
     )
     return 0

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,6 +58,59 @@ class ValidateTests(unittest.TestCase):
 
         self.assertEqual(len(errors), 1)
         self.assertIn("doc.md:9:", errors[0])
+
+    def link_errors(self, *paths: Path) -> list[str]:
+        errors: list[str] = []
+        validate.validate_links(list(paths), errors)
+        return errors
+
+    def test_links_to_existing_headings_pass(self) -> None:
+        self.write(
+            "docs/guide.md",
+            "# Guide\n\n## Live test of the `guard` hooks\n\n## Notes\n\n## Notes\n\n"
+            "## Results — 2026 (draft)\n\n<a id=\"custom-spot\"></a>\n",
+        )
+        doc = self.write(
+            "doc.md",
+            "# Doc\n\n## Local part\n\n"
+            "[a](docs/guide.md#live-test-of-the-guard-hooks) [b](docs/guide.md#notes-1) "
+            "[c](docs/guide.md#results--2026-draft) [d](docs/guide.md#custom-spot) "
+            "[e](#local-part) [f](scripts/run.py#L10) [g](https://example.com/x.md#nowhere)\n",
+        )
+        self.write("scripts/run.py", "print()\n")
+
+        self.assertEqual(self.link_errors(doc), [])
+
+    def test_link_to_missing_heading_is_reported(self) -> None:
+        self.write("docs/guide.md", "# Guide\n\n## Setup\n\n```\n## Hidden\n```\n")
+        doc = self.write("doc.md", "# Doc\n\n[a](docs/guide.md#install)\n[b](docs/guide.md#hidden)\n[c](#nowhere)\n")
+
+        errors = self.link_errors(doc)
+
+        self.assertEqual(len(errors), 3, errors)
+        self.assertIn("doc.md:3: missing heading anchor: docs/guide.md#install", errors[0])
+        self.assertIn("doc.md:4:", errors[1])
+        self.assertIn("doc.md:5: missing heading anchor: #nowhere", errors[2])
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_files_git_ignores_are_not_scanned(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write(".gitignore", ".venv/\n")
+        self.write(".venv/lib/package.md", "[broken](nope.md)\n")
+        self.write("README.md", "# Readme\n")
+        self.write("docs/new-and-not-added.md", "# New\n")
+
+        names = [path.relative_to(self.root).as_posix() for path in validate.markdown_files()]
+
+        self.assertCountEqual(names, ["README.md", "docs/new-and-not-added.md"])
+
+    def test_outside_a_git_checkout_every_markdown_file_is_scanned(self) -> None:
+        self.write("README.md", "# Readme\n")
+        self.write("docs/a.md", "# A\n")
+
+        names = [path.relative_to(self.root).as_posix() for path in validate.markdown_files()]
+
+        self.assertCountEqual(names, ["README.md", "docs/a.md"])
 
     def test_links_inside_code_blocks_are_ignored(self) -> None:
         path = self.write("doc.md", "```\n[bad](nope.md)\n```\n")
