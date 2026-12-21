@@ -6,6 +6,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Added
 
+- A `lint` job in CI runs `ruff check` and `mypy` on Python 3.10, with pinned versions. The rules are in a new `pyproject.toml`: ruff's default rule set, and mypy on `scripts/` and `examples/hooks/`. Tests are not type-checked, because they load scripts with `importlib`. Mypy's first run found no runtime bugs; the scripts got small annotation fixes and two renamed loop variables so they pass.
 - `permissions.deny` rules in the example Claude Code config (`examples/hooks/claude-settings.json`), installed by `adopt.py --hooks`. `Read` rules block the same secret files as the guard, except `.env.example`, `.env.sample` and `.env.template`, and `Edit` rules block changes to the hook config. Claude Code enforces them itself, whatever the hook returns, so they still apply when the hook is broken. In the live test, Claude offered to skip a broken hook by reading the file another way. The hooks README describes the rules and their limits (some Bash commands can still read a denied file), and the live test has a new case 6 that checks them with the hook removed. Not yet tested in a live session.
 - `"onFailure": "block"` on the hook in the example Claude Code config. Without it, a hook that cannot run at all, for example because `python3` is not found, lets every call through. Claude Code documents the field from version 2.1.295. The live test has a new case 7 that checks it. Not yet tested in a live session.
 

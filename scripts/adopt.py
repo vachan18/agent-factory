@@ -10,6 +10,7 @@ import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import TypeGuard
 
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
@@ -196,7 +197,7 @@ def load_record(target: Path) -> dict | None:
     return record
 
 
-def is_plain_relative(value: object) -> bool:
+def is_plain_relative(value: object) -> TypeGuard[str]:
     """True for a relative POSIX path that cannot leave the directory it is joined to."""
     if not isinstance(value, str) or not value or "\\" in value or ":" in value:
         return False
