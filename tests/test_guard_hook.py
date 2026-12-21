@@ -61,6 +61,18 @@ class GuardHookTests(unittest.TestCase):
             "git reset --hard HEAD~1",
             "git clean -fdx",
             "Remove-Item -Recurse -Force build",
+            "Remove-Item build -r",
+            "Remove-Item build -Rec -Force",
+            "ri build -recurse",
+            "del build -Recurse",
+            "rmdir /s /q build",
+            "rd /S build",
+            "del /s /q *.log",
+            "erase /S temp",
+            "git push origin +main",
+            "git push origin +feature:main",
+            "git push -fu origin main",
+            "git push -uf origin main",
         )
         for command in commands:
             with self.subTest(command=command):
@@ -76,6 +88,13 @@ class GuardHookTests(unittest.TestCase):
             "git clean -n",
             "cat .env.example",
             "grep -r term src",
+            "git push -u origin feature",
+            "Remove-Item build.log",
+            "del build.log",
+            "rd emptydir",
+            "cat .claude/settings.json",
+            "git diff .claude/settings.json",
+            "python scripts/build.py 2>&1",
         )
         for command in commands:
             with self.subTest(command=command):
@@ -90,6 +109,8 @@ class GuardHookTests(unittest.TestCase):
             claude_payload("Write", {"file_path": "/repo/certs/server.pem", "content": "x"}),
             claude_payload("Edit", {"file_path": "/repo/keys/signing.key", "old_string": "a", "new_string": "b"}),
             copilot_payload("view", {"path": "/repo/.env.local"}),
+            claude_payload("Bash", {"command": "cat secrets/prod.env"}),
+            claude_payload("Read", {"file_path": "/repo/config/staging.env"}),
         )
         for payload in payloads:
             with self.subTest(payload=payload):
@@ -138,6 +159,21 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(payload=payload):
                 self.assert_blocked(payload, "hook configuration")
 
+    def test_shell_changes_to_hook_configuration_are_blocked(self) -> None:
+        commands = (
+            "echo {} > .claude/settings.json",
+            "echo x >> .claude/settings.local.json",
+            "cp guard-off.py .claude/hooks/guard.py",
+            "mv .github/hooks/copilot-guard.json /tmp",
+            "sed -i 's/10/20/' .claude/settings.json",
+            "Set-Content .claude\\settings.json '{}'",
+            "Copy-Item x.py .claude\\hooks\\guard.py",
+            "'{}' | Out-File -FilePath .claude/settings.json",
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "hook configuration")
+
     def test_reading_hook_configuration_is_allowed(self) -> None:
         self.assert_allowed(claude_payload("Read", {"file_path": "/repo/.claude/settings.json"}))
         self.assert_allowed(copilot_payload("view", {"path": "/repo/.github/hooks/guard.json"}))
@@ -159,13 +195,15 @@ class GuardHookTests(unittest.TestCase):
         claude_hooks = claude["hooks"]["PreToolUse"]
         self.assertTrue(claude_hooks)
         self.assertTrue(all("guard.py" in hook["command"] for group in claude_hooks for hook in group["hooks"]))
+        # Without onFailure, a hook that cannot start (python3 missing) lets the call through.
+        self.assertTrue(all(hook.get("onFailure") == "block" for group in claude_hooks for hook in group["hooks"]))
         for tool in ("Bash", "PowerShell", "Read", "Write", "Edit", "Grep"):
             with self.subTest(tool=tool):
                 self.assertTrue(any(tool in group["matcher"].split("|") for group in claude_hooks))
 
         deny = claude["permissions"]["deny"]
         read_patterns = [rule[5:-1] for rule in deny if rule.startswith("Read(")]
-        for name in (".env", ".env.local", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key"):
+        for name in (".env", ".env.local", "prod.env", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key"):
             with self.subTest(denied=name):
                 self.assertTrue(any(fnmatch.fnmatchcase(name, p) for p in read_patterns if not p.startswith("!")))
         for name in (".env.example", ".env.sample", ".env.template"):
