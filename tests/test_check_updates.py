@@ -148,6 +148,27 @@ class CheckUpdatesCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("Nothing to check", result.stdout)
 
+    def test_file_marked_local_is_not_compared(self) -> None:
+        self.adopt("--agent", "copilot", "--skills", "debugging")
+        (self.target / SKILL).write_text("our own text\n", encoding="utf-8")
+        record = self.record()
+        record["files"][SKILL] = {"source": SKILL, "sha256": None, "local": True}
+        self.save_record(record)
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"LOCAL: {SKILL}", result.stdout)
+        self.assertIn("1 local", result.stdout)
+
+    def test_differs_explains_how_to_mark_a_file_local(self) -> None:
+        (self.target / "CLAUDE.md").write_text("# Our own rules\n", encoding="utf-8")
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("--keep-local", result.stdout)
+
     def test_unreadable_record_is_an_error(self) -> None:
         (self.target / RECORD).write_text("{not json", encoding="utf-8")
 

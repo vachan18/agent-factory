@@ -33,7 +33,11 @@ EXPLANATIONS = {
     "MISSING": "recorded as adopted but no longer in your project",
     "NEW IN FACTORY": "added to a skill you adopted",
     "REMOVED FROM FACTORY": "no longer in the factory; decide whether to keep it",
-    "DIFFERS": "differs from the factory; without a record it cannot tell your edits from an outdated copy",
+    "DIFFERS": (
+        "differs from the factory; without a record it cannot tell your edits from an outdated copy. "
+        "If it is your own file, mark it with update_adopted.py --keep-local"
+    ),
+    "LOCAL": "marked as your project's own with --keep-local; not compared with the factory",
 }
 # Where each instruction file comes from now. A record may name an older source: before 0.5.0,
 # AGENTS.md and CLAUDE.md were copied from the factory root instead of instructions/.
@@ -55,6 +59,9 @@ def compare_recorded(target: Path, files: dict) -> list[Result]:
         if source.parent.parent == SKILL_SOURCES:  # a file directly in a skill folder, e.g. SKILL.md
             adopted_skill_dirs[source.parent] = PurePosixPath(destination).parent
 
+        if entry.get("local"):
+            results.append(("LOCAL", destination, source.as_posix()))
+            continue
         local = hash_or_none(target / destination)
         factory = hash_or_none(FACTORY_ROOT / source)
         recorded = entry.get("sha256")

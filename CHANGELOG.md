@@ -11,6 +11,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Fixed
 
+- `check_updates.py` reported a project's own file at an adoption path, such as its own `CLAUDE.md`, as `DIFFERS` and exited with 1 on every run. `update_adopted.py` recorded the file with an unknown origin, so it stayed `DIFFERS`, which made the check unusable in CI. `update_adopted.py --keep-local <path> --apply` now marks such a file as the project's own. `check_updates.py` reports it as `LOCAL` without asking for action, and no update replaces it, even with `--replace-conflicts`. The mark is backed up like any other update and undone with `--rollback --apply`. The `DIFFERS` and `KEPT` messages name the option.
 - The example guard hook let several destructive commands and hook-config changes through. Found by testing `guard.py` with commands it did not cover:
   - Destructive commands it now blocks: `Remove-Item` with an abbreviated `-Recurse` (`-r`, `-rec`) or through an alias (`ri`, `rm`, `del`, `erase`, `rd`, `rmdir`); cmd's `rmdir /s`, `rd /s`, `del /s` and `erase /s`; `git push` with combined short flags such as `-fu`; and a force push through a `+` refspec, such as `+main`.
   - Secret files: names ending in `.env`, such as `prod.env`. A matching `Read(*.env)` deny rule is added to the example config.
