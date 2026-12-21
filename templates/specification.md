@@ -80,6 +80,7 @@ For each endpoint/event, specify method/name, request/schema, response/schema, a
 | Requirement | Design decision/component | Acceptance criterion | Verification/test |
 |---|---|---|---|
 | REQ-001 | DES-001 / [component] | AC-001: [observable pass condition] | TEST-001 |
+| NFR-001 | DES-001 / [component] | AC-002: [measurable threshold met under the stated condition] | TEST-002 |
 
 ## 11. Rollout and change management
 
