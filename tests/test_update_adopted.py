@@ -67,6 +67,19 @@ class UpdateAdoptedCliTests(unittest.TestCase):
     def read(self, relative: str) -> str:
         return (self.target / relative).read_text(encoding="utf-8")
 
+    def test_hooks_are_neither_updated_nor_dropped_from_the_record(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        guard = self.target / ".claude" / "hooks" / "guard.py"
+        guard.write_text("# project rules\n", encoding="utf-8")
+        self.make_outdated()
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read(".claude/hooks/guard.py"), "# project rules\n")
+        self.assertIn(".claude/hooks/guard.py", self.record()["hooks"])
+        self.assertNotIn(".claude/hooks/guard.py", result.stdout.replace("\\", "/"))
+
     def test_preview_shows_diff_and_changes_nothing(self) -> None:
         self.make_outdated()
 

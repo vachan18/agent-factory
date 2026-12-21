@@ -2,7 +2,7 @@
 
 Instructions such as "ask before destructive actions" make an agent more likely to ask, but they cannot stop it. A pre-tool-use hook can: the agent runs it before each tool call, and the call is blocked when the hook exits with code 2. These examples turn three written rules into hooks for Claude Code and GitHub Copilot.
 
-They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py` does not install them.
+They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py --agent claude-code --hooks` installs the Claude Code hook; it does not install the Copilot hook, which has not been tested in a live session yet.
 
 ## What `guard.py` blocks
 
@@ -15,6 +15,10 @@ They are examples. Read [`guard.py`](guard.py), adjust the rules to your project
 When it blocks, it prints the reason on stderr and tells the agent to ask the user instead. Claude Code shows that reason to the model; GitHub's documentation does not say whether Copilot does. It allows `git push --force-with-lease`, deleting single files, and everything else. If it cannot read the tool call it receives, it blocks it.
 
 ## Install for Claude Code
+
+From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the `hooks` block to merge by hand. `check_updates.py` and `update_adopted.py` do not check or replace the hook, so compare your copy with this folder after a factory update. Then do steps 3 and 4.
+
+By hand:
 
 1. Copy `guard.py` to `.claude/hooks/guard.py` in your project.
 2. Merge the `hooks` block from [`claude-settings.json`](claude-settings.json) into your project's `.claude/settings.json`.

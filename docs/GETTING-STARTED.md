@@ -82,6 +82,7 @@ What lands in your project:
 - The skills you chose. Claude Code skills go to `.claude/skills/`, and Copilot skills go to `.agents/skills/`.
 - `docs/` and `templates/` reference copies that the instructions point to.
 - `requirements.md` at the project root, ready to fill in.
+- With `--hooks` (Claude Code only), the [example guard hook](../examples/hooks/) in `.claude/hooks/guard.py` and its config in `.claude/settings.json`. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it.
 - `.agent-factory.json`, a record of the skills and instructions copied and the factory version. Commit it: `check_updates.py` uses it later to tell you which copies are out of date.
 
 ### 5. Review and commit
