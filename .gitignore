@@ -2,3 +2,4 @@ __pycache__/
 *.py[cod]
 eval-results/
 .venv/
+.vscode/
