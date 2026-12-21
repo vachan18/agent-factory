@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import json
 import subprocess
 import sys
@@ -161,6 +162,18 @@ class GuardHookTests(unittest.TestCase):
         for tool in ("Bash", "PowerShell", "Read", "Write", "Edit", "Grep"):
             with self.subTest(tool=tool):
                 self.assertTrue(any(tool in group["matcher"].split("|") for group in claude_hooks))
+
+        deny = claude["permissions"]["deny"]
+        read_patterns = [rule[5:-1] for rule in deny if rule.startswith("Read(")]
+        for name in (".env", ".env.local", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key"):
+            with self.subTest(denied=name):
+                self.assertTrue(any(fnmatch.fnmatchcase(name, p) for p in read_patterns if not p.startswith("!")))
+        for name in (".env.example", ".env.sample", ".env.template"):
+            with self.subTest(excepted=name):
+                self.assertIn(f"!{name}", read_patterns)
+        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**"):
+            with self.subTest(protected=path):
+                self.assertIn(f"Edit({path})", deny)
 
         copilot = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))
         self.assertEqual(copilot["version"], 1)
