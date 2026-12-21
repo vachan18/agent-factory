@@ -200,6 +200,41 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         self.assertEqual(len(self.record()["files"]["CLAUDE.md"]["sha256"]), 64)
         self.assertEqual(self.run_script(CHECK).returncode, 0)
 
+    def test_record_source_outside_the_factory_copies_nothing(self) -> None:
+        """A record from an untrusted repository must not make the update copy files from elsewhere."""
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outside)
+        (outside / "private.txt").write_text("PRIVATE\n", encoding="utf-8")
+        (self.target / "notes.txt").write_text("harmless\n", encoding="utf-8")
+        self.save_record({"files": {"notes.txt": {
+            "source": (outside / "private.txt").as_posix(), "sha256": digest("harmless\n"),
+        }}})
+
+        for arguments in ((), ("--apply",)):
+            with self.subTest(arguments=arguments):
+                result = self.update(*arguments)
+
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertNotIn("PRIVATE", result.stdout)
+                self.assertEqual(self.read("notes.txt"), "harmless\n")
+        self.assertFalse((self.target / BACKUPS).exists())
+
+    def test_agents_md_adopted_before_it_moved_is_replaced_with_the_project_version(self) -> None:
+        self.adopt("--agent", "claude-code", "--instructions")
+        old_text = (ROOT / "AGENTS.md").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+        (self.target / "AGENTS.md").write_text(old_text, encoding="utf-8")
+        record = self.record()
+        record["files"]["AGENTS.md"] = {"source": "AGENTS.md", "sha256": digest(old_text)}
+        self.save_record(record)
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("REPLACED: AGENTS.md", result.stdout)
+        self.assertNotIn("GETTING-STARTED", self.read("AGENTS.md"))
+        self.assertEqual(self.record()["files"]["AGENTS.md"]["source"], "instructions/AGENTS.md")
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
     def test_damaged_backup_info_is_an_error(self) -> None:
         self.make_outdated()
         self.update("--apply")

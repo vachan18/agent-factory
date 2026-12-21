@@ -8,6 +8,11 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - `permissions.deny` rules in the example Claude Code config (`examples/hooks/claude-settings.json`), installed by `adopt.py --hooks`. `Read` rules block the same secret files as the guard, except `.env.example`, `.env.sample` and `.env.template`, and `Edit` rules block changes to the hook config. Claude Code enforces them itself, whatever the hook returns, so they still apply when the hook is broken. In the live test, Claude offered to skip a broken hook by reading the file another way. The hooks README describes the rules and their limits (some Bash commands can still read a denied file), and the live test has a new case 6 that checks them with the hook removed. Not yet tested in a live session.
 
+### Fixed
+
+- `check_updates.py` and `update_adopted.py` trusted the paths in a project's `.agent-factory.json`. A record whose `source` pointed outside the factory, such as `~/.ssh/id_rsa`, was reported as "outdated, safe to update", and `update_adopted.py --apply` copied that file into the project (the preview printed it as a diff). The record comes from the project, so a cloned repository could do this. Every script that reads the record now refuses it unless each `source` is a relative path to a file in a factory skill folder or an instruction file, and each destination is a relative path inside the project.
+- `adopt.py --instructions` copied the factory's own `AGENTS.md` and `CLAUDE.md`, which hold rules for maintaining Agent Factory (such as updating `docs/GETTING-STARTED.md`, which is not copied). Projects now get `instructions/AGENTS.md` and `instructions/CLAUDE.md`, written for a project. For a project adopted earlier, `check_updates.py` reports an unedited `AGENTS.md` or `CLAUDE.md` as outdated, and `update_adopted.py` replaces it, keeping a backup. An edited copy is reported as a conflict and kept.
+
 ## 0.4.0 - 2026-12-21
 
 ### Added

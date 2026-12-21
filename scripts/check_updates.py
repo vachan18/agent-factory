@@ -35,6 +35,9 @@ EXPLANATIONS = {
     "REMOVED FROM FACTORY": "no longer in the factory; decide whether to keep it",
     "DIFFERS": "differs from the factory; without a record it cannot tell your edits from an outdated copy",
 }
+# Where each instruction file comes from now. A record may name an older source: before 0.5.0,
+# AGENTS.md and CLAUDE.md were copied from the factory root instead of instructions/.
+INSTRUCTION_SOURCES = {destination: source for source, destination in (*INSTRUCTION_BUNDLE, *AGENT_INSTRUCTIONS.values())}
 
 
 def hash_or_none(path: Path) -> str | None:
@@ -48,7 +51,7 @@ def compare_recorded(target: Path, files: dict) -> list[Result]:
     results: list[Result] = []
     adopted_skill_dirs: dict[PurePosixPath, PurePosixPath] = {}
     for destination, entry in files.items():
-        source = PurePosixPath(entry["source"])
+        source = PurePosixPath(INSTRUCTION_SOURCES.get(destination, entry["source"]))
         if source.parent.parent == SKILL_SOURCES:  # a file directly in a skill folder, e.g. SKILL.md
             adopted_skill_dirs[source.parent] = PurePosixPath(destination).parent
 

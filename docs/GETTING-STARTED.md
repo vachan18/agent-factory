@@ -30,7 +30,8 @@ There is no app to run and no service to sign up for. It's text that makes your 
 |---|---|
 | [`.agents/skills/`](../.agents/skills/) | The skills, one folder each |
 | [`templates/`](../templates/) | Fill-in project documents |
-| [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Agent instructions |
+| [`instructions/`](../instructions/), [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) | Agent instructions that `adopt.py --instructions` copies into your project |
+| [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md) | Instructions for agents working on Agent Factory itself; not copied into projects |
 | [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
 | [`scripts/check_updates.py`](../scripts/check_updates.py) | A check that tells you which copied skills and instructions are out of date |
