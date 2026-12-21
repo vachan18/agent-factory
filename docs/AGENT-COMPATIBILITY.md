@@ -25,7 +25,7 @@ Use the [compatibility test matrix](COMPATIBILITY-TESTS.md) to verify actual cli
 - If an agent does not discover a skill automatically, either copy it to a documented supported path or explicitly direct the agent to read the relevant skill.
 - Skills that reference factory templates must define a standalone output fallback; users may install the skill without installing the factory templates.
 - Avoid symlinks as the only distribution mechanism; they can be fragile across Windows, Git hosting, remote agents, and archive downloads.
-- Keep the canonical skill in Agent Factory. Personal copies of `karpathy-guidelines` and `pr-ticket-quality` currently exist in supported local skill folders and must be kept in sync manually until an updater exists.
+- Keep the canonical skill in Agent Factory. Personal copies of `karpathy-guidelines` and `pr-ticket-quality` currently exist in supported local skill folders and must be kept in sync by hand: the update scripts are built for the copies in a project, not for personal skill folders.
 
 ## Official documentation checked
 
