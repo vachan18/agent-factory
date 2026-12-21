@@ -2,8 +2,8 @@
 """Report traceability gaps in a project's requirements, specification and threat model.
 
 Checks the documents adopt.py creates at the project root:
-- every REQ-### in requirements.md has a row in spec.md naming a DES, an AC and a TEST;
-- every REQ-### in spec.md's tables is defined in requirements.md;
+- every REQ-### and NFR-### in requirements.md has a row in spec.md naming a DES, an AC and a TEST;
+- every REQ-### and NFR-### in spec.md's tables is defined in requirements.md;
 - every THR-### in security-threat-model.md has a control or an owner.
 It reads only. Exit code 0 means no gaps, 1 means gaps were found, 2 means a usage error.
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 REQUIREMENTS = "requirements.md"
 SPEC = "spec.md"
 THREAT_MODEL = "security-threat-model.md"
-REQ_ID = re.compile(r"^REQ-\d+$")
+REQ_ID = re.compile(r"^(REQ|NFR)-\d+$")  # functional and non-functional requirements
 THR_ID = re.compile(r"^THR-\d+$")
 SEPARATOR_ROW = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")
 LINKS = ("DES", "AC", "TEST")
@@ -51,6 +51,12 @@ def table_rows(path: Path) -> list[tuple[list[str], list[str]]]:
     return rows
 
 
+def requirement_order(identifier: str) -> tuple[bool, int]:
+    """Sort REQ-### before NFR-###, each by number."""
+    prefix, number = identifier.split("-")
+    return prefix != "REQ", int(number)
+
+
 def check_requirements(target: Path, errors: list[str]) -> int:
     requirements_path = target / REQUIREMENTS
     spec_path = target / SPEC
@@ -70,14 +76,14 @@ def check_requirements(target: Path, errors: list[str]) -> int:
             found = linked.setdefault(cells[0], set())
             found.update(kind for kind in LINKS if re.search(rf"\b{kind}-\d+", row_text))
 
-    for req in sorted(defined, key=lambda value: int(value.split("-")[1])):
+    for req in sorted(defined, key=requirement_order):
         if req not in linked:
             errors.append(f"{req} has no row in {SPEC} (needs DES, AC and TEST).")
             continue
         missing = [kind for kind in LINKS if kind not in linked[req]]
         if missing:
             errors.append(f"{req} in {SPEC} has no {', '.join(missing)}.")
-    for req in sorted(set(linked) - defined):
+    for req in sorted(set(linked) - defined, key=requirement_order):
         errors.append(f"{req} is not defined in {REQUIREMENTS} but appears in {SPEC}.")
     return len(defined)
 

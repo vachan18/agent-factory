@@ -19,6 +19,13 @@ REQUIREMENTS = """# Requirements
 | REQ-002 | Users can reset a password. | Must | | AC-002 |
 """
 
+NFRS = """
+| ID | Quality | Target/threshold | Workload or condition | Measurement |
+|---|---|---|---|---|
+| NFR-001 | Performance | p95 under 2 s | 10k orders | RUM over 7 days |
+| NFR-002 | Availability | 99.9% monthly | all regions | uptime monitor |
+"""
+
 SPEC = """# Spec
 
 ## 10. Acceptance criteria and traceability
@@ -74,6 +81,7 @@ class TraceCheckCliTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("REQ-001", result.stdout)
+        self.assertNotIn("NFR-001", result.stdout)
         self.assertIn("THR-001 has no control and no owner", result.stdout)
 
     def test_requirement_missing_from_spec_is_reported(self) -> None:
@@ -103,6 +111,29 @@ class TraceCheckCliTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("REQ-009 is not defined in requirements.md", result.stdout)
+
+    def test_non_functional_requirements_are_traced_like_functional_ones(self) -> None:
+        self.write("requirements.md", REQUIREMENTS + NFRS)
+        self.write("spec.md", SPEC + (
+            "| NFR-001 | DES-003 / CDN | AC-003: p95 under 2 s | TEST-003 |\n"
+            "| NFR-002 | DES-004 / two regions | AC-004: 99.9% monthly | TEST-004 |\n"
+        ))
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Checked 4 requirements", result.stdout)
+
+    def test_non_functional_requirement_gaps_are_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS + NFRS)
+        self.write("spec.md", SPEC + "| NFR-001 | DES-003 / CDN | AC-003: p95 under 2 s | |\n| NFR-009 | DES-009 | AC-009 | TEST-009 |\n")
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("NFR-001 in spec.md has no TEST", result.stdout)
+        self.assertIn("NFR-002 has no row in spec.md", result.stdout)
+        self.assertIn("NFR-009 is not defined in requirements.md", result.stdout)
 
     def test_missing_spec_is_reported_when_requirements_exist(self) -> None:
         self.write("requirements.md", REQUIREMENTS)
