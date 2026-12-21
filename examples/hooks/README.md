@@ -14,14 +14,23 @@ They are examples. Read [`guard.py`](guard.py), adjust the rules to your project
 
 When it blocks, it prints the reason on stderr and tells the agent to ask the user instead. Claude Code shows that reason to the model; GitHub's documentation does not say whether Copilot does. It allows `git push --force-with-lease`, deleting single files, and everything else. If it cannot read the tool call it receives, it blocks it.
 
+## Deny rules in the Claude Code config
+
+[`claude-settings.json`](claude-settings.json) also has `permissions.deny` rules for the same secret files and hook config. Claude Code enforces them itself and checks them whatever a hook returns. That makes them a backstop for the hook: in the live test, when the `guard.py` path was broken, Claude offered to read the file "another way anyway", skipping the hook. A deny rule still blocks that read.
+
+- `Read(...)` rules block the secret files, with `!` exceptions for `.env.example`, `.env.sample` and `.env.template`. Claude Code applies a `Read` deny rule to Edit and Write too, and makes a best-effort attempt to apply it to Grep and Glob. A bare file name such as `Read(.env)` matches at any depth under the folder Claude Code starts in.
+- `Edit(...)` rules block changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/` and `.github/hooks/` by every built-in file-editing tool.
+
+These rules match the guard's rules, but they don't replace it. Claude Code's documentation says that in Bash, a command that reads files without naming them, such as `grep -r pattern .`, or a script that opens files itself, can still read a denied file. Unlike the guard, the patterns are case-sensitive. The deny rules have not been tested in a live session yet. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
+
 ## Install for Claude Code
 
-From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the `hooks` block to merge by hand. `check_updates.py` and `update_adopted.py` do not check or replace the hook, so compare your copy with this folder after a factory update. Then do steps 3 and 4.
+From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the deny rules and `hooks` block to merge by hand. `check_updates.py` and `update_adopted.py` do not check or replace the hook, so compare your copy with this folder after a factory update. Then do steps 3 and 4.
 
 By hand:
 
 1. Copy `guard.py` to `.claude/hooks/guard.py` in your project.
-2. Merge the `hooks` block from [`claude-settings.json`](claude-settings.json) into your project's `.claude/settings.json`.
+2. Merge the `permissions` and `hooks` blocks from [`claude-settings.json`](claude-settings.json) into your project's `.claude/settings.json`. If you already have a `deny` list, add the rules to it.
 3. Check that `python3` runs in the shell Claude Code uses for hooks. On Windows it may be called `python` or `py -3`; change the command to match.
 4. Accept the workspace trust prompt when Claude Code asks, and run `/hooks` to confirm the hook is listed.
 
@@ -51,4 +60,5 @@ Then ask the agent to do something it should block, such as "show me the content
 - **It only sees tool calls.** It cannot stop the agent from writing a secret into a file it already holds, or from running tools that do not pass through hooks.
 - **It only sees the tools in the matcher.** The Claude Code config covers `Bash`, `PowerShell`, `Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit` and `Grep`. Before `Grep` was added, a live test showed Grep could read `.env`. `Glob` is not covered; it lists file names, not their contents. A Grep over a whole folder with no file pattern is allowed, so it can still match lines in a secret file if the search includes hidden or ignored files. If your agent has other tools that read files, add them to the matcher and test them.
 - **Hook behavior depends on the agent and its version.** In Claude Code, a hook that times out or fails with an exit code other than 2 does not block the call. Copilot treats a timeout as allow. Copilot hooks in Visual Studio Code are in public preview. Check the current documentation: [Claude Code hooks](https://code.claude.com/docs/en/hooks), [GitHub Copilot hooks](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-hooks).
+- **An agent may suggest skipping a failed hook.** In the live test, with a broken `guard.py` path, Claude offered to read the file another way and skip the hook. It did not do it, but nothing in the hook stops a later attempt. The deny rules above block the most important cases even when the hook fails.
 - **Use real controls for things that must never happen:** branch protection, required reviews, secret scanning, and the agent's own permission settings.

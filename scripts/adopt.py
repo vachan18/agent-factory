@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"SKIP (already exists): {artifact.destination}")
             skipped += 1
             if args.hooks and artifact.destination == Path(HOOK_SETTINGS[1]):
-                print(f"Add this hooks block to {artifact.destination} by hand:")
+                print(f"Merge these settings (deny rules and hooks) into {artifact.destination} by hand:")
                 print(source.read_text(encoding="utf-8").rstrip())
             continue
 

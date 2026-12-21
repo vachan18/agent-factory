@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- `permissions.deny` rules in the example Claude Code config (`examples/hooks/claude-settings.json`), installed by `adopt.py --hooks`. `Read` rules block the same secret files as the guard, except `.env.example`, `.env.sample` and `.env.template`, and `Edit` rules block changes to the hook config. Claude Code enforces them itself, whatever the hook returns, so they still apply when the hook is broken. In the live test, Claude offered to skip a broken hook by reading the file another way. The hooks README describes the rules and their limits (some Bash commands can still read a denied file), and the live test has a new case 6 that checks them with the hook removed. Not yet tested in a live session.
+
 ## 0.4.0 - 2026-12-21
 
 ### Added
