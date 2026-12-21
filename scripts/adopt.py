@@ -45,6 +45,10 @@ AGENT_INSTRUCTIONS = {
     "copilot": (".github/copilot-instructions.md", ".github/copilot-instructions.md"),
     "claude-code": ("CLAUDE.md", "CLAUDE.md"),
 }
+# The example guard hook for Claude Code. The Copilot hook in examples/hooks/ is not installed
+# until it has passed a live test. Existing settings are never changed: the block is printed.
+HOOK_GUARD = ("examples/hooks/guard.py", ".claude/hooks/guard.py")
+HOOK_SETTINGS = ("examples/hooks/claude-settings.json", ".claude/settings.json")
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,9 @@ class Artifact:
     # Skills and instructions are recorded so check_updates.py can compare them with the factory
     # later. Templates copied with --templates are not: they become the project's own documents.
     recorded: bool = True
+    # Hooks are recorded under "hooks", which check_updates.py and update_adopted.py do not read:
+    # projects are expected to adjust their guard rules, so updates must not replace them.
+    record_section: str = "files"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -101,6 +108,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="copy shared instructions, the selected agent adapter, and their guidance bundle",
     )
     parser.add_argument(
+        "--hooks",
+        action="store_true",
+        help=(
+            "install the example guard hook for Claude Code (.claude/hooks/guard.py); "
+            "an existing .claude/settings.json is not changed, the block to add is printed"
+        ),
+    )
+    parser.add_argument(
         "--apply",
         action="store_true",
         help="perform the copies (without this flag, only preview them)",
@@ -135,6 +150,10 @@ def build_artifacts(args: argparse.Namespace) -> list[Artifact]:
         for name in args.templates:
             source, destination = TEMPLATES[name]
             artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination), recorded=False))
+
+    if args.hooks:
+        for source, destination in (HOOK_GUARD, HOOK_SETTINGS):
+            artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination), record_section="hooks"))
 
     return artifacts
 
@@ -171,7 +190,7 @@ def record_copies(target: Path, copied: list[Artifact]) -> None:
         for source in sources:
             relative = source.relative_to(artifact.source) if artifact.is_directory else Path()
             destination = (artifact.destination / relative).as_posix()
-            record["files"][destination] = {
+            record.setdefault(artifact.record_section, {})[destination] = {
                 "source": source.relative_to(FACTORY_ROOT).as_posix(),
                 "sha256": content_hash(source),
             }
@@ -182,6 +201,8 @@ def write_record(target: Path, record: dict) -> None:
     """Write the adoption record with the version first and files sorted."""
     ordered = {"factory_version": record.pop("factory_version"), **record}
     ordered["files"] = dict(sorted(record["files"].items()))
+    if "hooks" in record:
+        ordered["hooks"] = dict(sorted(record["hooks"].items()))
     (target / RECORD_NAME).write_text(json.dumps(ordered, indent=2) + "\n", encoding="utf-8")
 
 
@@ -206,14 +227,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if not (args.skills or args.templates or args.instructions):
-        parser.error("select at least one of --skills, --templates, or --instructions")
+    if not (args.skills or args.templates or args.instructions or args.hooks):
+        parser.error("select at least one of --skills, --templates, --instructions, or --hooks")
     if args.instructions and not args.agent:
         parser.error("--instructions requires at least one --agent")
     if args.skills and not args.agent:
         parser.error("--skills requires at least one --agent")
-    if args.agent and not (args.skills or args.instructions):
-        parser.error("--agent requires --skills or --instructions")
+    if args.agent and not (args.skills or args.instructions or args.hooks):
+        parser.error("--agent requires --skills, --instructions, or --hooks")
+    if args.hooks and set(args.agent or []) != {"claude-code"}:
+        parser.error(
+            "--hooks supports only --agent claude-code; the Copilot hook has not been tested in a "
+            "live session (see examples/hooks/README.md to install it by hand)"
+        )
 
     target = args.target.expanduser().resolve()
     if not target.is_dir():
@@ -249,6 +275,9 @@ def main(argv: list[str] | None = None) -> int:
         if destination.exists() or destination.is_symlink():
             print(f"SKIP (already exists): {artifact.destination}")
             skipped += 1
+            if args.hooks and artifact.destination == Path(HOOK_SETTINGS[1]):
+                print(f"Add this hooks block to {artifact.destination} by hand:")
+                print(source.read_text(encoding="utf-8").rstrip())
             continue
 
         if not args.apply:
@@ -274,6 +303,11 @@ def main(argv: list[str] | None = None) -> int:
             record_copies(target, recorded)
             print(f"RECORDED: {RECORD_NAME}")
         print(f"Summary: {copied} copied, {skipped} skipped.")
+    if args.hooks:
+        print(
+            "Before relying on the hook, check that python3 runs in Claude Code's hook shell and "
+            "run /hooks; see examples/hooks/README.md in Agent Factory."
+        )
     return 0
 
 

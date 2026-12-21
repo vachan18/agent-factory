@@ -161,6 +161,70 @@ class AdoptCliTests(unittest.TestCase):
 
             self.assertFalse((target / ".agent-factory.json").exists())
 
+    def test_hooks_install_guard_and_settings_for_claude_code(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            result = self.run_adopt(target, "--agent", "claude-code", "--hooks", "--apply")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            guard = target / ".claude" / "hooks" / "guard.py"
+            settings = target / ".claude" / "settings.json"
+            self.assertEqual(guard.read_bytes(), (ROOT / "examples" / "hooks" / "guard.py").read_bytes())
+            matcher = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["matcher"]
+            self.assertIn("Grep", matcher.split("|"))
+
+    def test_hooks_print_the_block_instead_of_changing_existing_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            settings = target / ".claude" / "settings.json"
+            settings.parent.mkdir()
+            settings.write_text('{"permissions": {}}\n', encoding="utf-8")
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--hooks", "--apply")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(settings.read_text(encoding="utf-8"), '{"permissions": {}}\n')
+            self.assertIn("SKIP (already exists): .claude/settings.json", result.stdout.replace("\\", "/"))
+            self.assertIn('"PreToolUse"', result.stdout)
+            self.assertTrue((target / ".claude" / "hooks" / "guard.py").is_file())
+
+    def test_hook_copies_are_recorded_apart_from_tracked_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            self.run_adopt(target, "--agent", "claude-code", "--skills", "debugging", "--hooks", "--apply")
+
+            record = json.loads((target / ".agent-factory.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                record["hooks"][".claude/hooks/guard.py"]["source"], "examples/hooks/guard.py"
+            )
+            self.assertIn(".claude/settings.json", record["hooks"])
+            self.assertNotIn(".claude/hooks/guard.py", record["files"], "update scripts must not track hooks")
+            self.assertIn(".claude/skills/debugging/SKILL.md", record["files"])
+
+    def test_hooks_dry_run_copies_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            result = self.run_adopt(target, "--agent", "claude-code", "--hooks")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("WOULD COPY", result.stdout)
+            self.assertFalse((target / ".claude").exists())
+
+    def test_hooks_require_claude_code_and_refuse_copilot(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            for arguments in (
+                ("--hooks",),
+                ("--agent", "copilot", "--hooks"),
+                ("--agent", "claude-code", "--agent", "copilot", "--hooks"),
+            ):
+                with self.subTest(arguments=arguments):
+                    result = self.run_adopt(target, *arguments, "--apply")
+
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("--hooks", result.stderr)
+            self.assertEqual(list(target.iterdir()), [])
+
     def test_factory_directory_cannot_be_a_target(self) -> None:
         result = self.run_adopt(ROOT, "--templates", "requirements", "--apply")
 
