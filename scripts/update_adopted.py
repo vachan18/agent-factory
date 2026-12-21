@@ -6,7 +6,8 @@ would replace. With --apply it replaces outdated files and adds files new to ado
 backing up every file it replaces to .agent-factory-backup/<time>/, and updates .agent-factory.json.
 Files changed on both sides (or that differ when there is no record) are kept unless
 --replace-conflicts is given. Files the project edited, deleted, or that the factory removed are
-left alone. --rollback restores the most recent backup.
+left alone. --keep-local marks files as the project's own, so they are no longer compared or
+replaced. --rollback restores the most recent backup.
 """
 
 from __future__ import annotations
@@ -58,9 +59,17 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
         parser.error(str(error))
     results = compare_known_paths(target) if record is None else compare_recorded(target, record["files"])
     recorded_files = {} if record is None else record["files"]
+    known = {destination: (status, source) for status, destination, source in results}
+    keep_local = list(dict.fromkeys(Path(path).as_posix() for path in args.keep_local or []))
+    for destination in keep_local:
+        if destination not in known:
+            parser.error(f"--keep-local {destination}: not a file copied from Agent Factory in this project")
+    mark_local = [(destination, known[destination][1]) for destination in keep_local if known[destination][0] != "LOCAL"]
 
     replace, add, kept, to_record = [], [], [], []
     for status, destination, source in sorted(results):
+        if destination in keep_local:
+            continue
         if status == "OUTDATED" or (status in ("CONFLICT", "DIFFERS") and args.replace_conflicts):
             replace.append((destination, source))
         elif status == "NEW IN FACTORY":
@@ -79,8 +88,11 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for status, destination in kept:
         reason = "changed in both your project and the factory" if status == "CONFLICT" else (
             "differs from the factory and may hold your changes")
-        print(f"KEPT ({reason}; merge by hand or rerun with --replace-conflicts): {destination}")
-    if not (replace or add or to_record):
+        print(f"KEPT ({reason}; merge by hand, rerun with --replace-conflicts, or mark it as your own "
+              f"with --keep-local): {destination}")
+    for destination, _ in mark_local:
+        print(f"{'MARKED LOCAL' if args.apply else 'WOULD MARK LOCAL'}: {destination}")
+    if not (replace or add or to_record or mark_local):
         print("Nothing to update.")
         return 0
 
@@ -124,6 +136,9 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
         new_record["files"][destination] = {"source": source, "sha256": content_hash(FACTORY_ROOT / source)}
     for destination, source, sha256 in to_record:
         new_record["files"][destination] = {"source": source, "sha256": sha256}
+    for destination, source in mark_local:
+        entry = new_record["files"].get(destination) or {"source": source, "sha256": None}
+        new_record["files"][destination] = {**entry, "local": True}
     write_record(target, new_record)
     print(f"Backup: {backup.relative_to(target).as_posix()}. Undo with --rollback --apply.")
     return 0
@@ -181,13 +196,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="also replace files changed in both the project and the factory (they are backed up)",
     )
+    parser.add_argument(
+        "--keep-local",
+        nargs="+",
+        metavar="PATH",
+        help="mark these files as your project's own, so they are no longer compared or replaced",
+    )
     parser.add_argument("--rollback", action="store_true", help="restore the most recent backup")
     args = parser.parse_args(argv)
     # Diffs can hold characters the console encoding lacks; print a replacement instead of failing.
     sys.stdout.reconfigure(errors="replace")
 
-    if args.rollback and args.replace_conflicts:
-        parser.error("--rollback cannot be combined with --replace-conflicts")
+    if args.rollback and (args.replace_conflicts or args.keep_local):
+        parser.error("--rollback cannot be combined with --replace-conflicts or --keep-local")
     target = args.target.expanduser().resolve()
     if not target.is_dir():
         parser.error("target must be an existing project directory")

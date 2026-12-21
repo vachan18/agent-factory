@@ -200,6 +200,69 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         self.assertEqual(len(self.record()["files"]["CLAUDE.md"]["sha256"]), 64)
         self.assertEqual(self.run_script(CHECK).returncode, 0)
 
+    def own_claude_md_without_record(self) -> None:
+        """A project that never adopted CLAUDE.md, with its own CLAUDE.md at that path."""
+        (self.target / "CLAUDE.md").write_text("# Our own Claude rules\n", encoding="utf-8")
+
+    def test_keep_local_marks_a_project_file_so_it_no_longer_needs_action(self) -> None:
+        self.own_claude_md_without_record()
+        self.assertEqual(self.run_script(CHECK).returncode, 1)
+
+        result = self.update("--keep-local", "CLAUDE.md", "--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("MARKED LOCAL: CLAUDE.md", result.stdout)
+        self.assertNotIn("KEPT", result.stdout)
+        self.assertTrue(self.record()["files"]["CLAUDE.md"]["local"])
+        self.assertEqual(self.read("CLAUDE.md"), "# Our own Claude rules\n")
+        check = self.run_script(CHECK)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertIn("LOCAL: CLAUDE.md", check.stdout)
+        self.assertEqual(self.update("--apply").stdout.strip(), "Nothing to update.")
+
+    def test_keep_local_preview_changes_nothing(self) -> None:
+        self.own_claude_md_without_record()
+
+        result = self.update("--keep-local", "CLAUDE.md")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WOULD MARK LOCAL: CLAUDE.md", result.stdout)
+        self.assertFalse((self.target / RECORD).exists())
+
+    def test_local_file_is_never_replaced(self) -> None:
+        self.make_conflict()
+        self.update("--keep-local", SKILL, "--apply")
+
+        result = self.update("--replace-conflicts", "--apply")
+
+        self.assertNotIn("REPLACED", result.stdout)
+        self.assertEqual(self.read(SKILL), "our edited text\n")
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+    def test_keep_local_of_an_unknown_path_is_an_error(self) -> None:
+        self.own_claude_md_without_record()
+
+        result = self.update("--keep-local", "src/app.py", "--apply")
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("src/app.py", result.stderr)
+        self.assertFalse((self.target / RECORD).exists())
+
+    def test_rollback_undoes_keep_local(self) -> None:
+        self.own_claude_md_without_record()
+        self.update("--keep-local", "CLAUDE.md", "--apply")
+
+        rolled_back = self.update("--rollback", "--apply")
+
+        self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+        self.assertFalse((self.target / RECORD).exists())
+        self.assertEqual(self.read("CLAUDE.md"), "# Our own Claude rules\n")
+
+    def test_keep_local_cannot_be_combined_with_rollback(self) -> None:
+        result = self.update("--rollback", "--keep-local", "CLAUDE.md")
+
+        self.assertEqual(result.returncode, 2)
+
     def test_record_source_outside_the_factory_copies_nothing(self) -> None:
         """A record from an untrusted repository must not make the update copy files from elsewhere."""
         outside = Path(tempfile.mkdtemp())

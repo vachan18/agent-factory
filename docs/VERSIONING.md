@@ -16,7 +16,7 @@ Until version `1.0.0`, expect content and paths to evolve. Projects should recor
 
 1. Run `python scripts/check_updates.py <project>` from the new factory version to list which copied skills and instructions are outdated, edited locally, or changed on both sides. Then review the [changelog](../CHANGELOG.md) and diff for those files.
 2. Compare against project-local edits before adopting any file.
-3. Merge only relevant changes, preserving project decisions and history. `python scripts/update_adopted.py <project>` previews the update with a diff for each file; `--apply` replaces outdated copies and backs them up first, and `--rollback --apply` undoes the last update. Files changed on both sides are kept unless you add `--replace-conflicts`.
+3. Merge only relevant changes, preserving project decisions and history. `python scripts/update_adopted.py <project>` previews the update with a diff for each file; `--apply` replaces outdated copies and backs them up first, and `--rollback --apply` undoes the last update. Files changed on both sides are kept unless you add `--replace-conflicts`. A file that is your project's own, such as your own `CLAUDE.md` at a path Agent Factory also uses, can be marked with `--keep-local <path> --apply`; `check_updates.py` then reports it as `LOCAL` and no longer asks for action, and updates never replace it.
 4. Revalidate the project’s agent discovery paths and run relevant tests/evaluations/security checks.
 5. Update the recorded factory version and document any intentional divergence.
 
