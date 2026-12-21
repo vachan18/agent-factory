@@ -8,7 +8,7 @@ Every skill needs `##` sections named `When to use`, `Example`, and `Done when`,
 
 Skills that mention factory templates include a standalone output fallback. Use a template only when it is available in the current project or factory checkout. Discovery and automatic selection are best-effort; do not treat a skill as a mandatory policy gate.
 
-Initial skills:
+Skills in this library:
 
 - `karpathy-guidelines`
 - `requirements-discovery`
