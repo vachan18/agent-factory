@@ -152,6 +152,28 @@ class TraceCheckCliTests(unittest.TestCase):
         self.assertIn("THR-004 has no control and no owner", result.stdout)
         self.assertNotIn("THR-003", result.stdout)
 
+    def test_placeholder_control_or_owner_is_not_an_answer(self) -> None:
+        rows = (
+            "| THR-004 | data | Leak | High | [control] | [owner] |\n"
+            "| THR-005 | data | Leak | High | | TBD |\n"
+            "| THR-006 | data | Leak | High | ? | **TODO** |\n"
+            "| THR-007 | data | Leak | High | - | Unknown. |\n"
+            "| THR-008 | data | Leak | High | | TBD: security team decides by May |\n"
+            "| THR-009 | data | Leak | High | [control] | Security team |\n"
+        )
+        self.write("security-threat-model.md", THREATS + rows)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        for threat in ("THR-004", "THR-005", "THR-006", "THR-007"):
+            with self.subTest(threat=threat):
+                self.assertIn(f"{threat} has no control and no owner", result.stdout)
+        self.assertIn("a placeholder such as TBD or [owner] does not count", result.stdout)
+        for threat in ("THR-001", "THR-002", "THR-003", "THR-008", "THR-009"):
+            with self.subTest(answered=threat):
+                self.assertNotIn(threat, result.stdout)
+
     def test_ids_inside_code_blocks_are_ignored(self) -> None:
         self.write("requirements.md", REQUIREMENTS + "\n```text\n| REQ-777 | example only | | | |\n```\n")
         self.write("spec.md", SPEC)
