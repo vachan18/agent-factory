@@ -9,7 +9,7 @@ import json
 import shutil
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
@@ -28,8 +28,10 @@ TEMPLATES = {
     "adr": ("templates/adr.md", "docs/adr/template.md"),
 }
 AGENTS = ("copilot", "claude-code")
+# The project-facing AGENTS.md and CLAUDE.md live in instructions/: the files at the factory root
+# are for agents working on Agent Factory itself.
 INSTRUCTION_BUNDLE = (
-    ("AGENTS.md", "AGENTS.md"),
+    ("instructions/AGENTS.md", "AGENTS.md"),
     ("docs/AI-SDLC.md", "docs/AI-SDLC.md"),
     ("docs/ARTIFACT-MATRIX.md", "docs/ARTIFACT-MATRIX.md"),
     ("templates/requirements.md", "templates/requirements.md"),
@@ -43,8 +45,10 @@ INSTRUCTION_BUNDLE = (
 )
 AGENT_INSTRUCTIONS = {
     "copilot": (".github/copilot-instructions.md", ".github/copilot-instructions.md"),
-    "claude-code": ("CLAUDE.md", "CLAUDE.md"),
+    "claude-code": ("instructions/CLAUDE.md", "CLAUDE.md"),
 }
+# Sources that versions before 0.5.0 recorded for AGENTS.md and CLAUDE.md, still valid in a record.
+LEGACY_SOURCES = ("AGENTS.md", "CLAUDE.md")
 # The example guard hook for Claude Code. The Copilot hook in examples/hooks/ is not installed
 # until it has passed a live test. Existing settings are never changed: the block is printed.
 HOOK_GUARD = ("examples/hooks/guard.py", ".claude/hooks/guard.py")
@@ -178,7 +182,35 @@ def load_record(target: Path) -> dict | None:
         raise ValueError(f"{RECORD_NAME} is not valid JSON: {error}") from error
     if not isinstance(record, dict) or not isinstance(record.get("files"), dict):
         raise ValueError(f"{RECORD_NAME} has no 'files' object")
+    # The record comes from the project, which may not be trusted: its paths decide which files
+    # are read from the factory and written in the project.
+    for destination, entry in record["files"].items():
+        source = entry.get("source") if isinstance(entry, dict) else None
+        if not is_plain_relative(destination):
+            raise ValueError(f"{RECORD_NAME} lists a path outside the project: {destination!r}")
+        if not (is_plain_relative(source) and is_known_source(source)):
+            raise ValueError(
+                f"{RECORD_NAME} lists {destination!r} with a source that is not an Agent Factory "
+                f"skill or instruction file: {source!r}"
+            )
     return record
+
+
+def is_plain_relative(value: object) -> bool:
+    """True for a relative POSIX path that cannot leave the directory it is joined to."""
+    if not isinstance(value, str) or not value or "\\" in value or ":" in value:
+        return False
+    path = PurePosixPath(value)
+    return not path.is_absolute() and ".." not in path.parts
+
+
+def is_known_source(source: str) -> bool:
+    """True for a source adopt.py records: a file in a factory skill folder, or an instruction file."""
+    parts = PurePosixPath(source).parts
+    in_skill = len(parts) >= 4 and parts[:2] == (".agents", "skills")
+    instructions = {path for path, _ in (*INSTRUCTION_BUNDLE, *AGENT_INSTRUCTIONS.values())}
+    known = in_skill or source in instructions or source in LEGACY_SOURCES
+    return known and (FACTORY_ROOT / source).resolve().is_relative_to(FACTORY_ROOT)
 
 
 def record_copies(target: Path, copied: list[Artifact]) -> None:

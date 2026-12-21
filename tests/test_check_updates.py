@@ -156,6 +156,50 @@ class CheckUpdatesCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(RECORD, result.stderr)
 
+    def test_record_source_outside_the_factory_is_an_error(self) -> None:
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outside)
+        (outside / "private.txt").write_text("PRIVATE\n", encoding="utf-8")
+        (self.target / "notes.txt").write_text("harmless\n", encoding="utf-8")
+        sources = (
+            (outside / "private.txt").as_posix(),
+            "../private.txt",
+            ".agents/skills/../../private.txt",
+            ".agents\\skills\\debugging\\..\\..\\..\\private.txt",
+            "README.md",
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                self.save_record({"files": {"notes.txt": {"source": source, "sha256": digest("harmless\n")}}})
+
+                result = self.check()
+
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn("not an Agent Factory skill or instruction file", result.stderr)
+                self.assertNotIn("OUTDATED", result.stdout)
+
+    def test_record_destination_outside_the_project_is_an_error(self) -> None:
+        self.save_record({"files": {"../notes.txt": {"source": SKILL, "sha256": digest("x")}}})
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("../notes.txt", result.stderr)
+
+    def test_agents_md_adopted_before_it_moved_is_outdated(self) -> None:
+        """Before 0.5.0, adopt.py copied the factory's own AGENTS.md, recorded with source AGENTS.md."""
+        self.adopt("--agent", "claude-code", "--instructions")
+        old_text = (ROOT / "AGENTS.md").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+        (self.target / "AGENTS.md").write_text(old_text, encoding="utf-8")
+        record = self.record()
+        record["files"]["AGENTS.md"] = {"source": "AGENTS.md", "sha256": digest(old_text)}
+        self.save_record(record)
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("OUTDATED: AGENTS.md", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

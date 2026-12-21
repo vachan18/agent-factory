@@ -79,6 +79,13 @@ class AdoptCliTests(unittest.TestCase):
             for relative_path in expected_paths:
                 with self.subTest(path=relative_path):
                     self.assertTrue((target / relative_path).is_file())
+            for relative_path in ("AGENTS.md", "CLAUDE.md"):
+                with self.subTest(project_facing=relative_path):
+                    copied = (target / relative_path).read_text(encoding="utf-8")
+                    self.assertEqual(copied, (ROOT / "instructions" / relative_path).read_text(encoding="utf-8"))
+                    # The factory's own instructions are for maintaining Agent Factory, not a project.
+                    for factory_only in ("GETTING-STARTED", "validate.py", "Agent Factory repository"):
+                        self.assertNotIn(factory_only, copied)
 
     def test_existing_artifacts_are_skipped_without_overwriting(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
