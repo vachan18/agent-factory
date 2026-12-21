@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-21
+
 ### Added
 
 - A `lint` job in CI runs `ruff check` and `mypy` on Python 3.10, with pinned versions. The rules are in a new `pyproject.toml`: ruff's default rule set, and mypy on `scripts/` and `examples/hooks/`. Tests are not type-checked, because they load scripts with `importlib`. Mypy's first run found no runtime bugs; the scripts got small annotation fixes and two renamed loop variables so they pass.
