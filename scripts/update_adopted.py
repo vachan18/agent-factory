@@ -66,7 +66,8 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
             parser.error(f"--keep-local {destination}: not a file copied from Agent Factory in this project")
     mark_local = [(destination, known[destination][1]) for destination in keep_local if known[destination][0] != "LOCAL"]
 
-    replace, add, kept, to_record = [], [], [], []
+    replace, add, kept = [], [], []
+    to_record: list[tuple[str, str, str | None]] = []
     for status, destination, source in sorted(results):
         if destination in keep_local:
             continue
@@ -205,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rollback", action="store_true", help="restore the most recent backup")
     args = parser.parse_args(argv)
     # Diffs can hold characters the console encoding lacks; print a replacement instead of failing.
-    sys.stdout.reconfigure(errors="replace")
+    sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]  # sys.stdout is a TextIOWrapper here
 
     if args.rollback and (args.replace_conflicts or args.keep_local):
         parser.error("--rollback cannot be combined with --replace-conflicts or --keep-local")

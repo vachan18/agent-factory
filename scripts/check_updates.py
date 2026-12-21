@@ -82,10 +82,10 @@ def compare_recorded(target: Path, files: dict) -> list[Result]:
         results.append((status, destination, source.as_posix()))
 
     for source_dir, destination_dir in adopted_skill_dirs.items():
-        for source in sorted((FACTORY_ROOT / source_dir).rglob("*")):
-            destination = (destination_dir / source.relative_to(FACTORY_ROOT / source_dir).as_posix()).as_posix()
-            if source.is_file() and destination not in files and not (target / destination).exists():
-                results.append(("NEW IN FACTORY", destination, source.relative_to(FACTORY_ROOT).as_posix()))
+        for factory_file in sorted((FACTORY_ROOT / source_dir).rglob("*")):
+            destination = (destination_dir / factory_file.relative_to(FACTORY_ROOT / source_dir).as_posix()).as_posix()
+            if factory_file.is_file() and destination not in files and not (target / destination).exists():
+                results.append(("NEW IN FACTORY", destination, factory_file.relative_to(FACTORY_ROOT).as_posix()))
     return results
 
 
@@ -93,9 +93,9 @@ def compare_known_paths(target: Path) -> list[Result]:
     pairs = [*INSTRUCTION_BUNDLE, *AGENT_INSTRUCTIONS.values()]
     for skill in sorted(path for path in (FACTORY_ROOT / SKILL_SOURCES).iterdir() if path.is_dir()):
         for base in SKILL_DESTINATIONS:
-            for source in sorted(path for path in skill.rglob("*") if path.is_file()):
-                relative = source.relative_to(FACTORY_ROOT).as_posix()
-                pairs.append((relative, f"{base}/{source.relative_to(skill.parent).as_posix()}"))
+            for skill_file in sorted(path for path in skill.rglob("*") if path.is_file()):
+                relative = skill_file.relative_to(FACTORY_ROOT).as_posix()
+                pairs.append((relative, f"{base}/{skill_file.relative_to(skill.parent).as_posix()}"))
     results: list[Result] = []
     for source, destination in pairs:
         local = hash_or_none(target / destination)
