@@ -4,7 +4,8 @@
 Checks the documents adopt.py creates at the project root:
 - every REQ-### and NFR-### in requirements.md has a row in spec.md naming a DES, an AC and a TEST;
 - every REQ-### and NFR-### in spec.md's tables is defined in requirements.md;
-- every THR-### in security-threat-model.md has a control or an owner.
+- every THR-### in security-threat-model.md has a control or an owner. A placeholder such as
+  "[owner]" or "TBD" on its own does not count.
 It reads only. Exit code 0 means no gaps, 1 means gaps were found, 2 means a usage error.
 """
 
@@ -23,6 +24,8 @@ REQ_ID = re.compile(r"^(REQ|NFR)-\d+$")  # functional and non-functional require
 THR_ID = re.compile(r"^THR-\d+$")
 SEPARATOR_ROW = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")
 LINKS = ("DES", "AC", "TEST")
+# A cell holding only a template placeholder ("[owner]") or a marker such as "TBD" is not an answer.
+PLACEHOLDER = re.compile(r"^(\[[^\]]*\]|tbd|todo|unknown|\?+|-+|—)?[.!]?$", re.IGNORECASE)
 
 
 def table_rows(path: Path) -> list[tuple[list[str], list[str]]]:
@@ -97,13 +100,15 @@ def check_threats(target: Path, errors: list[str]) -> int:
         if not THR_ID.match(cells[0]):
             continue
         count += 1
-        answered = any(
-            cell
+        answers = [
+            cell.strip().strip("*_`")
             for name, cell in zip(header, cells)
             if "control" in name or "owner" in name
-        )
+        ]
+        answered = any(not PLACEHOLDER.match(answer) for answer in answers)
         if not (answered or re.search(r"\bCTRL-\d+", " ".join(cells))):
-            errors.append(f"{cells[0]} has no control and no owner in {THREAT_MODEL}.")
+            hint = " (a placeholder such as TBD or [owner] does not count)" if any(answers) else ""
+            errors.append(f"{cells[0]} has no control and no owner in {THREAT_MODEL}{hint}.")
     return count
 
 
