@@ -3,6 +3,7 @@
     "deny": [
       "Read(.env)",
       "Read(.env.*)",
+      "Read(*.env)",
       "Read(!.env.example)",
       "Read(!.env.sample)",
       "Read(!.env.template)",
@@ -25,7 +26,8 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/guard.py\"",
-            "timeout": 10
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }
