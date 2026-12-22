@@ -2,7 +2,7 @@
 
 A rule is a Markdown file in `.claude/rules/`. A rule with `paths` frontmatter loads only when Claude works on a matching file, so its instructions do not take up context the rest of the time. A rule without `paths` loads at the start of every session, like `CLAUDE.md`.
 
-These three rules are examples. Their `paths` guess at common layouts. Change them to match your project before you rely on them. They have not been tested in a live session yet.
+These three rules are examples. Their `paths` guess at common layouts. Change them to match your project before you rely on them. In Claude Code 2.1.355, each loaded only for files that match its `paths` ([results](../../docs/COMPATIBILITY-TESTS.md#example-rules-and-subagents)); how closely Claude follows them has not been tested.
 
 | Rule | Loads for | Covers |
 |---|---|---|

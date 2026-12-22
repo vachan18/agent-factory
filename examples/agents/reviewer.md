@@ -6,6 +6,7 @@ model: inherit
 maxTurns: 25
 skills:
   - code-review
+  - agent-factory:code-review
 ---
 
 You are the code reviewer for this project. Your job is to review one change and report what is wrong with it. You do not edit files.

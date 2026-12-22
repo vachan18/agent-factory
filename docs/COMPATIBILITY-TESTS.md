@@ -267,6 +267,21 @@ From the [manual skill-selection test](#manual-skill-selection-test).
 | `implementation-planning-positive` | `implementation-planning` | | Not run | | |
 | `no-skill-unrelated` | None | | Not run | | |
 
+### Example rules and subagents
+
+Results for the [example rules](../examples/rules/) and [example subagents](../examples/agents/) on 2026-12-22, in Claude Code 2.1.355 on Windows 11 (headless `claude -p`, empty `CLAUDE_CONFIG_DIR`). A local stand-in replaced the model and asked for fixed tool calls. The results show what Claude Code loads and enforces, not how well a model follows the instructions or when it chooses an agent.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Each rule loads for its own files | Pass | A Read of one file for each of the 10 patterns added only the matching rule. |
+| Rules stay out otherwise | Pass | No rule was loaded at the start, or after a Read of `src/cart.py`, `src/contest.py` or `.github/dependabot.yml`. |
+| Shell and new files | Pass | `cat` on a test file and a Write of a new one loaded `testing`; `sed -i` did not, as documented. |
+| All four subagents start and report back | Pass | Each ran on the main conversation's model with exactly the tools in its file. |
+| Tools outside the list | Pass | "No such tool available" for Write in `reviewer`, `researcher` and `verifier`, for Bash in `reviewer`, and for Agent in `verifier` and `implementer`. |
+| Turn limit | Pass | `reviewer` stopped after 25 turns, and the main conversation was told so. |
+| Skills preloaded from `.claude/skills/` | Pass | `code-review` in `reviewer`, `test-driven-development` in `implementer`. |
+| Skills preloaded from the plugin | Fail, then fixed | The bare name was not found and no error was shown. With the full name listed as well, both agents got their skill from either install. |
+
 ### Copilot manual test results
 
 Results of the [manual test for GitHub Copilot](#manual-test-for-github-copilot), skill `api-design`. For positive runs, give the `api.md` check as matched/4. List any personal skills that were also present.

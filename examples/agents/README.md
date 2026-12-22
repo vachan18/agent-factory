@@ -2,7 +2,7 @@
 
 Four finished subagent files made from the [subagent template](../../templates/subagent.md). Each does one job, lists its tools explicitly, and cannot start other subagents. Use them as they are or as a starting point for your own.
 
-They are examples. They have not been tested in a live session yet. Read each file, adjust it to your project, and run the checks in section 6 of the template before you rely on it.
+They are examples. In Claude Code 2.1.355, all four start with the tools they list; how well they do the job with a real model has not been tested ([results](../../docs/COMPATIBILITY-TESTS.md#example-rules-and-subagents)). Read each file, adjust it to your project, and run the checks in section 6 of the template before you rely on it.
 
 | Agent | Job | Tools | Cannot |
 |---|---|---|---|
@@ -16,7 +16,7 @@ All four use `model: inherit`, so they run on the model of the conversation that
 ## Install
 
 1. Copy the files you want to `.claude/agents/` in your project (shared through version control) or to `~/.claude/agents/` (only you, in every project). `adopt.py` does not install them.
-2. `reviewer` loads the code-review skill and `implementer` loads the test-driven-development skill. Install the ones you need in `.claude/skills/`, for example with `python scripts/adopt.py <project> --agent claude-code --skills code-review test-driven-development --apply`. If you don't want them, delete the `skills` field.
+2. `reviewer` loads the code-review skill and `implementer` loads the test-driven-development skill. The Agent Factory plugin provides both. Without the plugin, install the ones you need in `.claude/skills/`, for example with `python scripts/adopt.py <project> --agent claude-code --skills code-review test-driven-development --apply`. Each file lists its skill twice, because a plugin skill needs its full name, such as `agent-factory:code-review`. Claude Code skips a name it cannot find and shows no error, so a missing skill is easy to overlook. If you don't want them, delete the `skills` field.
 3. Ask Claude to use the agent by name, for example "use the reviewer agent on my last commit", and confirm it starts. Claude Code picks up new files in these folders within a few seconds; if it does not find the agent, restart Claude Code.
 
 ## Limits

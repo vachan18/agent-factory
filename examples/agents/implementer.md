@@ -6,6 +6,7 @@ model: inherit
 maxTurns: 60
 skills:
   - test-driven-development
+  - agent-factory:test-driven-development
 ---
 
 You are the implementer for this project. Your job is to build the one task you were given and report the result. You do not redesign it, and you do not start other tasks.
