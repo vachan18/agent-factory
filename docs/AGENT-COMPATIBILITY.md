@@ -11,6 +11,19 @@ The canonical guidance is the project instructions in `instructions/` (copied in
 
 Use the [compatibility test matrix](COMPATIBILITY-TESTS.md) to verify actual client behavior. “Documented path” means the product documentation describes that location; it does not mean Agent Factory has tested every client or version.
 
+## Using Claude Code and Copilot in one project
+
+With `--agent claude-code --agent copilot`, `adopt.py` copies each skill twice: to `.claude/skills/` for Claude Code and to `.agents/skills/` for Copilot. Copilot reads both folders. This is what each client does with the two copies, from documentation and source code checked on 2026-12-22, not from a live test:
+
+| Client | Two copies of a skill |
+|---|---|
+| Claude Code | Its documentation lists only `.claude/skills/` for project skills, so it sees one copy. |
+| Copilot CLI | Uses the first copy found; `.agents/skills/` comes before `.claude/skills/` ([documentation](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)). |
+| Copilot in VS Code 1.151.1 | Skips a skill whose name it has already seen (read in the installed source code). Which copy it keeps was not tested. |
+| Copilot cloud agent | Reads both folders. The documentation checked does not say how it handles duplicates. |
+
+Edit both copies of a skill, or the agents will follow different versions. `update_adopted.py` updates each copy that you have not edited.
+
 ## What “automatic” means
 
 - Skill discovery means the client can see a skill in a supported location.

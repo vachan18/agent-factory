@@ -222,7 +222,7 @@ The plugin passes `claude plugin validate`, and installs from GitHub and from a 
 
 **The tool says "target must be an existing project directory".** Create the folder first, or check the path. Put the path in quotes if it contains spaces.
 
-**Can I edit the skills and templates?** Yes. Once copied, they're your project's files. If an improvement would help everyone, suggest it back to Agent Factory.
+**Can I edit the skills and templates?** Yes. Once copied, they're your project's files. If you installed a skill for both Claude Code and Copilot, make the same edit in `.claude/skills/` and `.agents/skills/`, or the two agents will follow different versions. If an improvement would help everyone, suggest it back to Agent Factory.
 
 **Does it work with other AI tools?** The skills use the open `SKILL.md` folder format, but only Copilot and Claude Code are set up and documented here. See [agent compatibility](AGENT-COMPATIBILITY.md).
 
