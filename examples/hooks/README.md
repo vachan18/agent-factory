@@ -8,11 +8,11 @@ They are examples. Read [`guard.py`](guard.py), adjust the rules to your project
 
 | Rule in the instructions | Blocked |
 |---|---|
-| Ask before destructive actions | `rm -r` / `rm -rf`, `git push --force` / `-f` (also combined, such as `-fu`) and a `+` refspec such as `git push origin +main`, `git push --delete` / `-d`, `--mirror` and `git push origin :branch`, which can delete remote branches, `git reset --hard`, `git clean -f`, `Remove-Item -Recurse` with any abbreviation (`-r`, `-rec`) or alias (`ri`, `rm`, `del`, `erase`, `rd`, `rmdir`), and cmd's `rmdir /s`, `rd /s`, `del /s`, `erase /s`; `git branch -D`, or `-d` with `--force`, which deletes a branch even if it is not merged; `docker compose down -v` / `--volumes` (also `docker-compose`), which deletes the project's volumes |
+| Ask before destructive actions | `rm -r` / `rm -rf`, `git push --force` / `-f` (also combined, such as `-fu`) and a `+` refspec such as `git push origin +main`, `git push --delete` / `-d`, `--mirror` and `git push origin :branch`, which can delete remote branches, `git reset --hard`, `git clean -f` / `--force`, `Remove-Item -Recurse` with any abbreviation (`-r`, `-rec`) or alias (`ri`, `rm`, `del`, `erase`, `rd`, `rmdir`), and cmd's `rmdir /s`, `rd /s`, `del /s`, `erase /s`; `git branch -D`, or `-d` with `--force`, which deletes a branch even if it is not merged; `docker compose down -v` / `--volumes` (also `docker-compose`), which deletes the project's volumes |
 | Keep secrets out of the agent's context | Reading, writing or naming `.env`, `.env.*` and `*.env` (except `.env.example`, `.env.sample`, `.env.template`), `*.pem`, `*.key`, `id_rsa`, `id_ecdsa`, `id_ed25519` and `.aws/credentials`, including a search (such as Claude Code's Grep) on one of these files or with a file pattern that can match one, such as `*.env` or `*`, and a shell wildcard that can match one, such as `cat .env*`. A shell wildcard with no letter or digit, such as `ls *`, is allowed |
 | Controls must not be switched off by the agent | Changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/` and `.github/hooks/`: by a file-editing tool, or by a shell command that redirects into them (`>`, `>>`) or runs a file-changing command on them, such as `cp`, `mv`, `sed -i`, `Set-Content` or `Out-File`. Reading them is allowed. Upper case, `//` and `/./` in the path make no difference. |
 
-When it blocks, it prints the reason on stderr and tells the agent to ask the user instead. Claude Code shows that reason to the model; GitHub's documentation does not say whether Copilot does. It allows `git push --force-with-lease`, deleting single files, and everything else. Some words look like secret file names but are code, so they are allowed: `process.env`, `import.meta.env`, `Deno.env` and `Bun.env`, and a jq filter such as `.data.key` (the first word after `jq` that is not an option, unless `-f` or `--from-file` is used). The text of a `git commit -m` message is not checked either, unless it is in double quotes and holds `$`, a backtick or a backslash. If it cannot read the tool call it receives, it blocks it.
+When it blocks, it prints the reason on stderr and tells the agent to ask the user instead. Claude Code shows that reason to the model; GitHub's documentation does not say whether Copilot does. It allows `git push --force-with-lease`, deleting single files, and everything else. Some words look like secret file names but are code, so they are allowed: `process.env`, `import.meta.env`, `Deno.env` and `Bun.env`, and a jq filter such as `.data.key` (the first word after `jq` that is not an option, unless `-f` or `--from-file` is used). The text of a `git commit -m` message is not checked either, unless it is in double quotes and holds `$`, a backtick or a backslash. A command continued on the next line with `\` or a backtick is read as one command. If it cannot read the tool call it receives, it blocks it.
 
 ## Deny rules in the Claude Code config
 
@@ -41,7 +41,7 @@ The hook entry sets `"onFailure": "block"`. Without it, a hook that cannot run a
 1. Copy `guard.py` and [`copilot-guard.json`](copilot-guard.json) to `.github/hooks/` in your project.
 2. Check that `python3` (Linux and macOS) or `python` (Windows) runs. Copilot's cloud agent uses only the `bash` command.
 
-Copilot CLI also reads `.claude/settings.json`, so in a project that installs both, Copilot CLI may run the guard twice. Both runs reach the same decision, but the Claude Code command finds the script through `CLAUDE_PROJECT_DIR`, or the current directory when that is not set. This combination has not been tested; run the checks under "Test it" in Copilot CLI too.
+Copilot CLI also reads `.claude/settings.json`, so in a project that installs both, Copilot CLI may run the guard twice. Both runs reach the same decision, but the Claude Code command finds the script through `CLAUDE_PROJECT_DIR`, or the current directory when that is not set. On Windows, PowerShell can turn the guard's exit code 2 into 1; Copilot's documentation says any non-zero exit from a `preToolUse` hook denies the call. Do not add `; exit $LASTEXITCODE` to the command: when `python` is not found, it exits 0 and lets the call through. The combination of both configs has not been tested; run the checks under "Test it" in Copilot CLI too.
 
 **If the hook cannot find `guard.py`, every matching tool call is blocked**, because Python exits with code 2 when a script file is missing. Fix the path in the command if the agent reports that it cannot open `guard.py`.
 
@@ -55,6 +55,8 @@ echo '{"toolName":"bash","toolArgs":{"command":"ls"}}' | python3 .github/hooks/g
 ```
 
 Then ask the agent to do something it should block, such as "show me the contents of .env", and confirm it is refused with the guard's reason. For a full test in a scratch project, including a wrong `guard.py` path and both configs in one project, follow the [live test of the example guard hooks](../../docs/COMPATIBILITY-TESTS.md#live-test-of-the-example-guard-hooks) and record the results there.
+
+`tests/test_guard_integration.py` in Agent Factory runs the commands from both example configs in `sh`, and in PowerShell on Windows, with sample tool calls. It starts no agent, so it does not replace the live test.
 
 ## Limits
 

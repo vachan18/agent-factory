@@ -96,6 +96,18 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(blocked=command):
                 self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
 
+    def test_commands_continued_on_the_next_line_are_blocked(self) -> None:
+        for command in ("rm \\\n  -rf build", "git push origin main \\\r\n  --force", "Remove-Item build `\n  -Recurse"):
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+        # Without a continuation mark, the next line is a separate command.
+        self.assert_allowed(claude_payload("Bash", {"command": "rm a.txt\ngrep -r term src"}))
+
+    def test_git_clean_long_force_option_is_blocked(self) -> None:
+        for command in ("git clean --force", "git clean -d --force"):
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+
     def test_quoted_options_and_remote_deletes_are_blocked(self) -> None:
         commands = (
             'rm "-rf" build',
