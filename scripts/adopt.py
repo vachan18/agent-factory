@@ -57,6 +57,10 @@ LEGACY_SOURCES = ("AGENTS.md", "CLAUDE.md")
 # until it has passed a live test. Existing settings are never changed: the block is printed.
 HOOK_GUARD = ("examples/hooks/guard.py", ".claude/hooks/guard.py")
 HOOK_SETTINGS = ("examples/hooks/claude-settings.json", ".claude/settings.json")
+# Example path-scoped rules for Claude Code. Like templates they are not recorded: projects are
+# expected to change their paths, so updates must not replace them.
+RULES_DIR = "examples/rules"
+RULES_DESTINATION = ".claude/rules"
 
 
 @dataclass(frozen=True)
@@ -77,6 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
         path.name
         for path in (FACTORY_ROOT / ".agents" / "skills").iterdir()
         if path.is_dir()
+    )
+    rule_names = sorted(
+        path.stem
+        for path in (FACTORY_ROOT / RULES_DIR).glob("*.md")
+        if path.name != "README.md"
     )
     parser = argparse.ArgumentParser(
         description=(
@@ -124,6 +133,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--rules",
+        nargs="+",
+        choices=rule_names,
+        metavar="RULE",
+        help=(
+            "example path-scoped rules to copy into .claude/rules/ for Claude Code; "
+            "change their paths to match the project"
+        ),
+    )
+    parser.add_argument(
         "--apply",
         action="store_true",
         help="perform the copies (without this flag, only preview them)",
@@ -162,6 +181,16 @@ def build_artifacts(args: argparse.Namespace) -> list[Artifact]:
     if args.hooks:
         for source, destination in (HOOK_GUARD, HOOK_SETTINGS):
             artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination), record_section="hooks"))
+
+    if args.rules:
+        for name in args.rules:
+            artifacts.append(
+                Artifact(
+                    FACTORY_ROOT / RULES_DIR / f"{name}.md",
+                    Path(RULES_DESTINATION) / f"{name}.md",
+                    recorded=False,
+                )
+            )
 
     return artifacts
 
@@ -263,8 +292,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if not (args.skills or args.templates or args.instructions or args.hooks):
-        parser.error("select at least one of --skills, --templates, --instructions, or --hooks")
+    if not (args.skills or args.templates or args.instructions or args.hooks or args.rules):
+        parser.error(
+            "select at least one of --skills, --templates, --instructions, --hooks, or --rules"
+        )
     if args.instructions and not args.agent:
         parser.error("--instructions requires at least one --agent")
     if args.skills and not args.agent:
@@ -339,6 +370,11 @@ def main(argv: list[str] | None = None) -> int:
             record_copies(target, recorded)
             print(f"RECORDED: {RECORD_NAME}")
         print(f"Summary: {copied} copied, {skipped} skipped.")
+    if args.rules:
+        print(
+            "Change each rule's paths to match the project; see examples/rules/README.md in "
+            "Agent Factory."
+        )
     if args.hooks:
         print(
             "Before relying on the hook, check that python3 runs in Claude Code's hook shell and "

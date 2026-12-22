@@ -232,6 +232,48 @@ class AdoptCliTests(unittest.TestCase):
                     self.assertIn("--hooks", result.stderr)
             self.assertEqual(list(target.iterdir()), [])
 
+    def test_rules_copy_to_claude_rules_without_a_record(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            result = self.run_adopt(target, "--rules", "testing", "ci-workflows", "--apply")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for name in ("testing", "ci-workflows"):
+                self.assertEqual(
+                    (target / ".claude" / "rules" / f"{name}.md").read_bytes(),
+                    (ROOT / "examples" / "rules" / f"{name}.md").read_bytes(),
+                )
+            self.assertFalse((target / ".claude" / "rules" / "migrations.md").exists())
+            self.assertFalse((target / ".agent-factory.json").exists(), "rules belong to the project")
+            self.assertIn("examples/rules/README.md", result.stdout)
+
+    def test_rules_skip_an_existing_rule_and_dry_run_copies_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            dry_run = self.run_adopt(target, "--rules", "migrations")
+            self.assertIn("WOULD COPY", dry_run.stdout)
+            self.assertFalse((target / ".claude").exists())
+
+            existing = target / ".claude" / "rules" / "migrations.md"
+            existing.parent.mkdir(parents=True)
+            existing.write_text("project rule\n", encoding="utf-8")
+            result = self.run_adopt(target, "--rules", "migrations", "--apply")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(existing.read_text(encoding="utf-8"), "project rule\n")
+            self.assertIn("SKIP (already exists)", result.stdout)
+
+    def test_unknown_rule_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            for name in ("README", "nope"):
+                with self.subTest(name=name):
+                    result = self.run_adopt(target, "--rules", name, "--apply")
+
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("invalid choice", result.stderr)
+            self.assertEqual(list(target.iterdir()), [])
+
     def test_factory_directory_cannot_be_a_target(self) -> None:
         result = self.run_adopt(ROOT, "--templates", "requirements", "--apply")
 
