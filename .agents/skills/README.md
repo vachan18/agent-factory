@@ -15,6 +15,7 @@ Skills in this library:
 - `requirements-discovery`
 - `specification-design`
 - `implementation-planning`
+- `subagent-driven-development`
 - `test-driven-development`
 - `context-engineering`
 - `harness-engineering`
