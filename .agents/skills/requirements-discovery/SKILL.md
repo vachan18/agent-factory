@@ -69,10 +69,15 @@ Add Redis caching so the dashboard is fast.
 Reviewable requirements:
 
 ```text
-REQ-004 The dashboard shows the signed-in user's last 30 days of orders.
-NFR-002 The dashboard loads in under 2 s at the 95th percentile for accounts with
-        up to 10,000 orders, measured by real-user monitoring over 7 days.
-        Baseline: unknown; owner: Platform team to measure by sprint 3.
+| ID | Requirement |
+|---|---|
+| REQ-004 | The dashboard shows the signed-in user's last 30 days of orders. |
+
+| ID | Quality | Target | Condition | Measurement |
+|---|---|---|---|---|
+| NFR-002 | Load time | Under 2 s at p95 | Up to 10,000 orders | Real-user monitoring, 7 days |
+
+NFR-002 baseline: unknown; owner: Platform team to measure by sprint 3.
 Out of scope: changing how orders are stored.
 Note: caching is one possible design; the choice belongs in the specification.
 ```

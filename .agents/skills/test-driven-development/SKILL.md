@@ -21,7 +21,7 @@ Repeat this cycle once per behavior.
 
 1. **Pick one behavior.** Take the smallest next step from the acceptance criteria or plan task, such as "a total of exactly 50 gets free shipping".
 2. **Write one test for it.** Name the test after the behavior. Call the code the way its users will, through its public interface. Use real code over mocks unless the dependency is slow, random, or outside your control.
-3. **Run it and watch it fail.** Use the project's test command. Check that it fails for the reason you expect: the assertion about the missing behavior, not a typo, a wrong import path, or a broken fixture. If it passes, the behavior already exists or the test is wrong; find out which before you go on.
+3. **Run it and watch it fail.** Use the project's test command. Check that it fails for the reason you expect: the assertion about the missing behavior, not a typo, a wrong import path, or a broken fixture. If the function or class does not exist yet, add an empty one first, so the test fails on its assertion and not on the import. If it passes, the behavior already exists or the test is wrong; find out which before you go on.
 4. **Write the smallest code that passes.** Only what this test needs. Do not add options, cases, or clean-ups that no test asks for yet.
 5. **Run the test, then the tests around it.** The new test passes and nothing else broke. If another test fails, fix it now, before the next behavior.
 6. **Refactor with the tests green.** Remove duplication and improve names in the code and the tests. Run the tests after each change.
@@ -55,9 +55,10 @@ Test first:
 ```text
 Behavior: totals of 50 or more ship free (AC-002).
 Test: test_free_shipping_at_exactly_50 in test_cart.py asserts free_shipping(50) is True.
+Added an empty free_shipping(total) that returns None, so the import works.
 Ran: python -m unittest test_cart -v
-Result: FAIL as expected: ImportError, cannot import name 'free_shipping'.
-Added: def free_shipping(total): return total >= 50
+Result: FAIL as expected: AssertionError: None is not True.
+Changed it to: return total >= 50
 Ran: python -m unittest test_cart -v
 Result: 3 run, 0 failed.
 Next behavior: a total of 49.99 pays for shipping.
