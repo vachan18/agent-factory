@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report the health of a project's Agent Factory setup in one place.
 
-Runs the checks of check_updates.py and trace_check.py, and adds:
+Runs the checks of check_updates.py, trace_check.py and drift_check.py, and adds:
 - CLAUDE.md imports AGENTS.md, which Claude Code does not read by itself when a CLAUDE.md exists;
 - a skill copied for both Claude Code and Copilot is the same in both folders;
 - stage documents at the project root no longer hold their template's text;
@@ -27,6 +27,7 @@ from pathlib import Path
 
 from adopt import FACTORY_ROOT, HOOK_GUARD, HOOK_SETTINGS, RECORD_NAME, TEMPLATES, content_hash, factory_version, load_record
 from check_updates import EXPLANATIONS, NEEDS_ACTION, compare_known_paths, compare_recorded
+from drift_check import SHALLOW_NOTE, find_drift
 from trace_check import REQUIREMENTS, SPEC, TEMPLATE_TEXT, THREAT_MODEL, check_requirements, check_threats, read_document
 
 OK, NOTE, ACTION, FAIL = "OK", "NOTE", "ACTION", "FAIL"
@@ -135,6 +136,19 @@ def check_traceability(target: Path) -> list[Line]:
     return [(OK, f"{requirements} requirement(s) and {threats} threat(s) checked, no gaps")]
 
 
+def check_references(target: Path) -> list[Line]:
+    try:
+        problems, count, shallow = find_drift(target)
+    except ValueError as error:
+        return [(NOTE, f"Not checked: {error}")]
+    lines: list[Line] = [(ACTION, problem) for problem in problems]
+    if shallow:
+        lines.append((NOTE, f"Partly checked: {SHALLOW_NOTE}"))
+    if count and not problems:
+        lines.append((OK, f"{count} document(s) checked, none links to or names a missing file"))
+    return lines
+
+
 def guard_entries(settings: object) -> list[tuple[str, dict]]:
     """(matcher, hook) for every PreToolUse hook that runs guard.py. The file is the project's: any shape is possible."""
     hooks = settings.get("hooks") if isinstance(settings, dict) else None
@@ -209,6 +223,7 @@ SECTIONS = (
     ("Skills", check_skills, "no project skills"),
     ("Documents", check_documents, ""),
     ("Traceability", check_traceability, f"no {REQUIREMENTS}, {SPEC} or {THREAT_MODEL}"),
+    ("References", check_references, "no Markdown documents"),
     ("Guard hook", check_guard, "not installed"),
 )
 ALL_AREAS = tuple(title for title, _, _ in SECTIONS)
@@ -239,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Report the health of a project's Agent Factory setup: copied files, instructions, skills, "
-            "documents, traceability and the guard hook. Reads only; exits 1 when something needs action."
+            "documents, traceability, references and the guard hook. Reads only; exits 1 when something needs action."
         ),
         epilog="Example: python scripts/health_check.py C:\\work\\my-app",
     )
@@ -248,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         "--profile",
         choices=PROFILES,
         help=(
-            "for CI: basic fails on setup problems, standard also on document and traceability gaps "
+            "for CI: basic fails on setup problems, standard also on document, traceability and reference gaps "
             "and needs requirements.md and spec.md, strict needs every stage document and the guard hook"
         ),
     )
@@ -275,8 +290,10 @@ def main(argv: list[str] | None = None) -> int:
     required = list(dict.fromkeys([*profile_items, *args.require]))
 
     sections = [(title, check(target), empty) for title, check, empty in SECTIONS]
-    # Documents always notes the missing ones, so that note alone does not mean Agent Factory is used.
-    if not required and not any(status != NOTE for _, lines, _ in sections for status, _ in lines):
+    # Documents always notes the missing ones, and References reads any project's Markdown, so neither
+    # of those alone means that Agent Factory is used.
+    used = any(status != NOTE for title, lines, _ in sections if title != "References" for status, _ in lines)
+    if not required and not used:
         print(f"Nothing to check: no Agent Factory files found in {target}.")
         return 0
 

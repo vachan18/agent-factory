@@ -6,8 +6,8 @@ Skills and instructions are guidance: an agent can ignore them. A CI check canno
 
 | Profile | Fails on | Files that must exist |
 |---|---|---|
-| `basic` | Problems with copied files, instructions, skills or the guard hook. Document and traceability gaps are shown but do not fail | `AGENTS.md` |
-| `standard` | Everything the health check marks as needing action, including template text left in a document and requirements without a test | `AGENTS.md`, `requirements.md`, `spec.md` |
+| `basic` | Problems with copied files, instructions, skills or the guard hook. Document, traceability and reference gaps are shown but do not fail | `AGENTS.md` |
+| `standard` | Everything the health check marks as needing action, including template text left in a document, requirements without a test, and documents that link to or name a missing file | `AGENTS.md`, `requirements.md`, `spec.md` |
 | `strict` | The same as `standard` | The files for `standard`, `context-map.md`, `agent-execution.md`, `test-evaluation.md`, `security-threat-model.md` and `.claude/hooks/guard.py` |
 
 Start with `basic`. Move to `standard` when the project keeps its requirements and design at the project root. `strict` suits few projects: small changes do not need every document.
@@ -28,6 +28,7 @@ When you update your copies with `update_adopted.py`, change the commit SHA in t
 
 ## Limits
 
+- **Finding deleted and renamed files needs the full git history**, so the workflow sets `fetch-depth: 0`. In a shallow checkout only links are checked, and the output says so.
 - **It checks files, not behavior.** A pass does not mean an agent followed the instructions, or that a requirement is correct or its test exists.
 - **A pull request can change the check itself.** Someone, or an agent, can edit the workflow or remove a rule in the same pull request. Require a review from an owner for `.github/workflows/`, for example with a `CODEOWNERS` file and branch protection.
 - **It sees only committed files.** A guard hook registered in `.claude/settings.local.json`, which is normally not committed, is reported as not registered.

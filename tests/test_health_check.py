@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -58,7 +59,7 @@ class HealthCheckCliTests(unittest.TestCase):
         self.adopt("--agent", "claude-code", "--instructions", "--skills", "debugging", "--hooks")
         output = self.check(0)
         self.assertNotIn("ACTION", output)
-        for section in ("Copied files", "Instructions", "Skills", "Documents", "Traceability", "Guard hook"):
+        for section in ("Copied files", "Instructions", "Skills", "Documents", "Traceability", "References", "Guard hook"):
             self.assertIn(f"\n{section}\n", output)
         self.assertIn("Summary: 0 need action", output)
 
@@ -188,6 +189,28 @@ class HealthCheckCliTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("existing project directory", result.stderr)
+
+    def test_drift_fails_the_standard_profile_but_not_basic(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.target)], check=True)
+        self.addCleanup(self.make_writable)
+        self.write("README.md", "[x](missing.md)\n")
+        self.assertIn("Nothing to check", self.check(0))
+        self.write("AGENTS.md", "rules\n")
+        self.assert_action(self.check(1), "README.md:1: link target does not exist: missing.md")
+        self.check(0, "--profile", "basic")
+        self.assertIn("  FAIL    README.md:1:", self.check(1, "--profile", "standard"))
+        self.write("README.md", "# App\n")
+        self.assertIn("  OK      2 document(s) checked", self.check(0))
+
+    def make_writable(self) -> None:
+        """Git marks its object files read-only, which stops rmtree on Windows."""
+        for path in self.target.rglob("*"):
+            if path.is_file():
+                path.chmod(stat.S_IWRITE | stat.S_IREAD)
+
+    def test_a_folder_outside_git_is_a_note(self) -> None:
+        self.write("AGENTS.md", "rules\n")
+        self.assertIn("NOTE    Not checked: git could not read the project", self.check(0))
 
     def test_basic_profile_fails_on_setup_problems_only(self) -> None:
         self.adopt("--agent", "claude-code", "--instructions", "--templates", "requirements")
