@@ -79,7 +79,7 @@ def is_secret_path(path: str) -> bool:
     return is_secret(basename(path)) or normalized.endswith(SECRET_PATH_SUFFIXES)
 
 
-def secret_reason(path: str) -> str:
+def blocked_file_message(path: str) -> str:
     return f"Blocked access to a secret file ({basename(path)}). Ask the user for the value you need instead."
 
 
@@ -97,7 +97,7 @@ def check_command(command: str) -> str | None:
         if not token or ENV_CODE.fullmatch(token):
             continue
         if is_secret_path(token):
-            return secret_reason(token)
+            return blocked_file_message(token)
         # A shell wildcard such as .env* or *.pem. One with no letter or digit, such as *, is
         # allowed so that commands like "ls *" still work.
         if GLOB_CHARACTERS.search(token) and re.search(r"[a-zA-Z0-9]", basename(token)) and check_glob(token):
@@ -132,7 +132,7 @@ def changes_hook_config(command: str) -> bool:
 
 def check_path(tool: str, path: str) -> str | None:
     if is_secret_path(path):
-        return secret_reason(path)
+        return blocked_file_message(path)
     normalized = "/" + path.replace("\\", "/").lstrip("/")
     if tool.lower() not in READ_ONLY_TOOLS and any(part in normalized for part in HOOK_CONFIG):
         return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
