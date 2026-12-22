@@ -42,6 +42,30 @@ CLAUDE_CONFIG_DIR="$(mktemp -d)" claude --plugin-dir . -p hi --output-format str
 
 In the output, the `init` event lists `skills` and `plugins`, and the `hook_response` event holds the hook's output. It tests discovery only, not whether Claude loads a skill for a task.
 
+### Manual skill-selection test
+
+This checks whether Claude loads the right skill when every skill is available through the plugin. You type nine prompts in interactive sessions: eight for common skills and one that should load none. It uses your normal Claude plan's usage, not a separate API budget.
+
+1. Build the scratch projects. This calls no model, and prints the folder, command, expected skill and prompt for each case:
+
+   ```text
+   python scripts/agent_eval.py --prepare
+   ```
+
+2. In PowerShell, point Claude Code at an empty configuration folder, so that your own skills and plugins do not take part. Make sure `ANTHROPIC_API_KEY` is not set, because Claude Code can bill it instead of your plan:
+
+   ```powershell
+   $env:CLAUDE_CONFIG_DIR = "$env:TEMP\agent-factory-claude"
+   Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue
+   ```
+
+3. For each case, in the same window, run the printed `cd` and `claude` commands. Log in with your Claude account the first time, and trust the folder when asked. Paste the prompt as it is, without naming a skill, and approve the edits and commands you are happy with.
+4. Mark the case `Pass` if the expected skill was loaded before the work it covers. Other skills that fit the task are fine; note them. For `no-skill-unrelated`, `Pass` means no skill was loaded. Close the session and start a new one for the next case.
+5. Record the results in [Manual skill-selection results](#manual-skill-selection-results), with the Claude Code version and model. The session transcripts are in the `projects` folder of the configuration folder.
+6. Delete the configuration folder, because it can hold your login: `Remove-Item -Recurse -Force "$env:TEMP\agent-factory-claude"`. Then close the window.
+
+To test another case, use `--prepare --case <id>`.
+
 ## Manual test for GitHub Copilot
 
 There is no automated runner for Copilot. Run these steps by hand in VS Code (Copilot Chat in agent mode) and, if you have it, Copilot CLI. They reuse two cases from [`cases.json`](../tests/agent-evals/cases.json): `api-design-positive`, which has a recorded Claude Code result to compare against, and `no-skill-unrelated`.
@@ -225,6 +249,22 @@ Status values: `Not run`, `Pass`, `Fail`, or `Not observable`. Do not change a r
 | Claude Code local CLI (interactive, isolated with `CLAUDE_CONFIG_DIR`) | 2.1.353 / Opus 5.5 on a Claude Pro login | Scratch project `.claude/skills/api-design` installed by `adopt.py`; no other personal or plugin skills, no hooks, no personal `CLAUDE.md` | Discovery; positive activation (3 runs, `/clear` between); non-match (1 run) | **Discovery: Pass**: `/api-design` listed in the `/` menu with its description, beside only built-in skills; `/hooks` showed no hooks. **Positive activation: Pass, 3 of 3**: each run showed `Skill(api-design)` "Loaded skill" first, then checked for existing API conventions; `api.md` matched 4/4 checks every time (220, 205 and 204 lines), with assumed conventions and open decisions marked for owners. **Non-match: Pass**: the haiku prompt wrote `poem.txt` with no skill call. This retests the failed headless run above: with 427 other skills and the tester's hooks removed, the skill loaded every time. No cost beyond the subscription. | 2026-12-21, maintainer |
 | Claude Code local CLI (headless `claude -p`, empty `CLAUDE_CONFIG_DIR`, not logged in) | 2.1.355; no model was called | Agent Factory plugin from GitHub (main branch, before the 0.7.0 tag), and from a scratch clone by local install and by `--plugin-dir .` | Discovery; SessionStart hook | **Discovery: Pass**: all 22 plugin skills listed as `agent-factory:<name>`, loaded from the working folder, or from the plugin cache when installed from GitHub. **Hook: Pass**: it ran at startup, exited 0 and returned the whole routing skill (4,009 characters). `--plugin-dir .` also passed in a git worktree. A local install loaded nothing in a subfolder or worktree, and a relative marketplace path in `.claude/settings.json` loaded nothing at all. **Activation: Not run**: the session stopped at "Not logged in", so this does not show that Claude reads the routing table or loads a skill on a matching task. Cost $0. | 2026-12-22, Claude Code session for the maintainer |
 | Claude remote/cloud surface | Not recorded | Uploaded/project | None | Not run | |
+
+### Manual skill-selection results
+
+From the [manual skill-selection test](#manual-skill-selection-test).
+
+| Case | Expected skill | Skills loaded | Status | Version/model | Date/tester |
+|---|---|---|---|---|---|
+| `debugging-positive` | `debugging` | | Not run | | |
+| `test-driven-development-positive` | `test-driven-development` | | Not run | | |
+| `code-review-positive` | `code-review` | | Not run | | |
+| `receiving-code-review-positive` | `receiving-code-review` | | Not run | | |
+| `pr-ticket-quality-positive` | `pr-ticket-quality` | | Not run | | |
+| `verification-before-completion-positive` | `verification-before-completion` | | Not run | | |
+| `requirements-discovery-small` | `requirements-discovery` | | Not run | | |
+| `implementation-planning-positive` | `implementation-planning` | | Not run | | |
+| `no-skill-unrelated` | None | | Not run | | |
 
 ### Copilot manual test results
 

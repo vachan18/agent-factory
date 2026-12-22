@@ -315,6 +315,47 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("--out must be outside", result.stderr)
 
+    def test_prepare_builds_projects_without_skills_and_prints_the_prompts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--prepare", "--out", temporary],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manual = [case for case in agent_eval.load_cases(agent_eval.DEFAULT_CASES) if case.get("manual")]
+            self.assertEqual(len(manual), 9)
+            for case in manual:
+                with self.subTest(case=case["id"]):
+                    self.assertIn(case["prompt"], result.stdout)
+                    project = next(Path(temporary).glob(f"*/{case['id']}"))
+                    self.assertTrue((project / ".git").is_dir())
+                    # The skills must come from the plugin, or each would be listed twice.
+                    self.assertFalse((project / ".claude").exists())
+            self.assertIn("--plugin-dir", result.stdout)
+            self.assertTrue(next(Path(temporary).glob("*/debugging-positive/test_cart.py")).is_file())
+
+    def test_prepare_with_a_case_builds_only_that_one(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--prepare", "--case", "release-positive", "--out", temporary],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual([path.name for path in Path(temporary).glob("*/*")], ["release-positive"])
+
+    def test_prepare_cannot_be_combined_with_run_or_baseline(self) -> None:
+        for option in ("--run", "--baseline"):
+            with self.subTest(option=option), contextlib.redirect_stderr(io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit):
+                    agent_eval.main(["--prepare", option])
+                self.assertIn("--prepare cannot be combined", stderr.getvalue())
+
     def test_unknown_case_is_rejected(self) -> None:
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--case", "nope"],
