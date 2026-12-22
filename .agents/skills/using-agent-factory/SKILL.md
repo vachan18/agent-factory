@@ -24,6 +24,7 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Clarify an idea or request that is not clearly defined | `requirements-discovery` |
 | Design a feature or system before building it | `specification-design` |
 | Turn an approved specification or issue into step-by-step build tasks | `implementation-planning` |
+| Add a feature, change behavior, or write a bug fix in code that has tests | `test-driven-development` |
 | Add or change an endpoint, RPC method, or event | `api-design` |
 | Change tables, columns, indexes, or migrations | `database-design` |
 | Build or change a screen, form, or user flow | `ui-ux-accessibility` |

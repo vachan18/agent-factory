@@ -117,6 +117,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
 | `specification-design` | Need to design a feature before building it. |
 | `implementation-planning` | Have an approved design or issue and want small, test-first build tasks that another agent or person can follow. |
+| `test-driven-development` | Add a feature, change behavior, or write a bug fix, and want each change driven by a test you saw fail first. |
 | `api-design` | Add or change an endpoint, RPC method, or event. |
 | `database-design` | Change tables, columns, indexes, or migrations. |
 | `ui-ux-accessibility` | Build or change a screen, form, or user flow. |
