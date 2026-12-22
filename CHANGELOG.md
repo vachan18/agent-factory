@@ -4,6 +4,17 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Fixed
+
+- The example guard hook (`examples/hooks/guard.py`) no longer blocks code that only looks like a secret file name: `process.env`, `import.meta.env`, `Deno.env` and `Bun.env`, and a jq filter such as `.data.key`. Before, `grep -rn process.env src/` and `jq .data.key` were blocked. The jq filter is the first word after `jq` that is not an option; with `-f` or `--from-file` nothing is skipped, and a secret file elsewhere in the command is still blocked.
+- The guard now blocks commands it let through:
+  - a shell wildcard that can match a secret file, such as `cat .env*` or `ls *.pem`. A wildcard with no letter or digit, such as `ls *`, is still allowed.
+  - `~/.aws/credentials`, in the shell and in file tools. The example Claude Code config adds a `Read(~/.aws/credentials)` deny rule.
+  - `git branch -D`, and `-d` with `--force`, which delete a branch even if it is not merged.
+  - `docker compose down -v` / `--volumes`, and `docker-compose`, which delete the project's volumes.
+
+  The hooks README lists the new rules, and a new limit: words such as `event.key` in `grep event.key src/` are still blocked, because the guard cannot tell them from file names. Hook copies are not updated by `update_adopted.py`: if you installed the guard, replace `.claude/hooks/guard.py` with this version, reapply your own changes, and add the new deny rule to `.claude/settings.json`.
+
 ## 0.6.0 - 2026-12-22
 
 ### Added

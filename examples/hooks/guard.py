@@ -3,9 +3,10 @@
 
 Reads one tool call as JSON on stdin and exits 2 (block) with a reason on stderr when the call:
 - runs a destructive shell command (recursive delete, including PowerShell's and cmd's; force push,
-  including a +refspec; hard reset; forced clean);
-- reads, writes or names a secret file (.env, *.env, *.pem, *.key, SSH private keys), or searches
-  with a file pattern (glob) that can match one;
+  including a +refspec; hard reset; forced clean; forced branch delete; deleting Docker Compose
+  volumes);
+- reads, writes or names a secret file (.env, *.env, *.pem, *.key, SSH private keys, AWS
+  credentials), or names a file pattern (glob) that can match one;
 - changes the hook configuration that runs this guard, with a file tool or a shell command.
 Exits 0 to let the call continue. Input it cannot parse is blocked.
 
@@ -35,10 +36,28 @@ DESTRUCTIVE = (
         "recursive delete (Remove-Item -Recurse)",
     ),
     (re.compile(rf"\b(rmdir|rd|del|erase)\b{SEGMENT}\s/s\b", re.IGNORECASE), "recursive delete (rmdir /s, del /s)"),
+    # -D, alone or in a bundle such as -Dr, deletes a branch even if it is not merged; so do -d and --force together.
+    (re.compile(rf"\bgit\b{SEGMENT}\bbranch\b{SEGMENT}\s-[a-zA-Z]*D"), "forced branch delete (git branch -D)"),
+    (
+        re.compile(
+            rf"\bgit\b{SEGMENT}\bbranch\b(?={SEGMENT}\s(-[a-zA-Z]*d[a-zA-Z]*|--delete)(\s|$))"
+            rf"(?={SEGMENT}\s(-[a-zA-Z]*f[a-zA-Z]*|--force)(\s|$))"
+        ),
+        "forced branch delete (git branch --delete --force)",
+    ),
+    (
+        re.compile(rf"\bdocker(-compose|\s+compose)\b{SEGMENT}\bdown\b{SEGMENT}\s(-[a-zA-Z]*v[a-zA-Z]*|--volumes)(\s|$)"),
+        "volume delete (docker compose down -v)",
+    ),
 )
 SECRET_NAME = re.compile(r"^(\.env(\..+)?|.+\.env|id_rsa|id_ecdsa|id_ed25519|.+\.pem|.+\.key)$", re.IGNORECASE)
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template)$", re.IGNORECASE)
 SECRET_EXAMPLES = (".env", ".env.local", "prod.env", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key")
+SECRET_PATH_SUFFIXES = ("/.aws/credentials",)
+# Code that reads environment variables, not a file: process.env (Node), import.meta.env (Vite),
+# Deno.env and Bun.env. A real file with one of these names would not be blocked in the shell.
+ENV_CODE = re.compile(r"([\w$]+\.)*(process|import\.meta|Deno|Bun)\.env")
+GLOB_CHARACTERS = re.compile(r"[*?\[{]")
 HOOK_CONFIG = ("/.claude/settings.json", "/.claude/settings.local.json", "/.claude/hooks/", "/.github/hooks/")
 HOOK_CONFIG_PATHS = tuple(part.strip("/") for part in HOOK_CONFIG)
 READ_ONLY_TOOLS = {"read", "view"}
@@ -55,6 +74,15 @@ def is_secret(name: str) -> bool:
     return bool(SECRET_NAME.match(name)) and not SAFE_ENV.match(name)
 
 
+def is_secret_path(path: str) -> bool:
+    normalized = "/" + path.replace("\\", "/").lower()
+    return is_secret(basename(path)) or normalized.endswith(SECRET_PATH_SUFFIXES)
+
+
+def secret_reason(path: str) -> str:
+    return f"Blocked access to a secret file ({basename(path)}). Ask the user for the value you need instead."
+
+
 def basename(path: str) -> str:
     return re.split(r"[\\/]", path)[-1]
 
@@ -65,10 +93,33 @@ def check_command(command: str) -> str | None:
             return f"Blocked a destructive command: {label}. Ask the user to run it themselves if it is intended."
     if changes_hook_config(command):
         return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
-    for token in re.split(r"[\s'\"=<>|;&()]+", command):
-        if token and is_secret(basename(token)):
-            return f"Blocked access to a secret file ({basename(token)}). Ask the user for the value you need instead."
+    for token in re.split(r"[\s'\"=<>|;&()]+", without_jq_filters(command)):
+        if not token or ENV_CODE.fullmatch(token):
+            continue
+        if is_secret_path(token):
+            return secret_reason(token)
+        # A shell wildcard such as .env* or *.pem. One with no letter or digit, such as *, is
+        # allowed so that commands like "ls *" still work.
+        if GLOB_CHARACTERS.search(token) and re.search(r"[a-zA-Z0-9]", basename(token)) and check_glob(token):
+            return f"Blocked a file pattern that can match a secret file ({token}). Ask the user for the value you need instead."
     return None
+
+
+def without_jq_filters(command: str) -> str:
+    """The command without the filter of each jq call, such as .data.key, which is not a file name.
+
+    The filter is the first word after jq that is not an option. With -f or --from-file, jq reads
+    its filter from a file, so nothing is removed.
+    """
+    segments = []
+    for segment in re.split(r"([;&|\n])", command):
+        words = segment.split()
+        if words[:1] == ["jq"] and not any(word in ("-f", "--from-file") for word in words):
+            index = next((i for i, word in enumerate(words[1:], 1) if not word.startswith("-")), None)
+            if index is not None:
+                segment = " ".join(words[:index] + words[index + 1 :])
+        segments.append(segment)
+    return "".join(segments)
 
 
 def changes_hook_config(command: str) -> bool:
@@ -80,8 +131,8 @@ def changes_hook_config(command: str) -> bool:
 
 
 def check_path(tool: str, path: str) -> str | None:
-    if is_secret(basename(path)):
-        return f"Blocked access to a secret file ({basename(path)}). Ask the user for the value you need instead."
+    if is_secret_path(path):
+        return secret_reason(path)
     normalized = "/" + path.replace("\\", "/").lstrip("/")
     if tool.lower() not in READ_ONLY_TOOLS and any(part in normalized for part in HOOK_CONFIG):
         return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."

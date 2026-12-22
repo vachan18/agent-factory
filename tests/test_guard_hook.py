@@ -73,6 +73,15 @@ class GuardHookTests(unittest.TestCase):
             "git push origin +feature:main",
             "git push -fu origin main",
             "git push -uf origin main",
+            "git branch -D main",
+            "git branch -Dr origin/old",
+            "git branch -d -f main",
+            "git branch -df main",
+            "git branch --delete --force main",
+            "docker compose down -v",
+            "docker compose -f dev.yml down --volumes",
+            "docker compose down -tv",
+            "docker-compose down -v",
         )
         for command in commands:
             with self.subTest(command=command):
@@ -104,6 +113,11 @@ class GuardHookTests(unittest.TestCase):
             "cat .claude/settings.json",
             "git diff .claude/settings.json",
             "python scripts/build.py 2>&1",
+            "git branch -d feature",
+            "git branch -v",
+            "git branch --force feature main",
+            "docker compose down",
+            "docker compose up -d",
         )
         for command in commands:
             with self.subTest(command=command):
@@ -120,6 +134,10 @@ class GuardHookTests(unittest.TestCase):
             copilot_payload("view", {"path": "/repo/.env.local"}),
             claude_payload("Bash", {"command": "cat secrets/prod.env"}),
             claude_payload("Read", {"file_path": "/repo/config/staging.env"}),
+            claude_payload("Bash", {"command": "cat ~/.aws/credentials"}),
+            claude_payload("Bash", {"command": "type C:\\Users\\me\\.aws\\credentials"}),
+            claude_payload("Read", {"file_path": "/home/me/.aws/credentials"}),
+            claude_payload("Grep", {"pattern": "aws_secret", "path": "~/.aws/credentials"}),
         )
         for payload in payloads:
             with self.subTest(payload=payload):
@@ -138,6 +156,36 @@ class GuardHookTests(unittest.TestCase):
         for payload in payloads:
             with self.subTest(payload=payload):
                 self.assert_blocked(payload, "secret")
+
+    def test_shell_wildcards_that_can_match_secret_files_are_blocked(self) -> None:
+        for command in ("cat .env*", "cat config/*.env", "ls *.pem", "find . -name '*.env'", "grep -r KEY --include=*.key ."):
+            with self.subTest(command=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "secret")
+        # A wildcard with no letter or digit, such as *, is allowed so that ordinary commands work.
+        for command in ("ls *", "ls src/*", "cat *.py", "git add src/*.ts", "echo *.*"):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+
+    def test_code_that_reads_environment_variables_is_allowed(self) -> None:
+        commands = (
+            "grep -rn process.env src/",
+            "grep -rn 'import.meta.env' src/",
+            "rg Deno.env .",
+            "rg 'Bun.env' src",
+            "grep -rn globalThis.process.env src/",
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+
+    def test_jq_filter_is_not_read_as_a_file_name(self) -> None:
+        for command in ("jq .data.key response.json", "jq -r '.data.key' response.json", "curl -s https://x | jq .api.key"):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+        # Only the filter is skipped: a secret file passed to jq, or read later in the command, is not.
+        for command in ("jq . prod.env", "jq -f .env data.json", "jq --from-file signing.key data.json", "jq .x a.json; cat .x.key"):
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "secret")
 
     def test_ordinary_searches_are_allowed(self) -> None:
         payloads = (
@@ -215,6 +263,7 @@ class GuardHookTests(unittest.TestCase):
         for name in (".env", ".env.local", "prod.env", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key"):
             with self.subTest(denied=name):
                 self.assertTrue(any(fnmatch.fnmatchcase(name, p) for p in read_patterns if not p.startswith("!")))
+        self.assertIn("Read(~/.aws/credentials)", deny)
         for name in (".env.example", ".env.sample", ".env.template"):
             with self.subTest(excepted=name):
                 self.assertIn(f"!{name}", read_patterns)
