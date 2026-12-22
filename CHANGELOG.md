@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- A `subagent` template (`templates/subagent.md`) for designing a Claude Code subagent: its one job and when it stops, a decisions table, a read-only starting file to copy into `.claude/agents/`, a reference of the frontmatter fields, what is and is not enforced (`permissionMode` is often overridden by the main conversation; `memory` adds `Read`, `Write` and `Edit`), and checks to run. Fields were checked against the Claude Code subagent documentation on 2026-12-22; the starting file has not been tested in a live session yet. `adopt.py --templates subagent` copies it to `docs/agents/subagent-template.md`, not `.claude/agents/`, where Claude Code would load the unfilled template as an agent. `--instructions` also copies it to `templates/subagent.md`.
+
 ## 0.5.0 - 2026-12-21
 
 ### Added

@@ -136,6 +136,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 | `test-evaluation` | `test-evaluation.md` | Plan tests and AI evaluations, and record their results. |
 | `security-threat-model` | `security-threat-model.md` | Find and track security risks in AI features. |
 | `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why. Create one per decision with `python scripts/new_adr.py C:\path\to\your-project "Use PostgreSQL" --apply`. |
+| `subagent` | `docs/agents/subagent-template.md` | Design a Claude Code subagent: its one job, tools, and limits. Save the finished file in `.claude/agents/`. |
 
 ## Adding it to an existing project
 
