@@ -4,6 +4,8 @@
 
 Agent Factory gives AI coding agents your team's playbook: skills, document templates and rules that guide work from idea to release. It is plain Markdown for **Claude Code** and **GitHub Copilot**, plus small Python scripts that copy it into your project. There is no service to run.
 
+It follows a six-stage AI software development lifecycle (AI-SDLC): AI-assisted requirements engineering, specification and design, context engineering, agentic development and harness engineering, testing and evaluation, and safety and security.
+
 ## Why use it
 
 AI agents are fast, but they guess requirements, skip tests, and say "done" without checking. Agent Factory asks them to work the way a careful teammate would.
@@ -39,18 +41,18 @@ This only shows a preview. Add `--apply` to copy the files. Existing files are n
 
 [Getting started](docs/GETTING-STARTED.md) walks through both options in about 10 minutes.
 
-## How it works
+## How it works: the six-stage AI-SDLC
 
 Each stage has skills for the agent and a document your team fills in and reviews.
 
 | Stage | What it settles | Main document |
 |---|---|---|
-| 1. Requirements | The problem, the users and how success is measured | `requirements.md` |
-| 2. Design | Architecture, data, APIs and acceptance criteria | `spec.md` |
-| 3. Context | Which sources the agent should trust and read | `context-map.md` |
-| 4. Build | What the agent may do, and the plan it follows | `agent-execution.md` |
-| 5. Test | Software tests and checks on AI behavior | `test-evaluation.md` |
-| 6. Secure | Threats, controls and who owns each risk | `security-threat-model.md` |
+| [1. AI-assisted requirements engineering](docs/AI-SDLC.md#stage-1--assisted-requirements-engineering) | The problem, the users and how success is measured | `requirements.md` |
+| [2. Specification and design](docs/AI-SDLC.md#stage-2--specification-driven-design) | Architecture, data, APIs and acceptance criteria | `spec.md` |
+| [3. Context engineering](docs/AI-SDLC.md#stage-3--context-engineering) | Which sources the agent should trust and read | `context-map.md` |
+| [4. Agentic development and harness engineering](docs/AI-SDLC.md#stage-4--agentic-development-and-harness-engineering) | What the agent may do, and the plan it follows | `agent-execution.md` |
+| [5. Testing and evaluation](docs/AI-SDLC.md#stage-5--continuous-testing-and-evaluation) | Software tests and checks on AI behavior | `test-evaluation.md` |
+| [6. Safety and security](docs/AI-SDLC.md#stage-6--ai-safety-and-security) | Threats, controls and who owns each risk | `security-threat-model.md` |
 
 The stages are not a waterfall: findings from tests, security reviews or production can reopen earlier ones. Small changes don't need every stage. See the [lifecycle guide](docs/AI-SDLC.md).
 

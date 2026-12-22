@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Changed
+
+- The README names the six lifecycle stages in full, such as "Agentic development and harness engineering", and links each one to its section in the lifecycle guide.
+
 ## 0.9.0 - 2026-12-23
 
 ### Added
