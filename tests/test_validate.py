@@ -149,6 +149,61 @@ class ValidateTests(unittest.TestCase):
 
         self.assertEqual(self.skill_errors(), [])
 
+    def test_every_documented_optional_field_passes(self) -> None:
+        self.write_skill(
+            "demo",
+            "name: demo\n"
+            "description: Does a thing.\n"
+            "license: MIT\n"
+            "compatibility: Needs git.\n"
+            "metadata:\n  owner: team\n"
+            "allowed-tools: Bash(git add *) Bash(git status *) Read\n"
+            "when_to_use: When asked to do the thing.\n"
+            "argument-hint: '[issue-number]'\n"
+            "arguments:\n  - issue\n"
+            "disable-model-invocation: true\n"
+            "user-invocable: Yes\n"
+            "disallowed-tools: AskUserQuestion\n"
+            "model: inherit\n"
+            "effort: high\n"
+            "context: fork\n"
+            "agent: Explore\n"
+            "background: false\n"
+            "hooks:\n  PreToolUse:\n    - matcher: Bash\n"
+            "paths: src/**/*.py, tests/**/*.py\n"
+            "shell: powershell",
+        )
+
+        self.assertEqual(self.skill_errors(), [])
+
+    def test_unknown_or_misspelled_field_is_rejected(self) -> None:
+        for field in ("allowed_tools: Read", "disableModelInvocation: true", "version: 1"):
+            with self.subTest(field=field):
+                self.write_skill("demo", f"name: demo\ndescription: Does a thing.\n{field}")
+
+                errors = self.skill_errors()
+
+                self.assertTrue(any("unknown frontmatter field" in error for error in errors), errors)
+
+    def test_invalid_field_values_are_rejected(self) -> None:
+        cases = {
+            "disable-model-invocation: sometimes": "must be true or false",
+            "user-invocable: maybe": "must be true or false",
+            "context: subagent\nagent: Explore": "'context' must be one of fork",
+            "effort: extreme": "'effort' must be one of",
+            "shell: zsh": "'shell' must be one of bash, powershell",
+            f"compatibility: {'x' * 501}": "compatibility exceeds 500 characters",
+            "agent: Explore": "'agent' applies only with 'context: fork'",
+            "background: false": "'background' applies only with 'context: fork'",
+        }
+        for field, expected in cases.items():
+            with self.subTest(field=field[:40]):
+                self.write_skill("demo", f"name: demo\ndescription: Does a thing.\n{field}")
+
+                errors = self.skill_errors()
+
+                self.assertTrue(any(expected in error for error in errors), errors)
+
     def test_name_must_match_directory(self) -> None:
         self.write_skill("demo", "name: other\ndescription: Does a thing.")
 
