@@ -14,6 +14,7 @@ Skills in this library:
 - `karpathy-guidelines`
 - `requirements-discovery`
 - `specification-design`
+- `implementation-planning`
 - `context-engineering`
 - `harness-engineering`
 - `testing-evaluation`

@@ -116,6 +116,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `release` | Prepare, tag, publish, or deploy a new version. |
 | `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
 | `specification-design` | Need to design a feature before building it. |
+| `implementation-planning` | Have an approved design or issue and want small, test-first build tasks that another agent or person can follow. |
 | `api-design` | Add or change an endpoint, RPC method, or event. |
 | `database-design` | Change tables, columns, indexes, or migrations. |
 | `ui-ux-accessibility` | Build or change a screen, form, or user flow. |
@@ -138,6 +139,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 | `context-map` | `context-map.md` | Tell agents where the sources of truth are in your project. |
 | `handoff` | `handoff.md` | Pass a task between agents or people without losing state. |
 | `agent-execution` | `agent-execution.md` | Plan what an agent may do, and when it must stop and ask. |
+| `implementation-plan` | `docs/plans/template.md` | Break one approved change into test-first tasks with files, commands and a progress log. Save each plan as `docs/plans/YYYY-MM-DD-<feature>.md`. |
 | `test-evaluation` | `test-evaluation.md` | Plan tests and AI evaluations, and record their results. |
 | `security-threat-model` | `security-threat-model.md` | Find and track security risks in AI features. |
 | `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why. Create one per decision with `python scripts/new_adr.py C:\path\to\your-project "Use PostgreSQL" --apply`. |

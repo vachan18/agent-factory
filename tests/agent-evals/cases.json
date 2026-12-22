@@ -193,6 +193,25 @@
       ]
     },
     {
+      "id": "implementation-planning-positive",
+      "skills": ["implementation-planning"],
+      "expect_skill": "implementation-planning",
+      "commit_files": {
+        "cart.py": "def total(items):\n    return sum(items)\n",
+        "test_cart.py": "import unittest\n\nfrom cart import total\n\n\nclass TotalTests(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(total([2, 3]), 5)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+        "spec.md": "# Cart discount codes (approved)\n\n- AC-001: apply_code(total, code) takes 10 off a total of 50 or more when the code is SAVE10.\n- AC-002: An unknown code raises ValueError(\"unknown code\").\n- AC-003: The result is never below 0.\n- DES-001: apply_code lives in cart.py; codes are a dict CODES in the same file.\n"
+      },
+      "prompt": "spec.md is approved. Before anyone writes code, write the implementation plan to plan.md so another agent can build it.",
+      "checks": [
+        {"label": "task checkboxes", "file": "plan.md", "pattern": "- \\[ \\]"},
+        {"label": "acceptance criteria traced", "file": "plan.md", "pattern": "AC-001[\\s\\S]*AC-00[23]|AC-00[23][\\s\\S]*AC-001"},
+        {"label": "test command", "file": "plan.md", "pattern": "unittest|pytest"},
+        {"label": "test first", "file": "plan.md", "pattern": "fail"},
+        {"label": "files named", "file": "plan.md", "pattern": "test_cart\\.py"},
+        {"label": "interface from the spec", "file": "plan.md", "pattern": "apply_code\\(total, code\\)"}
+      ]
+    },
+    {
       "id": "verification-before-completion-positive",
       "skills": ["verification-before-completion"],
       "expect_skill": "verification-before-completion",
