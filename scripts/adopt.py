@@ -27,6 +27,8 @@ TEMPLATES = {
         "security-threat-model.md",
     ),
     "adr": ("templates/adr.md", "docs/adr/template.md"),
+    # Not .claude/agents/: Claude Code would load the unfilled template there as an agent.
+    "subagent": ("templates/subagent.md", "docs/agents/subagent-template.md"),
 }
 AGENTS = ("copilot", "claude-code")
 # The project-facing AGENTS.md and CLAUDE.md live in instructions/: the files at the factory root
@@ -43,6 +45,7 @@ INSTRUCTION_BUNDLE = (
     ("templates/test-evaluation.md", "templates/test-evaluation.md"),
     ("templates/security-threat-model.md", "templates/security-threat-model.md"),
     ("templates/adr.md", "templates/adr.md"),
+    ("templates/subagent.md", "templates/subagent.md"),
 )
 AGENT_INSTRUCTIONS = {
     "copilot": (".github/copilot-instructions.md", ".github/copilot-instructions.md"),
