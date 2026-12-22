@@ -28,6 +28,17 @@ NFRS = """
 
 SPEC = """# Spec
 
+## 3. Decisions
+
+| ID | Decision/status | Rationale and evidence | Alternatives | Owner/date |
+|---|---|---|---|---|
+| DES-001 | Accepted | | | |
+| DES-002 | Accepted | | | |
+
+DES-003 (Accepted) Serve static files from a CDN.
+
+### DES-004 Two regions
+
 ## 10. Acceptance criteria and traceability
 
 | Requirement | Design decision/component | Acceptance criterion | Verification/test |
@@ -234,6 +245,86 @@ class TraceCheckCliTests(unittest.TestCase):
         result = self.run_check()
 
         self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_emphasized_ids_are_checked(self) -> None:
+        self.write("requirements.md", REQUIREMENTS.replace("REQ-001", "**REQ-001**").replace("REQ-002", "`REQ-002`"))
+        self.write("spec.md", SPEC.replace("| REQ-001", "| **REQ-001**"))
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Checked 2 requirements", result.stdout)
+
+    def test_ids_outside_tables_are_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS + "\n- **REQ-005**: other\n\nREQ-006 The dashboard shows orders.\n\nSee REQ-777 in the old document.\n")
+        self.write("spec.md", SPEC)
+        self.write("security-threat-model.md", THREATS + "\n### THR-009 Data leak\n")
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        for identifier in ("REQ-005", "REQ-006", "THR-009"):
+            self.assertIn(f"GAP: {identifier} in ", result.stdout)
+        self.assertIn("not in a table", result.stdout)
+        self.assertNotIn("REQ-777", result.stdout)
+
+    def test_document_without_ids_is_reported(self) -> None:
+        self.write("requirements.md", "# Requirements\n\n| ID | Requirement |\n|---|---|\n| FR-1 | Users can sign in. |\n")
+        self.write("security-threat-model.md", "# Threats\n\nNone yet.\n")
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("requirements.md has no REQ-### or NFR-###", result.stdout)
+        self.assertIn("security-threat-model.md has no THR-###", result.stdout)
+
+    def test_requirement_defined_twice_is_reported(self) -> None:
+        mention = "\n| ID | Release |\n|---|---|\n| REQ-002 | 1.0 |\n"  # not a second definition
+        self.write("requirements.md", REQUIREMENTS + "| REQ-001 | Users can sign out. | Must | | AC-009 |\n" + mention)
+        self.write("spec.md", SPEC)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("REQ-001 is defined more than once", result.stdout)
+        self.assertNotIn("REQ-002", result.stdout)
+
+    def test_spec_without_requirements_is_reported(self) -> None:
+        self.write("spec.md", SPEC)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("requirements.md not found", result.stdout)
+
+    def test_design_decision_that_is_not_defined_is_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS)
+        self.write("spec.md", SPEC.replace("| REQ-002 | DES-002", "| REQ-002 | DES-999"))
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("REQ-002 in spec.md names DES-999, which spec.md does not define", result.stdout)
+        self.assertNotIn("DES-001", result.stdout)
+
+    def test_threat_listed_again_under_residual_risk_needs_one_answer(self) -> None:
+        residual = "\n| Risk ID | Residual risk | Accepting authority |\n|---|---|---|\n| THR-001 | Low | CISO |\n"
+        self.write("security-threat-model.md", THREATS + residual)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("3 threats", result.stdout)
+
+    def test_file_that_is_not_utf8_is_a_clear_error(self) -> None:
+        for encoding in ("cp1252", "utf-16"):
+            with self.subTest(encoding=encoding):
+                (self.target / "requirements.md").write_text(REQUIREMENTS + "caf\u00e9\n", encoding=encoding)
+
+                result = self.run_check()
+
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("requirements.md is not UTF-8", result.stderr)
 
     def test_project_without_trace_documents_reports_nothing_to_check(self) -> None:
         result = self.run_check()

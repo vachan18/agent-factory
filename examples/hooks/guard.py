@@ -3,7 +3,7 @@
 
 Reads one tool call as JSON on stdin and exits 2 (block) with a reason on stderr when the call:
 - runs a destructive shell command (recursive delete, including PowerShell's and cmd's; force push,
-  including a +refspec; hard reset; forced clean; forced branch delete; deleting Docker Compose
+  including a +refspec; deleting remote branches; hard reset; forced clean; forced branch delete; deleting Docker Compose
   volumes);
 - reads, writes or names a secret file (.env, *.env, *.pem, *.key, SSH private keys, AWS
   credentials), or names a file pattern (glob) that can match one;
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import posixpath
 import re
 import sys
 
@@ -28,6 +29,10 @@ DESTRUCTIVE = (
     (re.compile(rf"\brm\b{SEGMENT}\s(-[fiIdv]*[rR][fiIrRdv]*|--recursive)\b"), "recursive delete (rm -r)"),
     (re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s(--force|-[a-zA-Z]*f[a-zA-Z]*)(\s|$)"), "force push (git push --force)"),
     (re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s\+\S"), "force push (git push +refspec)"),
+    (
+        re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s((--mirror|--delete|-[a-zA-Z]*d[a-zA-Z]*)(\s|$)|['\"]?:\w)"),
+        "remote branch delete (git push --delete, --mirror or :branch)",
+    ),
     (re.compile(rf"\bgit\b{SEGMENT}\breset\b{SEGMENT}\s--hard\b"), "hard reset (git reset --hard)"),
     (re.compile(rf"\bgit\b{SEGMENT}\bclean\b{SEGMENT}\s-[a-zA-Z]*f"), "forced clean (git clean -f)"),
     # PowerShell accepts any prefix of a parameter name (-r, -rec) and has aliases for Remove-Item.
@@ -67,6 +72,12 @@ SHELL_WRITE = re.compile(
     r"Remove-Item|Rename-Item|Set-Content|Add-Content|Clear-Content|Out-File|New-Item)\b|\bsed\b[^;&|\n]*\s-i",
     re.IGNORECASE,
 )
+QUOTED_OPTION = re.compile(r"(?<=\s)(['\"])(-[\w-]+)\1(?=\s|$)")
+# The text of a git commit message, which is not a command. Double quotes that hold $ or ` are kept:
+# the shell runs a command inside them.
+COMMIT_MESSAGE = re.compile(
+    r"""(\bcommit\b[^;&|\n'"]{0,500}\s(?:-[a-zA-Z]*m|--message)[ =]?)\s*('[^']*'|"[^"`$\\]*")"""
+)
 REDIRECT_TARGET = re.compile(r">+\s*['\"]?([^\s'\";&|]+)")
 
 
@@ -75,8 +86,13 @@ def is_secret(name: str) -> bool:
 
 
 def is_secret_path(path: str) -> bool:
-    normalized = "/" + path.replace("\\", "/").lower()
+    normalized = normalize_path(path)
     return is_secret(basename(path)) or normalized.endswith(SECRET_PATH_SUFFIXES)
+
+
+def normalize_path(path: str) -> str:
+    """One spelling per path: forward slashes, lower case, no "//", "/./" or "/../", one leading slash."""
+    return "/" + posixpath.normpath(path.replace("\\", "/")).lstrip("/").lower()
 
 
 def blocked_file_message(path: str) -> str:
@@ -88,6 +104,10 @@ def basename(path: str) -> str:
 
 
 def check_command(command: str) -> str | None:
+    replaced = 1
+    while replaced:  # once per -m
+        command, replaced = COMMIT_MESSAGE.subn(r"\1 MESSAGE", command)
+    command = QUOTED_OPTION.sub(r"\2", command)
     for pattern, label in DESTRUCTIVE:
         if pattern.search(command):
             return f"Blocked a destructive command: {label}. Ask the user to run it themselves if it is intended."
@@ -124,7 +144,7 @@ def without_jq_filters(command: str) -> str:
 
 def changes_hook_config(command: str) -> bool:
     """True when a shell command redirects into, or runs a file-changing command on, the hook config."""
-    normalized = command.replace("\\", "/")
+    normalized = re.sub(r"/(\.?/)+", "/", command.replace("\\", "/")).lower()
     if any(path in target for target in REDIRECT_TARGET.findall(normalized) for path in HOOK_CONFIG_PATHS):
         return True
     return bool(SHELL_WRITE.search(normalized)) and any(path in normalized for path in HOOK_CONFIG_PATHS)
@@ -133,7 +153,7 @@ def changes_hook_config(command: str) -> bool:
 def check_path(tool: str, path: str) -> str | None:
     if is_secret_path(path):
         return blocked_file_message(path)
-    normalized = "/" + path.replace("\\", "/").lstrip("/")
+    normalized = normalize_path(path)
     if tool.lower() not in READ_ONLY_TOOLS and any(part in normalized for part in HOOK_CONFIG):
         return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
     return None

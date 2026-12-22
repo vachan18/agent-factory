@@ -45,6 +45,8 @@ Residual: low; accepted by: Head of Support; review on any new tool.
 
 ## Output
 
+Give each threat a table row, with its ID first and its control and owner in their own columns, as in the template. The example above shows what a row must say, not its layout.
+
 Use `templates/security-threat-model.md` when it is available in the current project or Agent Factory checkout. Do not assume the template is installed alongside this skill.
 
 If the template is unavailable, produce a threat model containing:

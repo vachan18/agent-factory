@@ -10,6 +10,11 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - `scripts/agent_eval.py --run` no longer crashes with its default output folder. Results now go to `agent-factory-evals/` in the system's temporary folder, and an `--out` inside Agent Factory is rejected.
 - An update that fails partway, for example on a locked file, can now be undone with `update_adopted.py --rollback --apply`. The backup is finished before any file is replaced.
 - `update_adopted.py --rollback` no longer loses later work. Files changed since the update are saved to `.agent-factory-backup/changed-<time>/` before they are restored or removed, and files adopted since the update stay in `.agent-factory.json`.
+- `scripts/trace_check.py` no longer passes documents it could not check. It now accepts bold IDs, and reports IDs outside tables, documents without IDs, requirements defined twice, a `spec.md` without a `requirements.md`, and a `DES-###` that `spec.md` does not define. **A project that passed before can now fail in CI.** A threat listed again under residual risks is no longer a false gap, and a file that is not UTF-8 gives a clear error.
+- The example guard hook blocks other spellings of its own config path (`.claude//settings.json`, `.CLAUDE/settings.json`), quoted options (`rm "-rf"`), and remote branch deletion (`git push --delete`, `--mirror`, `:branch`). It no longer blocks a `git commit -m` message that only mentions such a command. Installed copies are not updated by `update_adopted.py`; copy the new `guard.py` by hand.
+- `scripts/adopt.py` records what it copied when a later copy fails, removes the partial copy, and exits 1 with a clear error. A record whose `hooks` is not an object is refused instead of crashing.
+- The `test-driven-development` example no longer accepts an `ImportError` as the expected failure, which its own rules forbid. The `requirements-discovery` and `ai-security-threat-modeling` skills now put IDs in tables, where `trace_check.py` reads them.
+- Links in the adopted `subagent` template no longer break in the project.
 
 ## 0.7.0 - 2026-12-22
 

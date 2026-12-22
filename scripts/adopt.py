@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import shutil
@@ -218,6 +219,8 @@ def load_record(target: Path) -> dict | None:
         raise ValueError(f"{RECORD_NAME} is not valid JSON: {error}") from error
     if not isinstance(record, dict) or not isinstance(record.get("files"), dict):
         raise ValueError(f"{RECORD_NAME} has no 'files' object")
+    if not isinstance(record.get("hooks", {}), dict):
+        raise ValueError(f"{RECORD_NAME} has a 'hooks' entry that is not an object")
     # The record comes from the project, which may not be trusted: its paths decide which files
     # are read from the factory and written in the project.
     for destination, entry in record["files"].items():
@@ -333,6 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     copied = 0
     skipped = 0
     planned = 0
+    failed = False
 
     for artifact in artifacts:
         source = validate_source(artifact.source, parser)
@@ -355,11 +359,27 @@ def main(argv: list[str] | None = None) -> int:
             planned += 1
             continue
 
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if artifact.is_directory:
-            shutil.copytree(source, destination)
-        else:
-            shutil.copy2(source, destination)
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if artifact.is_directory:
+                shutil.copytree(source, destination)
+            else:
+                shutil.copy2(source, destination)
+        except OSError as error:  # shutil.Error, from copytree, is an OSError
+            # The destination did not exist before, so a partial copy is ours. Left there, the next
+            # run would skip it as already adopted.
+            if artifact.is_directory:
+                shutil.rmtree(destination, ignore_errors=True)
+            else:
+                with contextlib.suppress(OSError):
+                    destination.unlink()
+            print(
+                f"ERROR: could not copy {artifact.destination}: {error}. Fix the cause and run the "
+                "same command again; files already copied are skipped.",
+                file=sys.stderr,
+            )
+            failed = True
+            break
         print(f"COPIED: {artifact.destination}")
         copied += 1
         if artifact.recorded:
@@ -373,6 +393,8 @@ def main(argv: list[str] | None = None) -> int:
             record_copies(target, recorded)
             print(f"RECORDED: {RECORD_NAME}")
         print(f"Summary: {copied} copied, {skipped} skipped.")
+    if failed:
+        return 1
     if args.rules:
         print(
             "Change each rule's paths to match the project; see examples/rules/README.md in "

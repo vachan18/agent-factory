@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -279,6 +280,51 @@ class AdoptCliTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("invalid choice", result.stderr)
             self.assertEqual(list(target.iterdir()), [])
+
+    def test_failed_copy_is_reported_and_earlier_copies_are_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / "docs").write_text("a file where a folder is needed", encoding="utf-8")
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--instructions", "--apply")
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("ERROR: could not copy", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            record = json.loads((target / ".agent-factory.json").read_text(encoding="utf-8"))
+            self.assertEqual(list(record["files"]), ["AGENTS.md"])
+
+            (target / "docs").unlink()
+            again = self.run_adopt(target, "--agent", "claude-code", "--instructions", "--apply")
+
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertTrue((target / "docs" / "AI-SDLC.md").is_file())
+
+    def test_record_with_invalid_hooks_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / ".agent-factory.json").write_text('{"files": {}, "hooks": []}', encoding="utf-8")
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--hooks", "--apply")
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("'hooks'", result.stderr)
+            self.assertFalse((target / ".claude").exists())
+
+    def test_adopted_documents_have_no_broken_links(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            templates = [path.stem for path in (ROOT / "templates").glob("*.md")]
+            result = self.run_adopt(
+                target, "--agent", "claude-code", "--instructions", "--templates", *templates, "--apply"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+            for document in target.rglob("*.md"):
+                for link in re.findall(r"\]\(([^)#\s]+)", document.read_text(encoding="utf-8")):
+                    if not link.startswith("http"):
+                        with self.subTest(document=document.name, link=link):
+                            self.assertTrue((document.parent / link).exists())
 
     def test_factory_directory_cannot_be_a_target(self) -> None:
         result = self.run_adopt(ROOT, "--templates", "requirements", "--apply")

@@ -96,6 +96,62 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(blocked=command):
                 self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
 
+    def test_quoted_options_and_remote_deletes_are_blocked(self) -> None:
+        commands = (
+            'rm "-rf" build',
+            "rm '-r' build",
+            'git reset "--hard"',
+            "git push --mirror",
+            "git push origin --delete main",
+            "git push -d origin main",
+            "git push origin :main",
+            'git push origin ":main"',
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+        for command in ("git push origin main:main", "git push --dry-run origin main", "git push origin feat/a-d"):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+
+    def test_commit_message_text_is_not_read_as_a_command(self) -> None:
+        for command in (
+            'git commit -m "Stop using rm -r here"',
+            "git commit -am 'Explain git reset --hard and .env'",
+            'git commit -m "Title" -m "Do not run rm -rf"',
+            'git commit --message="Drop rm -r"',
+        ):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+        for command in (
+            'git commit -m "x" && rm -rf build',
+            'git commit -m "$(rm -rf build)"',
+            'git commit -m "`rm -rf build`"',
+            'bash -c "rm -rf build"',
+        ):
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+
+    def test_other_spellings_of_the_hook_configuration_are_blocked(self) -> None:
+        for path in (
+            ".claude//settings.json",
+            ".claude/./settings.json",
+            "/repo/.CLAUDE/Settings.json",
+            "C:\\repo\\.claude\\\\hooks\\guard.py",
+            "src/../.claude/x/../settings.json",
+        ):
+            with self.subTest(path=path):
+                self.assert_blocked(claude_payload("Edit", {"file_path": path}), "hook configuration")
+        for command in (
+            "echo {} > .CLAUDE/settings.json",
+            "echo {} > .claude/./settings.json",
+            "cp x.json .claude//settings.json",
+        ):
+            with self.subTest(command=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "hook configuration")
+        self.assert_blocked(claude_payload("Read", {"file_path": "~/.aws/./credentials"}), "secret")
+        self.assert_allowed(claude_payload("Edit", {"file_path": ".claude/hooks/../notes.md"}))
+
     def test_ordinary_shell_commands_are_allowed(self) -> None:
         commands = (
             "npm test",
