@@ -337,6 +337,19 @@ class RunTests(unittest.TestCase):
             self.assertIn("--plugin-dir", result.stdout)
             self.assertTrue(next(Path(temporary).glob("*/debugging-positive/test_cart.py")).is_file())
 
+    def test_project_has_its_own_claude_md_hidden_from_git(self) -> None:
+        # Without one, Claude Code reads any AGENTS.md in a folder above, such as the user's home.
+        case = {"id": "x", "skills": [], "commit_files": {"a.py": "a = 1\n"}, "files": {"a.py": "a = 2\n"}}
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary) / "x"
+            agent_eval.prepare_project(case, project, install_skills=False)
+
+            self.assertTrue((project / "CLAUDE.md").is_file())
+            status = subprocess.run(
+                ["git", "-C", str(project), "status", "--porcelain"], capture_output=True, text=True, check=True
+            )
+            self.assertEqual(status.stdout.split(), ["M", "a.py"])
+
     def test_prepare_with_a_case_builds_only_that_one(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             result = subprocess.run(

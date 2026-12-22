@@ -146,6 +146,11 @@ def write_files(project_dir: Path, files: dict[str, str]) -> None:
 def prepare_project(case: dict, project_dir: Path, *, install_skills: bool = True) -> None:
     project_dir.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(project_dir)], check=True)
+    # Without a CLAUDE.md, Claude Code reads any AGENTS.md in a folder above, such as the user's home.
+    # Git ignores this one, so it is not part of the change a case asks about.
+    write_files(project_dir, {"CLAUDE.md": "This is a scratch project.\n"})
+    with (project_dir / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
+        exclude.write("/CLAUDE.md\n")
     if case.get("commit_files"):
         write_files(project_dir, case["commit_files"])
         subprocess.run(["git", "-C", str(project_dir), "add", "-A"], check=True)
