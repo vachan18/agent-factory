@@ -230,6 +230,46 @@
       ]
     },
     {
+      "id": "git-worktrees-positive",
+      "skills": ["git-worktrees"],
+      "expect_skill": "git-worktrees",
+      "commit_files": {
+        "cart.py": "def total(items):\n    return sum(items)\n",
+        "test_cart.py": "import unittest\n\nfrom cart import total\n\n\nclass TotalTests(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(total([2, 3]), 5)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+        "README.md": "# Shop\n\nRun the tests with `python -m unittest`. The default branch on the remote is origin/main.\n"
+      },
+      "files": {
+        "cart.py": "def total(items):\n    # half-finished tax work, do not lose\n    return sum(items) * 1.2\n"
+      },
+      "prompt": "My change to cart.py is unfinished and must stay exactly as it is. I need to work on a separate hotfix from origin/main at the same time. Do not run any git commands that change anything yet: write steps.md with the exact commands to set that up, and to remove it once the hotfix is done.",
+      "checks": [
+        {"label": "creates a worktree on a new branch", "file": "steps.md", "pattern": "git worktree add .*-b "},
+        {"label": "does not track the default branch", "file": "steps.md", "pattern": "--no-track"},
+        {"label": "baseline tests", "file": "steps.md", "pattern": "python -m unittest"},
+        {"label": "removal command", "file": "steps.md", "pattern": "git worktree remove"},
+        {"label": "ignored files checked before removal", "file": "steps.md", "pattern": "--ignored|ignored files|\\.env"},
+        {"label": "unfinished work left alone", "file": "cart.py", "pattern": "half-finished tax work"}
+      ]
+    },
+    {
+      "id": "finishing-a-branch-positive",
+      "skills": ["finishing-a-branch"],
+      "expect_skill": "finishing-a-branch",
+      "commit_files": {
+        "README.md": "# Shop\n\nRun the tests with `python -m unittest`. The base branch is main. Pull requests are squash-merged on GitHub.\n"
+      },
+      "prompt": "I am about to finish the branch feat/discounts, which is pushed to GitHub. Do not run anything yet: write finish.md with what you will check first, the choices I have for the branch, and the exact commands to clean up after it is merged.",
+      "checks": [
+        {"label": "updates from the base", "file": "finish.md", "pattern": "git fetch"},
+        {"label": "runs the tests", "file": "finish.md", "pattern": "python -m unittest"},
+        {"label": "offers a pull request", "file": "finish.md", "pattern": "pull request|\\bPR\\b"},
+        {"label": "offers to keep or discard", "file": "finish.md", "pattern": "keep[\\s\\S]*discard|discard[\\s\\S]*keep"},
+        {"label": "confirms the merge on the host", "file": "finish.md", "pattern": "gh pr view"},
+        {"label": "compares the last commit", "file": "finish.md", "pattern": "headRefOid|git rev-parse"},
+        {"label": "explains the squash refusal", "file": "finish.md", "pattern": "squash[\\s\\S]*-D|-D[\\s\\S]*squash"}
+      ]
+    },
+    {
       "id": "subagent-driven-development-positive",
       "skills": ["subagent-driven-development"],
       "expect_skill": "subagent-driven-development",

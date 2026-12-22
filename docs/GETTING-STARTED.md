@@ -114,10 +114,12 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `pr-ticket-quality` | Create issues or tickets, or write pull request descriptions. |
 | `code-review` | Review a diff, branch, or pull request before it is merged. |
 | `receiving-code-review` | Have review comments on your own change, from a person, a bot, or a subagent. Each one is checked against the code before it is fixed or answered. |
+| `finishing-a-branch` | Have a finished branch to merge, keep, or drop, or a merged one to clean up. It confirms the merge before deleting anything. |
 | `release` | Prepare, tag, publish, or deploy a new version. |
 | `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
 | `specification-design` | Need to design a feature before building it. |
 | `implementation-planning` | Have an approved design or issue and want small, test-first build tasks that another agent or person can follow. |
+| `git-worktrees` | Want to work on a second branch without touching your current files, or run several agents at once. |
 | `subagent-driven-development` | Have an approved plan with several tasks and want a fresh subagent to build each one, with a review after every task. |
 | `test-driven-development` | Add a feature, change behavior, or write a bug fix, and want each change driven by a test you saw fail first. |
 | `api-design` | Add or change an endpoint, RPC method, or event. |
