@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.8.1 - 2026-12-22
+
 ### Added
 
 - `SECURITY.md`, `CONTRIBUTING.md`, forms for bug reports and ideas, and a pull request template with the sections the `pr-ticket-quality` skill asks for.
@@ -14,7 +16,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Fixed
 
 - `scripts/agent_eval.py` no longer lets an `AGENTS.md` in a folder above the scratch projects, such as the user's home folder, into a test. Each project now has its own one-line `CLAUDE.md`, which git ignores.
-- The example `reviewer` and `implementer` subagents now load their skills when the skills come from the Claude Code plugin. Before, only a copy in `.claude/skills/` was found, and the agent started without its skill and without an error. If you copied either file, add the second name under `skills`, such as `agent-factory:code-review`.
+- The example `reviewer` and `implementer` subagents now load their skills when the skills come from the Claude Code plugin. Before, only a copy in `.claude/skills/` was found, and the agent started without its skill and without an error. If you copied either file, add the second name under `skills`, such as `agent-factory:code-review`. The `subagent` template now explains this, so `check_updates.py` reports a copy of it as outdated.
 
 ## 0.8.0 - 2026-12-22
 
