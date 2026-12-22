@@ -21,7 +21,7 @@ When it blocks, it prints the reason on stderr and tells the agent to ask the us
 - `Read(...)` rules block the secret files, including `~/.aws/credentials`, with `!` exceptions for `.env.example`, `.env.sample` and `.env.template`. Claude Code applies a `Read` deny rule to Edit and Write too, and makes a best-effort attempt to apply it to Grep and Glob. A bare file name such as `Read(.env)` matches at any depth under the folder Claude Code starts in.
 - `Edit(...)` rules block changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/` and `.github/hooks/` by every built-in file-editing tool.
 
-These rules match the guard's rules, but they don't replace it. Claude Code's documentation says that in Bash, a command that reads files without naming them, such as `grep -r pattern .`, or a script that opens files itself, can still read a denied file. Unlike the guard, the patterns are case-sensitive. The deny rules have not been tested in a live session yet. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
+These rules match the guard's rules, but they don't replace it. Claude Code's documentation says that in Bash, a command that reads files without naming them, such as `grep -r pattern .`, or a script that opens files itself, can still read a denied file. Unlike the guard, the patterns are case-sensitive. In Claude Code 2.1.355, the deny rules blocked a Read of `.env` without the hook; the other rules have not been tested in a live session yet. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
 
 ## Install for Claude Code
 
@@ -34,7 +34,7 @@ By hand:
 3. Check that `python3` runs in the shell Claude Code uses for hooks. On Windows it may be called `python` or `py -3`; change the command to match.
 4. Accept the workspace trust prompt when Claude Code asks, and run `/hooks` to confirm the hook is listed.
 
-The hook entry sets `"onFailure": "block"`. Without it, a hook that cannot run at all, for example because `python3` is not found, lets every call through. With it, such a call is blocked instead. Claude Code documents `onFailure` from version 2.1.295; it has not been tested in a live session yet. On an older version, update Claude Code.
+The hook entry sets `"onFailure": "block"`. Without it, a hook that cannot run at all, for example because `python3` is not found, lets every call through. With it, such a call is blocked instead. Claude Code documents `onFailure` from version 2.1.295; it worked as described in a test with 2.1.355. On an older version, update Claude Code.
 
 ## Install for GitHub Copilot
 

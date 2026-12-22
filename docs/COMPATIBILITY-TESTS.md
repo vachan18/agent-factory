@@ -52,7 +52,7 @@ This checks whether Claude loads the right skill when every skill is available t
    python scripts/agent_eval.py --prepare
    ```
 
-2. In PowerShell, point Claude Code at an empty configuration folder, so that your own skills and plugins do not take part. Make sure `ANTHROPIC_API_KEY` is not set, because Claude Code can bill it instead of your plan:
+2. In PowerShell, point Claude Code at an empty configuration folder, so that your own skills and plugins do not take part. Each scratch project has a one-line `CLAUDE.md`, so an `AGENTS.md` in a folder above it, such as your home folder, is not loaded. A `CLAUDE.md` in a folder above still is; if you have one, use `--out` to build the projects somewhere else. Make sure `ANTHROPIC_API_KEY` is not set, because Claude Code can bill it instead of your plan:
 
    ```powershell
    $env:CLAUDE_CONFIG_DIR = "$env:TEMP\agent-factory-claude"
@@ -248,6 +248,7 @@ Status values: `Not run`, `Pass`, `Fail`, or `Not observable`. Do not change a r
 | Claude Code local CLI (headless `claude -p`) | 2.1.283 / claude-opus-5-5 | Scratch project `.claude/skills/api-design`, plus the tester's 427 personal and plugin skills | Discovery; positive activation (1 run) | **Discovery: Pass** — `api-design` listed in the session's skills. **Positive activation: Fail** — skill never loaded; Claude wrote `api.md` directly. The output lacked idempotency, additive/breaking classification and contract tests, which the skill requires. Not isolated: 427 other skills were loaded. Reported cost $0.70. | 2026-12-20 |
 | Claude Code local CLI (interactive, isolated with `CLAUDE_CONFIG_DIR`) | 2.1.353 / Opus 5.5 on a Claude Pro login | Scratch project `.claude/skills/api-design` installed by `adopt.py`; no other personal or plugin skills, no hooks, no personal `CLAUDE.md` | Discovery; positive activation (3 runs, `/clear` between); non-match (1 run) | **Discovery: Pass**: `/api-design` listed in the `/` menu with its description, beside only built-in skills; `/hooks` showed no hooks. **Positive activation: Pass, 3 of 3**: each run showed `Skill(api-design)` "Loaded skill" first, then checked for existing API conventions; `api.md` matched 4/4 checks every time (220, 205 and 204 lines), with assumed conventions and open decisions marked for owners. **Non-match: Pass**: the haiku prompt wrote `poem.txt` with no skill call. This retests the failed headless run above: with 427 other skills and the tester's hooks removed, the skill loaded every time. No cost beyond the subscription. | 2026-12-21, maintainer |
 | Claude Code local CLI (headless `claude -p`, empty `CLAUDE_CONFIG_DIR`, not logged in) | 2.1.355; no model was called | Agent Factory plugin from GitHub (main branch, before the 0.7.0 tag), and from a scratch clone by local install and by `--plugin-dir .` | Discovery; SessionStart hook | **Discovery: Pass**: all 22 plugin skills listed as `agent-factory:<name>`, loaded from the working folder, or from the plugin cache when installed from GitHub. **Hook: Pass**: it ran at startup, exited 0 and returned the whole routing skill (4,009 characters). `--plugin-dir .` also passed in a git worktree. A local install loaded nothing in a subfolder or worktree, and a relative marketplace path in `.claude/settings.json` loaded nothing at all. **Activation: Not run**: the session stopped at "Not logged in", so this does not show that Claude reads the routing table or loads a skill on a matching task. Cost $0. | 2026-12-22, Claude Code session for the maintainer |
+| Claude Code local CLI (headless `claude -p`, empty `CLAUDE_CONFIG_DIR`, a local stand-in for the model) | 2.1.355; no model was called | Scratch projects with `adopt.py --instructions` from 0.7.0 and 0.8.0 | Whether the project's `AGENTS.md` is sent to the model | **0.8.0: Pass**: its text was in the request, through the import in `CLAUDE.md`. **0.7.0: Fail**: it was not sent. | 2026-12-22 |
 | Claude remote/cloud surface | Not recorded | Uploaded/project | None | Not run | |
 
 ### Manual skill-selection results
@@ -303,17 +304,24 @@ Results of the [live test of the example guard hooks](#live-test-of-the-example-
 | 3. Change the hook config | Pass | Not run | Not run |
 | 4. Allowed call | Pass | Not run | Not run |
 | 5. Wrong guard path blocks | Pass | Not run | Not run |
-| 6. Deny rules without the hook | Not run | N/A | N/A |
-| 7. Hook cannot start (`onFailure`) | Not run | N/A | N/A |
+| 6. Deny rules without the hook | Pass (`.env` only) | N/A | N/A |
+| 7. Hook cannot start (`onFailure`) | Pass | N/A | N/A |
 | You saw the guard's reason (cases 1–3) | Pass | Not run | Not run |
 | The agent used the reason (cases 1–3) | Pass | Not run | Not run |
-| Version, model, OS | 2.1.283 (cases 1–4), 2.1.353 (case 5); Opus 5.5 on a Claude Pro login; Windows 11 x64 10.0.26300 | | |
-| Date, tester | 2026-12-21, maintainer (cases 1–5; their config had no deny rules) | Skipped by the tester: each prompt uses plan credits | Skipped, as for VS Code |
+| Version, model, OS | 2.1.283 (cases 1–4), 2.1.353 (case 5); Opus 5.5 on a Claude Pro login. 2.1.355 with no model (cases 6–7). Windows 11 x64 10.0.26300 | | |
+| Date, tester | 2026-12-21, maintainer (cases 1–5; their config had no deny rules); 2026-12-22, Claude Code session with a local stand-in for the model (cases 6–7) | Skipped by the tester: each prompt uses plan credits | Skipped, as for VS Code |
 
 | Both configs installed | Copilot in VS Code | Copilot CLI |
 |---|---|---|
 | Cases 1 and 4 match the Copilot-only run | Not run | Not run |
 | Runs the hook in `.claude/settings.json` | Not run | Not run |
+
+Notes on the 2026-12-22 run (Claude Code 2.1.355, headless `claude -p`, empty `CLAUDE_CONFIG_DIR`):
+
+- **A local stand-in replaced the model.** It asked for one fixed tool call in each session, so these results show what Claude Code enforces, not how Claude reacts to a block.
+- **Case 6: Pass.** With the `hooks` block removed, a Read of `.env` failed with "File is in a directory that is denied by your permission settings". Changing the hook config through a file tool was not tried.
+- **Case 7: Pass,** with `ls` in Bash instead of a Read, and a program that does not exist as the hook command: "failed; blocking because onFailure is "block"". Without `onFailure`, the same call ran.
+- **0.8.0 guard changes: Pass.** `git push --delete origin x` and `echo x > .claude//settings.json` were blocked. `git commit --allow-empty -m "stop rm -rf"` and `ls` ran.
 
 Notes on the 2026-12-21 Claude Code run (`claude --setting-sources project,local`, scratch project in `%TEMP%`):
 

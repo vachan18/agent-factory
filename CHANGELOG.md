@@ -8,6 +8,11 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - `SECURITY.md`, `CONTRIBUTING.md`, forms for bug reports and ideas, and a pull request template with the sections the `pr-ticket-quality` skill asks for.
 - `docs/AGENT-COMPATIBILITY.md` explains what happens when a project has skills for both Claude Code and Copilot: Copilot CLI and VS Code keep one of the two copies, so skills are not listed twice, but an edit must be made in both copies.
+- Live results in `docs/COMPATIBILITY-TESTS.md` for Claude Code 2.1.355: the project's `AGENTS.md` is loaded, the deny rules block `.env` without the hook, a hook that cannot start blocks the call, and the 0.8.0 guard changes work.
+
+### Fixed
+
+- `scripts/agent_eval.py` no longer lets an `AGENTS.md` in a folder above the scratch projects, such as the user's home folder, into a test. Each project now has its own one-line `CLAUDE.md`, which git ignores.
 
 ## 0.8.0 - 2026-12-22
 
