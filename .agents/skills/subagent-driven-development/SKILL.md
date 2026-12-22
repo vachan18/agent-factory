@@ -36,18 +36,18 @@ Do not use it to write the plan; use `implementation-planning`. Build a single s
 
 4. **Check it yourself.** Read `git status` and the diff from the base commit, and run the task's tests. The report is a claim, not evidence. Changes outside the task's files need a reason.
 5. **Get an independent review.** Give a fresh reviewer the task text, the fixed decisions, and the diff from the base commit. If the reviewer cannot run git, save the diff to a file outside version control and give it the path. Ask two questions: does the change do what the task says, no less and no more; and is it correct, tested, and maintainable? Do not tell the reviewer what to conclude.
-6. **Fix and review again.** Check each finding against the code, then send the confirmed ones to an implementer, and have the fix reviewed. After three rounds on one task, stop and tell the user what is still open.
+6. **Fix and review again.** Check each finding against the code, as in `receiving-code-review`, then send the confirmed ones to an implementer, and have the fix reviewed. After three rounds on one task, stop and tell the user what is still open.
 7. **Log it.** Tick the task's steps and add a progress-log row with the commit and the test result. Then start the next task without waiting for the user, unless a stop condition below applies.
 
 ### After the last task
 
-Have a reviewer read the whole change, from the commit the branch started at. Problems between tasks show up only here. Then run the plan's final checks, using `verification-before-completion`.
+Have a reviewer read the whole change, from the commit the branch started at. Problems between tasks show up only here. Then run the plan's final checks, using `verification-before-completion`. To merge or open a pull request, use `finishing-a-branch`.
 
 ### Choosing subagents
 
 - Use the project's `implementer` and `reviewer` agents if it has them. Otherwise use a general-purpose subagent and put the rules in the brief: its files, test-first steps, the four statuses, and no pushing.
 - Run one implementer at a time. Two agents changing the same working tree overwrite each other's files and mix their commits.
-- An isolated worktree may start from the default branch rather than your current commit. Check that it holds the earlier tasks before you use one.
+- An isolated worktree may start from the default branch rather than your current commit. Check that it holds the earlier tasks before you use one; see `git-worktrees`.
 
 ## Stop and ask the user when
 

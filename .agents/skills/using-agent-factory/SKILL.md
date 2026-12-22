@@ -20,11 +20,13 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Say work is done, fixed, or passing, or commit, push, or open a pull request | `verification-before-completion` |
 | Review a diff, branch, or pull request | `code-review` |
 | Address review comments or findings on your own change | `receiving-code-review` |
+| Merge, hand over, keep, discard, or clean up a finished branch | `finishing-a-branch` |
 | Create an issue or ticket, or write a pull request description | `pr-ticket-quality` |
 | Prepare, tag, publish, or deploy a release | `release` |
 | Clarify an idea or request that is not clearly defined | `requirements-discovery` |
 | Design a feature or system before building it | `specification-design` |
 | Turn an approved specification or issue into step-by-step build tasks | `implementation-planning` |
+| Isolate work from the current checkout, or run several branches or agents at once | `git-worktrees` |
 | Build an approved plan that has several tasks, using subagents | `subagent-driven-development` |
 | Add a feature, change behavior, or write a bug fix in code that has tests | `test-driven-development` |
 | Add or change an endpoint, RPC method, or event | `api-design` |

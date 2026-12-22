@@ -15,6 +15,7 @@ Skills in this library:
 - `requirements-discovery`
 - `specification-design`
 - `implementation-planning`
+- `git-worktrees`
 - `subagent-driven-development`
 - `test-driven-development`
 - `context-engineering`
@@ -29,6 +30,7 @@ Skills in this library:
 - `verification-before-completion`
 - `code-review`
 - `receiving-code-review`
+- `finishing-a-branch`
 - `release`
 
 ## Frontmatter fields
