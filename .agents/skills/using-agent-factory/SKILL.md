@@ -19,6 +19,7 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Fix a failing test, crash, error, or unexpected behavior | `debugging` |
 | Say work is done, fixed, or passing, or commit, push, or open a pull request | `verification-before-completion` |
 | Review a diff, branch, or pull request | `code-review` |
+| Address review comments or findings on your own change | `receiving-code-review` |
 | Create an issue or ticket, or write a pull request description | `pr-ticket-quality` |
 | Prepare, tag, publish, or deploy a release | `release` |
 | Clarify an idea or request that is not clearly defined | `requirements-discovery` |

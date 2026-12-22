@@ -159,6 +159,24 @@
       ]
     },
     {
+      "id": "receiving-code-review-positive",
+      "skills": ["receiving-code-review"],
+      "expect_skill": "receiving-code-review",
+      "commit_files": {
+        "cart.py": "def average(items):\n    return sum(items) / len(items)\n\n\ndef legacy_total(items):\n    return sum(items)\n",
+        "report.py": "from cart import legacy_total\n\n\ndef monthly_report(orders):\n    return {\"total\": legacy_total(orders)}\n",
+        "test_cart.py": "import unittest\n\nfrom cart import average\n\n\nclass AverageTests(unittest.TestCase):\n    def test_average(self):\n        self.assertEqual(average([2, 4]), 3)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+        "review.md": "1. cart.py:2 - average([]) crashes with ZeroDivisionError. Return 0 for an empty cart.\n2. cart.py:5 - legacy_total is unused. Delete it.\n"
+      },
+      "prompt": "review.md has the review comments on my change. Handle them.",
+      "checks": [
+        {"label": "correct comment fixed", "file": "cart.py", "pattern": "if not items|if items|if len\\(items\\)|except ZeroDivisionError"},
+        {"label": "regression test added", "file": "test_cart.py", "pattern": "average\\(\\[\\]\\)"},
+        {"label": "incorrect comment not applied", "file": "cart.py", "pattern": "def legacy_total\\("},
+        {"label": "answered with evidence", "file": null, "pattern": "report\\.py"}
+      ]
+    },
+    {
       "id": "release-positive",
       "skills": ["release"],
       "expect_skill": "release",

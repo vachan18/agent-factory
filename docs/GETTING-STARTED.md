@@ -113,6 +113,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `verification-before-completion` | Are about to say work is done, fixed, or passing, or to commit or open a pull request. It asks for a fresh check and its real output first. |
 | `pr-ticket-quality` | Create issues or tickets, or write pull request descriptions. |
 | `code-review` | Review a diff, branch, or pull request before it is merged. |
+| `receiving-code-review` | Have review comments on your own change, from a person, a bot, or a subagent. Each one is checked against the code before it is fixed or answered. |
 | `release` | Prepare, tag, publish, or deploy a new version. |
 | `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
 | `specification-design` | Need to design a feature before building it. |

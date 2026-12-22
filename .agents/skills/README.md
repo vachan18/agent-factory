@@ -27,6 +27,7 @@ Skills in this library:
 - `debugging`
 - `verification-before-completion`
 - `code-review`
+- `receiving-code-review`
 - `release`
 
 ## Frontmatter fields
