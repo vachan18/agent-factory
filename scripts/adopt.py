@@ -27,6 +27,8 @@ TEMPLATES = {
         "security-threat-model.md",
     ),
     "adr": ("templates/adr.md", "docs/adr/template.md"),
+    # One plan per change, so like adr it goes next to the plans made from it.
+    "implementation-plan": ("templates/implementation-plan.md", "docs/plans/template.md"),
     # Not .claude/agents/: Claude Code would load the unfilled template there as an agent.
     "subagent": ("templates/subagent.md", "docs/agents/subagent-template.md"),
 }
@@ -45,6 +47,7 @@ INSTRUCTION_BUNDLE = (
     ("templates/test-evaluation.md", "templates/test-evaluation.md"),
     ("templates/security-threat-model.md", "templates/security-threat-model.md"),
     ("templates/adr.md", "templates/adr.md"),
+    ("templates/implementation-plan.md", "templates/implementation-plan.md"),
     ("templates/subagent.md", "templates/subagent.md"),
 )
 AGENT_INSTRUCTIONS = {
@@ -117,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         choices=sorted(TEMPLATES),
         metavar="TEMPLATE",
-        help="template names to copy into the project (most go to the project root; adr goes to docs/adr/)",
+        help="template names to copy into the project (most go to the project root; adr, implementation-plan and subagent go under docs/)",
     )
     parser.add_argument(
         "--instructions",

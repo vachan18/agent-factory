@@ -68,7 +68,7 @@ If authoritative sources conflict, do not silently choose one: report the confli
 
 **Activities:** Inspect code and tests; identify uncertainty; propose bounded tasks and dependencies; request approval where required; make focused changes; run relevant checks; inspect diffs; report outcomes and residual risks. Use parallel agents only for independent work with clear ownership and merge/verification boundaries.
 
-**Artifact:** Project `agent-execution.md` and task-specific plans, based on `templates/agent-execution.md`. Claude Code subagent definitions, when a project uses them, based on `templates/subagent.md`.
+**Artifact:** Project `agent-execution.md`, based on `templates/agent-execution.md`, for what agents may do. An implementation plan for each change, based on `templates/implementation-plan.md` and saved in `docs/plans/`, for the test-first tasks that build it. Claude Code subagent definitions, when a project uses them, based on `templates/subagent.md`.
 
 **Gate:** Scope, allowed tools/data, approval points, verification, and recovery are explicit. A human reviews consequential or high-risk changes as required by project policy.
 
