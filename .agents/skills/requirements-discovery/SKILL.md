@@ -11,7 +11,7 @@ description: Elicits and refines product requirements from an idea, user request
 - A request is vague about who the users are, what success looks like, or what is in scope.
 - Requirements exist but conflict, cannot be tested, or mix outcomes with solutions.
 
-Do not use it for small changes whose behavior is already clear, such as a bug fix with a known expected result. Once requirements are approved, move to `specification-design`.
+Do not use it for small changes whose behavior is already clear, such as a bug fix with a known expected result. Once requirements are approved, and the owner has recorded GO or CONDITIONAL GO where the project uses that decision, move to `specification-design`.
 
 ## Inputs
 
@@ -25,7 +25,8 @@ User or stakeholder request, available product evidence, project context, known 
 4. Identify business, privacy, security, accessibility, regulatory, operational, and AI-specific constraints where relevant.
 5. Define measurable success criteria and acceptance checks; use stable IDs when downstream design or tests need traceability.
 6. List unresolved decisions with an owner and resolution trigger. Do not fill gaps with invented facts.
-7. Present the draft for stakeholder review; do not mark it approved on the stakeholder's behalf.
+7. Prepare the go / no-go decision: answer whether the problem is worth solving now, whether it can be built, whether the risks are acceptable, which open questions block design, and what happens if it is not built, each with evidence. Leave the decision (GO, CONDITIONAL GO, NO-GO or DEFER) for the named owner.
+8. Present the draft for stakeholder review; do not mark it approved or record a decision on the stakeholder's behalf.
 
 ## Example
 
@@ -58,6 +59,7 @@ If the template is unavailable, produce a reviewable requirements document with:
 - Measurable non-functional targets with workload or conditions and measurement method.
 - Business, technical, privacy, security, regulatory, and AI-specific constraints that apply.
 - Success measures with baseline, target, data source, owner, and review cadence.
+- A go / no-go section: the questions from workflow step 7 answered with evidence, and an empty decision for the owner to record.
 - Open questions with decision owner and resolution trigger.
 - Approval status and relevant change history.
 
@@ -69,6 +71,7 @@ Include a concise list of decisions needed to proceed. Mark unknowns instead of 
 - Each non-functional requirement has a number, the conditions it applies under, and how it is measured, or is marked as discovery work.
 - In-scope and out-of-scope lists are both present.
 - Every unknown is listed as an open question with an owner, not filled with a guess.
+- The go / no-go questions are answered with evidence, and the decision is left blank for the named owner.
 - The document is marked as a draft for stakeholder review, not as approved.
 
 ## Safety and quality boundaries
