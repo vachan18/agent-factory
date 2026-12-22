@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ADOPT = ROOT / "scripts" / "adopt.py"
+HEALTH = ROOT / "scripts" / "health_check.py"
+SETTINGS = ".claude/settings.json"
+
+
+class HealthCheckCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.target = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.target)
+
+    def adopt(self, *arguments: str) -> None:
+        result = subprocess.run(
+            [sys.executable, str(ADOPT), str(self.target), *arguments, "--apply"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def write(self, name: str, text: str) -> None:
+        path = self.target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def read(self, name: str) -> str:
+        return (self.target / name).read_text(encoding="utf-8")
+
+    def check(self, code: int) -> str:
+        result = subprocess.run(
+            [sys.executable, str(HEALTH), str(self.target)], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result.stdout
+
+    def assert_action(self, output: str, text: str) -> None:
+        self.assertTrue(
+            any(line.startswith("  ACTION") and text in line for line in output.splitlines()),
+            f"no ACTION line with {text!r} in:\n{output}",
+        )
+
+    def edit_hook(self, change) -> None:
+        settings = json.loads(self.read(SETTINGS))
+        change(settings)
+        self.write(SETTINGS, json.dumps(settings))
+
+    def test_full_fresh_adoption_needs_no_action(self) -> None:
+        self.adopt("--agent", "claude-code", "--instructions", "--skills", "debugging", "--hooks")
+        output = self.check(0)
+        self.assertNotIn("ACTION", output)
+        for section in ("Copied files", "Instructions", "Skills", "Documents", "Traceability", "Guard hook"):
+            self.assertIn(f"\n{section}\n", output)
+        self.assertIn("Summary: 0 need action", output)
+
+    def test_project_without_agent_factory_files(self) -> None:
+        self.write("README.md", "# App\n")
+        self.assertIn("Nothing to check", self.check(0))
+
+    def test_outdated_and_edited_copies(self) -> None:
+        self.adopt("--agent", "copilot", "--skills", "debugging", "code-review")
+        self.write(".agents/skills/code-review/SKILL.md", "my edit\n")
+        output = self.check(0)
+        self.assertIn("NOTE    EDITED: .agents/skills/code-review/SKILL.md", output)
+        record = json.loads(self.read(".agent-factory.json"))
+        record["files"][".agents/skills/code-review/SKILL.md"]["sha256"] = "0" * 64
+        self.write(".agent-factory.json", json.dumps(record))
+        self.assert_action(self.check(1), "CONFLICT: .agents/skills/code-review/SKILL.md")
+
+    def test_broken_record_is_reported_and_other_checks_still_run(self) -> None:
+        self.write(".agent-factory.json", "{")
+        self.write("security-threat-model.md", "# Threats\n")
+        output = self.check(1)
+        self.assert_action(output, "not valid JSON")
+        self.assert_action(output, "no THR-### rows")
+
+    def test_claude_md_must_import_agents_md(self) -> None:
+        self.write("AGENTS.md", "rules\n")
+        self.write("CLAUDE.md", "See [`AGENTS.md`](AGENTS.md), or add `@AGENTS.md`.\n")
+        self.assert_action(self.check(1), "CLAUDE.md does not import AGENTS.md")
+        for text in ("# Mine\n\n@AGENTS.md\n", "Follow @./AGENTS.md first.\n"):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                self.assertNotIn("ACTION", self.check(0))
+
+    def test_agents_md_without_claude_md_is_fine(self) -> None:
+        self.write("AGENTS.md", "rules\n")
+        self.check(0)
+
+    def test_different_copies_of_a_skill_for_two_agents(self) -> None:
+        self.adopt("--agent", "copilot", "--agent", "claude-code", "--skills", "debugging")
+        self.check(0)
+        self.write(".claude/skills/debugging/SKILL.md", "my edit\n")
+        self.assert_action(self.check(1), "debugging differs between .claude/skills and .agents/skills")
+
+    def test_documents_with_template_text(self) -> None:
+        self.adopt("--templates", "context-map")
+        self.assert_action(self.check(1), "context-map.md still has template text ([name/role]")
+        text = self.read("context-map.md")
+        for placeholder, value in (("[name/role]", "Ana"), ("[YYYY-MM-DD]", "2026-12-22"), ("[release/commit or unknown]", "0.8.1")):
+            text = text.replace(placeholder, value)
+        # Brackets the template did not have are the project's own text.
+        self.write("context-map.md", text + "\n- [x] reviewed [see note]\n")
+        output = self.check(0)
+        self.assertIn("OK      context-map.md", output)
+        self.assertIn("NOTE    Not present: requirements.md", output)
+
+    def test_traceability_gaps(self) -> None:
+        self.write("requirements.md", "| ID | Requirement |\n|---|---|\n| REQ-001 | Users sign in. |\n")
+        self.assert_action(self.check(1), "spec.md not found, so 1 requirement(s)")
+
+    def test_text_the_console_cannot_show_does_not_stop_the_report(self) -> None:
+        self.write("requirements.md", "| ID | Requirement |\n|---|---|\n| REQ-001 | [入力 → text] |\n")
+        result = subprocess.run(
+            [sys.executable, str(HEALTH), str(self.target)],
+            capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"}, check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(b"Summary:", result.stdout)
+
+    def test_document_that_is_not_utf8(self) -> None:
+        (self.target / "requirements.md").write_bytes(b"\xff\xfe\x00")
+        self.assert_action(self.check(1), "requirements.md is not UTF-8")
+
+    def test_guard_hook_that_does_not_protect(self) -> None:
+        def hook(settings: dict) -> dict:
+            return settings["hooks"]["PreToolUse"][0]
+
+        cases = (
+            (lambda s: s.pop("hooks"), "does not run"),
+            (lambda s: hook(s)["hooks"][0].pop("onFailure"), "onFailure"),
+            (lambda s: hook(s).update(matcher="Bash|Read|Write|Edit"), "does not cover PowerShell, MultiEdit, NotebookEdit, Grep"),
+        )
+        self.adopt("--agent", "claude-code", "--hooks")
+        original = self.read(SETTINGS)
+        for change, message in cases:
+            with self.subTest(message=message):
+                self.write(SETTINGS, original)
+                self.edit_hook(change)
+                self.assert_action(self.check(1), message)
+        self.write(SETTINGS, "{ not json")
+        self.assert_action(self.check(1), "not valid JSON")
+        for settings in ("[]", '{"hooks": []}', '{"hooks": {"PreToolUse": [1, {"hooks": [2]}]}}'):
+            with self.subTest(settings=settings):
+                self.write(SETTINGS, settings)
+                self.assert_action(self.check(1), "does not run")
+        (self.target / SETTINGS).unlink()
+        self.assert_action(self.check(1), "does not run")
+
+    def test_guard_registered_but_file_missing(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        (self.target / ".claude/hooks/guard.py").unlink()
+        self.assert_action(self.check(1), "guard.py does not exist")
+
+    def test_guard_hook_with_a_match_all_matcher_or_local_settings(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        self.edit_hook(lambda s: s["hooks"]["PreToolUse"][0].update(matcher="*"))
+        self.check(0)
+        (self.target / SETTINGS).rename(self.target / ".claude/settings.local.json")
+        self.check(0)
+
+    def test_changed_guard_and_removed_deny_rules_are_notes(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        self.edit_hook(lambda s: s["permissions"]["deny"].remove("Read(.env)"))
+        self.write(".claude/hooks/guard.py", self.read(".claude/hooks/guard.py") + "# ours\n")
+        output = self.check(0)
+        self.assertIn("NOTE    .claude/hooks/guard.py differs", output)
+        self.assertIn("Read(.env)", output)
+
+    def test_it_changes_nothing(self) -> None:
+        self.adopt("--agent", "claude-code", "--instructions", "--skills", "debugging", "--hooks", "--templates", "requirements")
+        before = {p: p.read_bytes() for p in self.target.rglob("*") if p.is_file()}
+        self.check(1)
+        self.assertEqual(before, {p: p.read_bytes() for p in self.target.rglob("*") if p.is_file()})
+
+    def test_missing_project_is_a_usage_error(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(HEALTH), str(self.target / "nope")], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("existing project directory", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
