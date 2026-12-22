@@ -19,6 +19,26 @@ EMPTY_OR_BLOCK_VALUE = re.compile(r"^\s*(?:[|>][-+0-9]*)?\s*(?:#.*)?$")
 ACTION_VALUE = re.compile(r"""^\s*['"]?([^'"\s#,}]+)""")
 BLOCK_SCALAR = re.compile(r":\s*[|>][-+0-9]*\s*(?:#.*)?$")
 PINNED_ACTION_PATTERN = re.compile(r"@[0-9a-f]{40}$")
+# SKILL.md frontmatter fields, checked against https://agentskills.io/specification and
+# https://code.claude.com/docs/en/skills on 2026-12-22. Claude Code ignores a field it does not
+# recognize without an error, so a misspelled field would silently do nothing.
+PORTABLE_SKILL_FIELDS = frozenset(
+    {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
+)
+CLAUDE_CODE_SKILL_FIELDS = frozenset(
+    {
+        "when_to_use", "argument-hint", "arguments", "disable-model-invocation", "user-invocable",
+        "disallowed-tools", "model", "effort", "context", "agent", "background", "hooks", "paths",
+        "shell",
+    }
+)
+SKILL_BOOLEAN_FIELDS = ("disable-model-invocation", "user-invocable", "background")
+SKILL_BOOLEAN_VALUES = frozenset({"true", "false", "yes", "no", "on", "off", "1", "0"})
+SKILL_FIELD_VALUES = {
+    "context": ("fork",),
+    "effort": ("low", "medium", "high", "xhigh", "max"),
+    "shell": ("bash", "powershell"),
+}
 
 
 def without_fenced_code(text: str) -> str:
@@ -155,6 +175,28 @@ def validate_skill_sections(relative: Path, body: str, errors: list[str]) -> Non
             errors.append(f"{relative}: section '## {found[0][0]}' is empty.")
 
 
+def validate_skill_fields(relative: Path, fields: dict[str, str], errors: list[str]) -> None:
+    """Reject unknown frontmatter fields and values Claude Code does not accept."""
+    for key in sorted(set(fields) - PORTABLE_SKILL_FIELDS - CLAUDE_CODE_SKILL_FIELDS):
+        errors.append(
+            f"{relative}: unknown frontmatter field '{key}'. Claude Code ignores it without an "
+            "error; check the spelling against .agents/skills/README.md."
+        )
+    for key in SKILL_BOOLEAN_FIELDS:
+        if key in fields and fields[key].lower() not in SKILL_BOOLEAN_VALUES:
+            errors.append(f"{relative}: '{key}' must be true or false, not '{fields[key]}'.")
+    for key, allowed in SKILL_FIELD_VALUES.items():
+        if key in fields and fields[key] not in allowed:
+            errors.append(
+                f"{relative}: '{key}' must be one of {', '.join(allowed)}, not '{fields[key]}'."
+            )
+    if len(fields.get("compatibility", "")) > 500:
+        errors.append(f"{relative}: compatibility exceeds 500 characters.")
+    for key in ("agent", "background"):
+        if key in fields and fields.get("context") != "fork":
+            errors.append(f"{relative}: '{key}' applies only with 'context: fork'.")
+
+
 def validate_skills(errors: list[str]) -> None:
     skill_root = ROOT / ".agents" / "skills"
     skill_files = sorted(skill_root.glob("*/SKILL.md"))
@@ -206,6 +248,7 @@ def validate_skills(errors: list[str]) -> None:
             errors.append(f"{relative}: description exceeds 1024 characters.")
         if not any(line.startswith("# ") for line in lines[closing + 1 :]):
             errors.append(f"{relative}: skill body requires a Markdown title.")
+        validate_skill_fields(relative, fields, errors)
         validate_skill_sections(relative, "\n".join(lines[closing + 1 :]), errors)
         if name:
             names.append(name)

@@ -24,3 +24,38 @@ Skills in this library:
 - `debugging`
 - `code-review`
 - `release`
+
+## Frontmatter fields
+
+Every skill here sets `name`, which must match its folder name, and `description`, at most 1,024 characters. Quote a value that contains `: `. The skills in this library set no other fields, so they work in every agent that reads `SKILL.md`.
+
+The other fields are optional. They were checked against the [Agent Skills specification](https://agentskills.io/specification) and the [Claude Code skills documentation](https://code.claude.com/docs/en/skills) on 2026-12-22.
+
+| Field | Where it works | What it does |
+|---|---|---|
+| `license` | Agent Skills standard | License for the skill. Claude Code accepts it but does not act on it. |
+| `compatibility` | Agent Skills standard | Environment requirements, at most 500 characters. Claude Code accepts it but does not act on it. |
+| `metadata` | Agent Skills standard | A map of your own keys and values. Claude Code does not act on it. |
+| `allowed-tools` | Agent Skills standard (experimental; support varies) | Tools Claude can use without asking permission once the skill is invoked. It does not limit other tools. |
+| `when_to_use` | Claude Code only | Extra trigger phrases, added to `description` in the skill listing. |
+| `argument-hint` | Claude Code only | Autocomplete hint for arguments, such as `[issue-number]`. Quote it in YAML. |
+| `arguments` | Claude Code only | Names for positional arguments, used as `$name` in the skill. |
+| `disable-model-invocation` | Claude Code only | `true`: only you can start the skill, with `/name`. It also cannot be preloaded into a subagent. |
+| `user-invocable` | Claude Code only | `false`: hidden from the `/` menu; only Claude can start it. |
+| `disallowed-tools` | Claude Code only | Tools Claude Code denies while the skill is active. |
+| `model` | Claude Code only | Model for the turn when you run the skill with `/name`, or `inherit`. |
+| `effort` | Claude Code only | `low`, `medium`, `high`, `xhigh` or `max`. |
+| `context` | Claude Code only | `fork` runs the skill in a forked subagent. |
+| `agent` | Claude Code only | Subagent type for `context: fork`. |
+| `background` | Claude Code only | `false` waits for the forked subagent's result. Only with `context: fork`. |
+| `hooks` | Claude Code only | Hooks that run while the skill is active. |
+| `paths` | Claude Code only | Glob patterns for the files that activate the skill. |
+| `shell` | Claude Code only | `bash` or `powershell`, for commands injected into the skill. |
+
+Before you add a field, know these limits:
+
+- **Claude Code ignores a misspelled field without an error.** Field names use hyphens, except `when_to_use`. `scripts/validate.py` fails on a field not in this table, and on wrong values for the true/false fields, `context`, `effort` and `shell`.
+- **Uploads reject Claude Code-only fields.** Uploading a skill to claude.ai, the Skills API, or packaging it with `package_skill.py` fails with a hard error on any field outside the first four rows plus `name` and `description`. How Copilot and other agents treat these fields has not been checked.
+- **`allowed-tools` grants permission; it does not restrict.** Claude Code applies a project skill's `allowed-tools` even in a folder you have never trusted, in a `-p` run. Review this field in any skill before you run Claude Code in its repository. Use `disallowed-tools` to block tools.
+
+To use a Claude Code-only field in your project, add it to your copy in `.claude/skills/`, not to the shared copy. `check_updates.py` will then report the copy as changed; `update_adopted.py --keep-local` marks it as your own.
