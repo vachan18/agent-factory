@@ -19,6 +19,13 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
   The hooks README lists the new rules, and a new limit: words such as `event.key` in `grep event.key src/` are still blocked, because the guard cannot tell them from file names. Hook copies are not updated by `update_adopted.py`: if you installed the guard, replace `.claude/hooks/guard.py` with this version, reapply your own changes, and add the new deny rule to `.claude/settings.json`.
 
+- `trace_check.py` passed requirements that were never filled in. On the unfilled templates it reported the six threats but not `REQ-001` or `NFR-001`, because the specification template's row already names `DES-001`, `AC-001` and `TEST-001` and the check only looked for those IDs. It now also reports:
+  - a requirement row in `requirements.md` or `spec.md` that still holds template text in brackets, such as `[observable behavior]` or `[component]`. A Markdown link is not template text.
+  - a `REQ-###` with no requirement text.
+  - an `NFR-###` with no target. A target marked as discovery work, with who sets it, passes; `TBD` on its own does not.
+
+  Projects with filled-in documents may see new gaps if a row still has a placeholder.
+
 ## 0.6.0 - 2026-12-22
 
 ### Added

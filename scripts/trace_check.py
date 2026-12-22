@@ -4,6 +4,9 @@
 Checks the documents adopt.py creates at the project root:
 - every REQ-### and NFR-### in requirements.md has a row in spec.md naming a DES, an AC and a TEST;
 - every REQ-### and NFR-### in spec.md's tables is defined in requirements.md;
+- no requirement row in either file still holds template text in brackets, such as
+  "[observable behavior]"; every REQ-### has requirement text and every NFR-### has a target.
+  A placeholder such as "TBD" on its own is not a target;
 - every THR-### in security-threat-model.md has a control or an owner. A placeholder such as
   "[owner]" or "TBD" on its own does not count.
 It reads only. Exit code 0 means no gaps, 1 means gaps were found, 2 means a usage error.
@@ -26,6 +29,38 @@ SEPARATOR_ROW = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")
 LINKS = ("DES", "AC", "TEST")
 # A cell holding only a template placeholder ("[owner]") or a marker such as "TBD" is not an answer.
 PLACEHOLDER = re.compile(r"^(\[[^\]]*\]|tbd|todo|unknown|\?+|-+|—)?[.!]?$", re.IGNORECASE)
+# Template text in brackets, such as "[observable behavior]". A Markdown link, "[text](url)", is not.
+TEMPLATE_TEXT = re.compile(r"\[[^\[\]]+\](?!\()")
+
+
+def cell_under(header: list[str], cells: list[str], word: str) -> str | None:
+    """The cell in the first column whose heading contains the word, without emphasis marks."""
+    for name, cell in zip(header, cells):
+        if word in name:
+            return cell.strip().strip("*_`")
+    return None
+
+
+def unfilled(file_name: str, header: list[str], cells: list[str]) -> list[str]:
+    """Report a requirement row that still holds template text, or has no requirement or target."""
+    errors = []
+    placeholder = TEMPLATE_TEXT.search(" | ".join(cells[1:]))
+    if placeholder:
+        errors.append(f"{cells[0]} in {file_name} still has template text ({placeholder.group(0)}).")
+    if file_name != REQUIREMENTS or placeholder:
+        return errors
+    if cells[0].startswith("REQ"):
+        text = cell_under(header, cells, "requirement")
+        if text is not None and PLACEHOLDER.match(text):
+            errors.append(f"{cells[0]} in {file_name} has no requirement text.")
+    else:
+        target = cell_under(header, cells, "target")
+        if target is not None and PLACEHOLDER.match(target):
+            errors.append(
+                f"{cells[0]} in {file_name} has no target. Write a measurable target, or say that it is "
+                "discovery work and who will set it (TBD on its own does not count)."
+            )
+    return errors
 
 
 def table_rows(path: Path) -> list[tuple[list[str], list[str]]]:
@@ -66,15 +101,19 @@ def check_requirements(target: Path, errors: list[str]) -> int:
     if not requirements_path.is_file():
         return 0
 
-    defined = {cells[0] for _, cells in table_rows(requirements_path) if REQ_ID.match(cells[0])}
+    requirement_rows = [(header, cells) for header, cells in table_rows(requirements_path) if REQ_ID.match(cells[0])]
+    defined = {cells[0] for _, cells in requirement_rows}
+    for header, cells in requirement_rows:
+        errors.extend(unfilled(REQUIREMENTS, header, cells))
     if not spec_path.is_file():
         if defined:
             errors.append(f"{SPEC} not found, so {len(defined)} requirement(s) have no design, acceptance or test links.")
         return len(defined)
 
     linked: dict[str, set[str]] = {}
-    for _, cells in table_rows(spec_path):
+    for header, cells in table_rows(spec_path):
         if REQ_ID.match(cells[0]):
+            errors.extend(unfilled(SPEC, header, cells))
             row_text = " ".join(cells[1:])
             found = linked.setdefault(cells[0], set())
             found.update(kind for kind in LINKS if re.search(rf"\b{kind}-\d+", row_text))
