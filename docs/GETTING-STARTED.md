@@ -158,7 +158,7 @@ Agent Factory has a few extras for Claude Code. Some are enforced by Claude Code
 | Piece | What it is for | How to add it | Enforced? |
 |---|---|---|---|
 | `CLAUDE.md` | Project instructions loaded in every session | `--agent claude-code --instructions` | No, guidance |
-| Skills | Workflows Claude loads when a task matches | `--agent claude-code --skills <names>`, into `.claude/skills/` | No, guidance. Optional fields such as `allowed-tools` are described in the [skills README](../.agents/skills/README.md#frontmatter-fields) |
+| Skills | Workflows Claude loads when a task matches | `--agent claude-code --skills <names>`, into `.claude/skills/`. Or install all of them as a [plugin](#install-the-skills-as-a-plugin) | No, guidance. Optional fields such as `allowed-tools` are described in the [skills README](../.agents/skills/README.md#frontmatter-fields) |
 | [Path-scoped rules](../examples/rules/) | Instructions loaded only when Claude works on matching files, such as tests or CI workflows | `--rules <names>`, into `.claude/rules/`. Change their `paths` to fit your project | No, guidance |
 | [Subagents](../examples/agents/) | Separate agents with their own context and tools, such as a read-only reviewer | Copy an example to `.claude/agents/`, or design your own with `--templates subagent` | The `tools` list is enforced; the prompt is not |
 | [Guard hook and deny rules](../examples/hooks/) | Blocks destructive commands, secret files and changes to the hook config | `--agent claude-code --hooks` | Yes, within the limits in its README |
@@ -170,6 +170,32 @@ python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructio
 ```
 
 Each piece has a README with its limits. The guard hook and skill loading have been tested in a live Claude Code session; see [compatibility tests](COMPATIBILITY-TESTS.md). The deny rules, path-scoped rules and example subagents have not.
+
+### Install the skills as a plugin
+
+Instead of copying skills with `adopt.py`, you can install all 14 as a Claude Code plugin. In Claude Code, run:
+
+```text
+/plugin marketplace add vachan18/agent-factory
+/plugin install agent-factory@agent-factory
+```
+
+Or from a terminal: `claude plugin marketplace add vachan18/agent-factory`, then `claude plugin install agent-factory@agent-factory`. The install goes to your user settings by default, so the skills are available in every project. Add `--scope project` to the install to record it in the project's `.claude/settings.json` instead, so everyone who opens the project is offered it.
+
+Plugin skills are named with the plugin first, such as `/agent-factory:debugging`. Get a new release with `/plugin marketplace update agent-factory`.
+
+Choose one way per project:
+
+| | Plugin | `adopt.py --skills` |
+|---|---|---|
+| Which skills | All 14 | Only the ones you pick |
+| Can you edit them | No: Claude Code loads its own copy, which an update replaces | Yes: they are files in your project |
+| Updates | `/plugin marketplace update` | `check_updates.py` and `update_adopted.py`, with a diff and backups |
+| Also installs | Nothing else. Templates, instructions, rules, subagents and the guard hook still come from `adopt.py` or by hand | The other `adopt.py` options |
+
+If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.7.0`. Tags before the first release that includes the plugin do not have it.
+
+The plugin passes `claude plugin validate` and installs from a local folder. Installing from GitHub, and whether Claude loads the skills on matching tasks, have not been tested in a live session yet.
 
 ## What it does not do
 

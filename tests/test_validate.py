@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import subprocess
 import tempfile
@@ -397,6 +398,57 @@ class ValidateTests(unittest.TestCase):
 
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("ci.yml:3:", errors[0])
+
+    def plugin_errors(
+        self, plugin: dict | None = None, entry: dict | None = None, version: str = "1.2.3"
+    ) -> list[str]:
+        self.write("VERSION", f"{version}\n")
+        (self.root / ".agents" / "skills").mkdir(parents=True, exist_ok=True)
+        plugin = plugin or {"name": "demo", "version": "1.2.3", "skills": "./.agents/skills"}
+        entry = entry or {"name": "demo", "source": "./"}
+        self.write(".claude-plugin/plugin.json", json.dumps(plugin))
+        self.write(
+            ".claude-plugin/marketplace.json",
+            json.dumps({"name": "demo", "owner": {"name": "x"}, "plugins": [entry]}),
+        )
+        errors: list[str] = []
+        validate.validate_plugin(errors)
+        return errors
+
+    def test_matching_plugin_manifests_pass(self) -> None:
+        self.assertEqual(self.plugin_errors(), [])
+
+    def test_plugin_version_must_match_version_file(self) -> None:
+        errors = self.plugin_errors(version="1.3.0")
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("must match VERSION '1.3.0'", errors[0])
+
+    def test_plugin_skills_path_must_be_a_folder(self) -> None:
+        errors = self.plugin_errors(
+            plugin={"name": "demo", "version": "1.2.3", "skills": "./skills"}
+        )
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("is not a folder", errors[0])
+
+    def test_marketplace_must_list_the_plugin_from_the_root(self) -> None:
+        missing = self.plugin_errors(entry={"name": "other", "source": "./"})
+        elsewhere = self.plugin_errors(entry={"name": "demo", "source": "./plugins/demo"})
+        versioned = self.plugin_errors(entry={"name": "demo", "source": "./", "version": "1.2.3"})
+
+        self.assertIn("no plugin entry named 'demo'", missing[0])
+        self.assertIn("source must be './'", elsewhere[0])
+        self.assertIn("remove the plugin entry's version", versioned[0])
+
+    def test_invalid_or_missing_manifest_is_reported(self) -> None:
+        self.write("VERSION", "1.2.3\n")
+        self.write(".claude-plugin/plugin.json", "{not json")
+        errors: list[str] = []
+        validate.validate_plugin(errors)
+
+        self.assertTrue(any("plugin.json: invalid JSON" in error for error in errors), errors)
+        self.assertTrue(any("marketplace.json is missing" in error for error in errors), errors)
 
 
 if __name__ == "__main__":

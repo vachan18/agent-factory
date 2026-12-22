@@ -8,7 +8,7 @@ Agent Factory is a versioned library of AI-assisted software-development lifecyc
 
 - A six-stage AI-SDLC workflow: assisted requirements, specification-driven design, context engineering, agentic development and harness guidance, continuous testing and evaluation, and AI safety/security.
 - Copy-and-customize templates for project-specific artifacts.
-- A small set of progressive-disclosure skills under `.agents/skills/`.
+- A small set of progressive-disclosure skills under `.agents/skills/`, which Claude Code can also install as a plugin: `/plugin install agent-factory@agent-factory` after `/plugin marketplace add vachan18/agent-factory`. See [Install the skills as a plugin](docs/GETTING-STARTED.md#install-the-skills-as-a-plugin).
 - Thin agent entry points for GitHub Copilot and Claude Code.
 - A safe adoption CLI for copying selected skills, templates, and instructions into an existing project, plus a check and a reviewed update tool for those copies.
 - `scripts/trace_check.py`, which reports requirements and threats that are not traced to a design, test, control or owner, and requirements still holding template text or without a target.
