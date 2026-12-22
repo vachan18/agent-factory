@@ -32,6 +32,18 @@ Severity labels:
 - **Should fix:** a real problem with lower risk, such as a missing test or an unhandled edge case.
 - **Nit:** optional style or naming suggestions. Keep these few.
 
+## Excuses to catch
+
+| If you are about to think... | Do this instead |
+|---|---|
+| "The diff is small, so it's safe." | Read the callers. One changed line can break all of them. |
+| "The tests pass, so it's correct." | Check that a test would fail without the change. |
+| "The description says it handles that." | Find the code that handles it. |
+| "It's too big to read closely." | Review it in parts, and say which files you did not read. |
+| "The author knows this code better than I do." | Ask the question anyway. If you cannot tell why something is right, say so. |
+| "This might be a problem, I'll list it to be safe." | Confirm it, or mark it as a question. False alarms bury the real findings. |
+| "I found nothing, so I'll add a few nits." | Say "no findings" and list what you checked. |
+
 ## Example
 
 Weak review:

@@ -26,6 +26,18 @@ Do not use it to design new behavior or to plan a test strategy; use `specificat
 
 If three fixes in a row fail, stop changing code. Go back to step 2, question your assumptions, and share what you have learned before continuing.
 
+## Excuses to catch
+
+| If you are about to think... | Do this instead |
+|---|---|
+| "I can see the problem, I'll just fix it." | Reproduce it first. A fix for a bug you never saw fail cannot be checked. |
+| "I'll change a few things and see what helps." | Change one thing at a time, or you will not know which one mattered. |
+| "It works now, though I'm not sure why." | You have not found the cause. Undo the change, see it fail again, and explain the difference. |
+| "It's just a flaky test, I'll rerun it." | A flaky test has a cause: timing, order, shared state, or a real race. Find it, or report it as open. |
+| "I'll catch the error so it stops crashing." | Find out why the error happens. Catching it hides the cause. |
+| "One more fix should do it." | After three failed fixes, stop and question your assumptions. |
+| "It must be the library or the environment." | Prove it with a small case that leaves out your own code. |
+
 ## Example
 
 Weak debugging, which hides the symptom:
