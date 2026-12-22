@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -297,6 +298,99 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         self.assertNotIn("GETTING-STARTED", self.read("AGENTS.md"))
         self.assertEqual(self.record()["files"]["AGENTS.md"]["source"], "instructions/AGENTS.md")
         self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+    def test_interrupted_update_can_be_rolled_back(self) -> None:
+        """An update that fails partway must leave a backup that --rollback can use."""
+        self.adopt("--agent", "copilot", "--skills", "api-design", "debugging")
+        first = ".agents/skills/api-design/SKILL.md"  # replaced before SKILL, which cannot be written
+        record = self.record()
+        for relative in (first, SKILL):
+            (self.target / relative).write_text("old factory text\n", encoding="utf-8")
+            record["files"][relative]["sha256"] = digest("old factory text\n")
+        self.save_record(record)
+        locked = self.target / SKILL
+        locked.chmod(stat.S_IREAD)
+        self.addCleanup(locked.chmod, stat.S_IREAD | stat.S_IWRITE)
+
+        failed = self.update("--apply")
+
+        self.assertEqual(failed.returncode, 1, failed.stderr)
+        self.assertIn("--rollback --apply", failed.stderr)
+        self.assertNotIn("Traceback", failed.stderr)
+        self.assertNotEqual(self.read(first), "old factory text\n")
+
+        rolled_back = self.update("--rollback", "--apply")
+
+        self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+        self.assertEqual(self.read(first), "old factory text\n")
+        self.assertEqual(self.read(SKILL), "old factory text\n")
+        self.assertEqual(self.record(), record)
+        self.assertEqual(list((self.target / BACKUPS).iterdir()), [])
+
+    def test_rollback_saves_a_file_changed_since_the_update(self) -> None:
+        self.make_outdated()
+        self.update("--apply")
+        (self.target / SKILL).write_text("our later edit\n", encoding="utf-8")
+
+        preview = self.update("--rollback")
+
+        self.assertIn(f"WOULD SAVE (changed since the update): {SKILL}", preview.stdout)
+        self.assertEqual(self.read(SKILL), "our later edit\n")
+
+        result = self.update("--rollback", "--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"SAVED (changed since the update): {SKILL}", result.stdout)
+        self.assertEqual(self.read(SKILL), "old factory text\n")
+        saved = list((self.target / BACKUPS).iterdir())
+        self.assertEqual(len(saved), 1)
+        self.assertEqual((saved[0] / SKILL).read_text(encoding="utf-8"), "our later edit\n")
+        # The saved copies are not a backup that a second rollback would use.
+        self.assertIn("no backup", self.update("--rollback").stderr)
+
+    def test_rollback_saves_an_added_file_changed_since_the_update(self) -> None:
+        self.adopt("--agent", "copilot", "--skills", "debugging")
+        record = self.record()
+        entry = record["files"].pop(SKILL)
+        record["files"][".agents/skills/debugging/OLD.md"] = {
+            "source": ".agents/skills/debugging/OLD.md", "sha256": entry["sha256"],
+        }
+        self.save_record(record)
+        (self.target / SKILL).unlink()
+        self.update("--apply")
+        (self.target / SKILL).write_text("our later edit\n", encoding="utf-8")
+
+        result = self.update("--rollback", "--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.target / SKILL).exists())
+        saved = next((self.target / BACKUPS).iterdir())
+        self.assertEqual((saved / SKILL).read_text(encoding="utf-8"), "our later edit\n")
+
+    def test_rollback_keeps_the_record_of_files_adopted_since_the_update(self) -> None:
+        self.make_outdated()
+        entry_before = self.record()["files"][SKILL]
+        self.update("--apply")
+        self.adopt("--agent", "copilot", "--skills", "api-design")
+        self.adopt("--agent", "claude-code", "--hooks")
+
+        result = self.update("--rollback", "--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = self.record()
+        self.assertEqual(record["files"][SKILL], entry_before)
+        self.assertIn(".agents/skills/api-design/SKILL.md", record["files"])
+        self.assertIn(".claude/hooks/guard.py", record["hooks"])
+
+    def test_rollback_keeps_later_adoptions_when_there_was_no_record_before(self) -> None:
+        self.own_claude_md_without_record()
+        self.update("--keep-local", "CLAUDE.md", "--apply")
+        self.adopt("--agent", "copilot", "--skills", "api-design")
+
+        result = self.update("--rollback", "--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(list(self.record()["files"]), [".agents/skills/api-design/SKILL.md"])
 
     def test_damaged_backup_info_is_an_error(self) -> None:
         self.make_outdated()

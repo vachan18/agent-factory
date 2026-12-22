@@ -87,6 +87,12 @@ class AdoptCliTests(unittest.TestCase):
                     for factory_only in ("GETTING-STARTED", "validate.py", "Agent Factory repository"):
                         self.assertNotIn(factory_only, copied)
 
+    def test_claude_md_imports_agents_md(self) -> None:
+        """Claude Code reads only CLAUDE.md when both files exist; a link does not load AGENTS.md."""
+        for path in (ROOT / "CLAUDE.md", ROOT / "instructions" / "CLAUDE.md"):
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertIn("@AGENTS.md", path.read_text(encoding="utf-8").splitlines())
+
     def test_existing_artifacts_are_skipped_without_overwriting(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary)

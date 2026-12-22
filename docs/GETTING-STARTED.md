@@ -155,7 +155,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 Agent Factory is built to sit alongside what you already have:
 
 - Always run the preview first, without `--apply`.
-- If your project already has an `AGENTS.md`, `CLAUDE.md`, or `.github/copilot-instructions.md`, the tool skips it. Copy the parts you want by hand instead.
+- If your project already has an `AGENTS.md`, `CLAUDE.md`, or `.github/copilot-instructions.md`, the tool skips it. Copy the parts you want by hand instead. If you keep your own `CLAUDE.md`, add a line with `@AGENTS.md` to it: Claude Code does not read `AGENTS.md` by default when a `CLAUDE.md` exists.
 - Keep your team's own rules. Where they conflict with Agent Factory, yours win.
 
 The full checklist is in [adoption guidance](ADOPTION.md).

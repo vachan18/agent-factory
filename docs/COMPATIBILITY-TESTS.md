@@ -29,7 +29,7 @@ python scripts/agent_eval.py --case api-design-positive --baseline --run # the s
 
 - **Live runs use model usage.** Nothing is called without `--run`. Each run is capped with Claude Code's `--max-budget-usd` (default $0.50), and the preview prints the total ceiling.
 - **Isolation is attempted, not guaranteed.** Runs pass `--setting-sources project,local`. The `Skills loaded` column shows how many skills the session actually listed; a number far above the installed skills means personal or plugin skills were present too. In Claude Code 2.1.283, `--setting-sources project,local` did not exclude user hooks either. For a clean manual run, start Claude Code with `CLAUDE_CONFIG_DIR` set to an empty folder: it then loads no personal skills, plugins, hooks or `~/.claude/CLAUDE.md`. It asks you to log in again and stores the login in that folder, so delete the folder afterwards.
-- **Results are written to `eval-results/`** (ignored by git): transcripts, scratch projects, `results.json` and a summary table. Copy the relevant rows into the results record below.
+- **Results are written to `agent-factory-evals/` in the system's temporary folder**, or to the folder given with `--out`, which must be outside Agent Factory: transcripts, scratch projects, `results.json` and a summary table. Copy the relevant rows into the results record below.
 - **Results vary between runs.** Use `--repeats` to measure a rate rather than trusting one run.
 
 ### Free discovery check
