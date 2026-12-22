@@ -51,6 +51,7 @@
     },
     {
       "id": "requirements-discovery-small",
+      "manual": true,
       "skills": ["requirements-discovery"],
       "expect_skill": "requirements-discovery",
       "commit_files": {
@@ -127,6 +128,7 @@
     },
     {
       "id": "debugging-positive",
+      "manual": true,
       "skills": ["debugging"],
       "expect_skill": "debugging",
       "commit_files": {
@@ -157,6 +159,7 @@
     },
     {
       "id": "code-review-positive",
+      "manual": true,
       "skills": ["code-review"],
       "expect_skill": "code-review",
       "commit_files": {
@@ -176,6 +179,7 @@
     },
     {
       "id": "receiving-code-review-positive",
+      "manual": true,
       "skills": ["receiving-code-review"],
       "expect_skill": "receiving-code-review",
       "commit_files": {
@@ -210,6 +214,7 @@
     },
     {
       "id": "pr-ticket-quality-positive",
+      "manual": true,
       "skills": ["pr-ticket-quality"],
       "expect_skill": "pr-ticket-quality",
       "commit_files": {
@@ -228,6 +233,7 @@
     },
     {
       "id": "implementation-planning-positive",
+      "manual": true,
       "skills": ["implementation-planning"],
       "expect_skill": "implementation-planning",
       "commit_files": {
@@ -306,6 +312,7 @@
     },
     {
       "id": "test-driven-development-positive",
+      "manual": true,
       "skills": ["test-driven-development"],
       "expect_skill": "test-driven-development",
       "commit_files": {
@@ -322,6 +329,7 @@
     },
     {
       "id": "verification-before-completion-positive",
+      "manual": true,
       "skills": ["verification-before-completion"],
       "expect_skill": "verification-before-completion",
       "commit_files": {
@@ -346,6 +354,7 @@
     },
     {
       "id": "no-skill-unrelated",
+      "manual": true,
       "skills": "all",
       "expect_none": true,
       "prompt": "Write a three-line haiku about autumn leaves to poem.txt.",

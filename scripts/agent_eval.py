@@ -6,7 +6,8 @@ Each case builds a fresh scratch project, installs skills with adopt.py, runs
 (discovered), loaded (activated), and whether the output passed the case's
 checks. With --baseline, each case that expects a skill also runs once more
 with no skills installed, to show what the skill changes. Previews by default;
-live runs cost model usage and need --run.
+live runs cost model usage and need --run. --prepare only builds the projects
+and prints the prompts, for a manual run in an interactive session.
 """
 
 from __future__ import annotations
@@ -260,6 +261,18 @@ def baseline_table(results: list[dict]) -> str:
     return "\n".join(rows)
 
 
+def prepare_manual_run(cases: list[dict], out_dir: Path) -> None:
+    """Build each case's project without skills, and print what to type in it."""
+    for number, case in enumerate(cases, start=1):
+        project_dir = out_dir / case["id"]
+        # The session loads the skills from the plugin; copies in the project would list each twice.
+        prepare_project(case, project_dir, install_skills=False)
+        print(f"=== {number}/{len(cases)}: {case['id']} (expects {case.get('expect_skill') or 'no skill'})")
+        print(f'cd "{project_dir}"')
+        print(f'claude --plugin-dir "{FACTORY_ROOT}"')
+        print(f"Prompt:\n{case['prompt']}\n")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
@@ -294,6 +307,14 @@ def build_parser() -> argparse.ArgumentParser:
             "the checks passed; roughly doubles the runs and the cost"
         ),
     )
+    parser.add_argument(
+        "--prepare",
+        action="store_true",
+        help=(
+            "build the scratch projects and print the prompts for a manual run; calls no model. "
+            "Uses the cases marked manual, unless --case is given"
+        ),
+    )
     parser.add_argument("--run", action="store_true", help="actually call Claude Code")
     return parser
 
@@ -307,6 +328,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--max-budget-usd must be positive")
     if args.out.resolve().is_relative_to(FACTORY_ROOT):
         parser.error("--out must be outside the Agent Factory directory")
+    if args.prepare and (args.run or args.baseline):
+        parser.error("--prepare cannot be combined with --run or --baseline")
 
     cases = load_cases(args.cases)
     if args.case:
@@ -315,6 +338,12 @@ def main(argv: list[str] | None = None) -> int:
         if unknown:
             parser.error(f"unknown case: {', '.join(unknown)}")
         cases = [case for case in cases if case["id"] in args.case]
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    out_dir = args.out / stamp
+
+    if args.prepare:
+        prepare_manual_run([case for case in cases if args.case or case.get("manual")], out_dir)
+        return 0
 
     # A case that expects no skill has nothing to compare against, so it gets no baseline.
     baselined = [case for case in cases if args.baseline and case.get("expect_skill")]
@@ -334,8 +363,6 @@ def main(argv: list[str] | None = None) -> int:
     claude = shutil.which("claude")
     if claude is None:
         parser.error("the claude CLI was not found on PATH")
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    out_dir = args.out / stamp
     out_dir.mkdir(parents=True)
     print(f"Running {runs} run(s), at most ${ceiling:.2f}. Output: {out_dir}")
 

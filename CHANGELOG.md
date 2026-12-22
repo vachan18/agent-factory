@@ -4,6 +4,12 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-22
+
+### Added
+
+- A manual skill-selection test. `scripts/agent_eval.py --prepare` builds nine scratch projects and prints the prompts to type in interactive Claude Code sessions, eight that should load a common skill and one that should load none. It calls no model. The steps and the results table are in `docs/COMPATIBILITY-TESTS.md`; the test has not been run yet.
+
 ### Fixed
 
 - Claude Code now loads the shared rules in `AGENTS.md`: `CLAUDE.md` and `instructions/CLAUDE.md` import it with `@AGENTS.md`. Before, they only linked to it, and by default Claude Code does not read `AGENTS.md` when a `CLAUDE.md` exists. If you adopted `CLAUDE.md`, run `update_adopted.py`, or add the line to your own copy.
