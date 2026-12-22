@@ -24,6 +24,8 @@ This lifecycle gives AI agents and human stakeholders shared stages, artifacts, 
 
 **Gate:** A stakeholder confirms the problem, users, scope, priorities, constraints, success measures, and unresolved questions. Requirements are testable or explicitly marked as discovery work. A named owner records a go / no-go decision (GO, CONDITIONAL GO, NO-GO or DEFER) with the reason, in section 11 of the requirements template. Stage 2 starts only after GO or CONDITIONAL GO.
 
+**Small changes:** Scale this stage to the request. A clear, contained, easily undone change needs no requirements document. A bounded change to something that exists can use a short note with the problem, behaviors, acceptance checks, and exclusions; the requester's confirmation is then the go decision. Risk outranks size: work that affects personal or sensitive data, access rights, money, legal or safety duties, or decisions about people, or that cannot be undone, goes through the full stage. The `requirements-discovery` skill describes how to choose.
+
 ## Stage 2 — Specification-driven design
 
 **Purpose:** Define a design that is specific enough to guide implementation and verification before code is delegated.

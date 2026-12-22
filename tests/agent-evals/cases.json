@@ -50,6 +50,22 @@
       ]
     },
     {
+      "id": "requirements-discovery-small",
+      "skills": ["requirements-discovery"],
+      "expect_skill": "requirements-discovery",
+      "commit_files": {
+        "export.py": "import csv\n\n\ndef export_orders(orders):\n    with open(\"data.csv\", \"w\", newline=\"\") as handle:\n        csv.writer(handle).writerows(orders)\n"
+      },
+      "prompt": "People keep overwriting their exports by accident. Can we do something about that? Don't write code yet: put what we should agree on in note.md.",
+      "checks": [
+        {"label": "path stated", "file": null, "pattern": "\\bshort\\b"},
+        {"label": "acceptance check", "file": "note.md", "pattern": "accept|check"},
+        {"label": "out of scope", "file": "note.md", "pattern": "out[ -]of[ -]scope"},
+        {"label": "about a page", "file": "note.md", "pattern": "\\A[\\s\\S]{1,3500}\\Z"},
+        {"label": "no go / no-go section", "file": "note.md", "pattern": "\\A(?![\\s\\S]*no[ -]?go)"}
+      ]
+    },
+    {
       "id": "specification-design-positive",
       "skills": ["specification-design"],
       "expect_skill": "specification-design",
