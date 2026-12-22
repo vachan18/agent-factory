@@ -39,6 +39,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, and threats without a control or owner |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
+| [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: a reviewer, a verifier and a researcher |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)

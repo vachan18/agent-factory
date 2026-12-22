@@ -1,0 +1,27 @@
+# Example subagents for Claude Code
+
+Three finished subagent files made from the [subagent template](../../templates/subagent.md). Each does one job, lists its tools explicitly, and cannot start other subagents. Use them as they are or as a starting point for your own.
+
+They are examples. They have not been tested in a live session yet. Read each file, adjust it to your project, and run the checks in section 6 of the template before you rely on it.
+
+| Agent | Job | Tools | Cannot |
+|---|---|---|---|
+| [`reviewer`](reviewer.md) | Reviews a change and reports findings ranked by severity | `Read`, `Grep`, `Glob` | Edit files, or run git, tests or any other command |
+| [`verifier`](verifier.md) | Runs the project's documented checks and reports pass or fail | `Bash`, `Read`, `Grep`, `Glob` | Use the file-editing tools. `Bash` is not limited; see [Limits](#limits) |
+| [`researcher`](researcher.md) | Answers one question from the codebase and the web, with sources | `Read`, `Grep`, `Glob`, `WebFetch`, `WebSearch` | Edit files or run commands |
+
+All three use `model: inherit`, so they run on the model of the conversation that starts them. Change it if you want a cheaper or stronger model for one job.
+
+## Install
+
+1. Copy the files you want to `.claude/agents/` in your project (shared through version control) or to `~/.claude/agents/` (only you, in every project). `adopt.py` does not install them.
+2. For `reviewer`, install the code-review skill in `.claude/skills/`, for example with `python scripts/adopt.py <project> --agent claude-code --skills code-review --apply`. If you don't want it, delete the `skills` field.
+3. Ask Claude to use the agent by name, for example "use the reviewer agent on my last commit", and confirm it starts. Claude Code picks up new files in these folders within a few seconds; if it does not find the agent, restart Claude Code.
+
+## Limits
+
+- **`reviewer` cannot see the diff by itself.** It has no `Bash`, so it cannot run `git diff`. Claude has to pass the diff or the changed files in the task. This keeps it read-only; adding `Bash` would let it run any command.
+- **`verifier` can run any command.** Claude Code's `tools` list cannot limit which commands `Bash` runs. Its prompt tells it not to edit files, install packages, push or deploy, but a prompt is not enforced. Add deny rules or the [example guard hook](../hooks/README.md) for anything that must not happen. On Windows, if Claude Code runs commands with its `PowerShell` tool, add `PowerShell` to `tools`.
+- **`researcher` reads untrusted web pages.** A page can contain text written to steer the agent. Its prompt says to treat pages as data, and it has no tools to edit files or run commands, which limits what such text can make it do. Check its sources before you act on its answer.
+- **Delegation is best-effort.** Claude decides from the `description` whether to hand work to an agent, and this can change between versions. For work that must use one, name it in the request.
+- **`permissionMode` is not set.** Each agent runs in the main conversation's mode. See section 5 of the template for why it is not a safety control.

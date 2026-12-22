@@ -13,6 +13,7 @@ Agent Factory is a versioned library of AI-assisted software-development lifecyc
 - A safe adoption CLI for copying selected skills, templates, and instructions into an existing project, plus a check and a reviewed update tool for those copies.
 - `scripts/trace_check.py`, which reports requirements and threats that are not traced to a design, test, control or owner.
 - [Example guard hooks](examples/hooks/) for Claude Code and Copilot.
+- [Example subagents](examples/agents/) for Claude Code: a reviewer, a verifier and a researcher.
 - A documented release/versioning policy in [VERSIONING.md](docs/VERSIONING.md).
 
 It does **not** automatically install or update itself in other repositories, run an agent harness, enforce security controls, or replace engineering judgment. Adoption and updates are reviewed copy operations that you run, not an automatic updater or executable harness.
