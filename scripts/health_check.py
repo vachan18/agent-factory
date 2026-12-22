@@ -5,8 +5,8 @@ Runs the checks of check_updates.py, trace_check.py and drift_check.py, and adds
 - CLAUDE.md imports AGENTS.md, which Claude Code does not read by itself when a CLAUDE.md exists;
 - a skill copied for both Claude Code and Copilot is the same in both folders;
 - stage documents at the project root no longer hold their template's text;
-- the example guard hook, if installed, is registered, covers the tools that the example config
-  covers, and blocks when it cannot run.
+- the example guard hook, if installed, is registered and not switched off, covers the tools that the
+  example config covers, and blocks when it cannot run.
 Each line is OK, NOTE (worth knowing) or ACTION (needs a change). It checks files only: it cannot
 tell whether an agent follows them. Reads only. Exit code 0 means nothing needs action, 1 means
 something does, 2 means a usage error.
@@ -175,6 +175,7 @@ def check_guard(target: Path) -> list[Line]:
     lines: list[Line] = []
     entries: list[tuple[str, dict]] = []
     denied: list[object] = []
+    disabled_in = None
     for name in SETTINGS_FILES:
         if not (target / name).is_file():
             continue
@@ -187,6 +188,8 @@ def check_guard(target: Path) -> list[Line]:
             lines.append((ACTION, str(error)))
             continue
         entries.extend(guard_entries(settings))
+        if isinstance(settings, dict) and "disableAllHooks" in settings:  # the local file, read last, wins
+            disabled_in = name if settings["disableAllHooks"] is True else None
         permissions = settings.get("permissions") if isinstance(settings, dict) else None
         deny = permissions.get("deny") if isinstance(permissions, dict) else None
         denied.extend(deny if isinstance(deny, list) else [])
@@ -200,6 +203,8 @@ def check_guard(target: Path) -> list[Line]:
         lines.append((ACTION, f"{HOOK_GUARD[1]} is installed, but no PreToolUse hook in {' or '.join(SETTINGS_FILES)} runs it, so it does not run"))
         return lines
 
+    if disabled_in:
+        lines.append((ACTION, f"{disabled_in} sets disableAllHooks, so Claude Code does not run the guard hook"))
     example = json.loads((FACTORY_ROOT / HOOK_SETTINGS[0]).read_text(encoding="utf-8"))
     tools = example["hooks"]["PreToolUse"][0]["matcher"].split("|")
     uncovered = [tool for tool in tools if not any(covers(matcher, tool) for matcher, _ in entries)]
