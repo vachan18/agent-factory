@@ -7,6 +7,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Added
 
 - `SECURITY.md`, `CONTRIBUTING.md`, forms for bug reports and ideas, and a pull request template with the sections the `pr-ticket-quality` skill asks for.
+- `docs/AGENT-COMPATIBILITY.md` explains what happens when a project has skills for both Claude Code and Copilot: Copilot CLI and VS Code keep one of the two copies, so skills are not listed twice, but an edit must be made in both copies.
 
 ## 0.8.0 - 2026-12-22
 
