@@ -195,7 +195,7 @@ For example, to add the instructions, one skill, the guard hook and the testing 
 python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructions --skills code-review --hooks --rules testing --apply
 ```
 
-Each piece has a README with its limits. The guard hook and skill loading have been tested in a live Claude Code session; see [compatibility tests](COMPATIBILITY-TESTS.md). The deny rules, path-scoped rules and example subagents have not.
+Each piece has a README with its limits. The guard hook, skill loading, path-scoped rules and example subagents have been tested in Claude Code sessions, some with a stand-in for the model; see [compatibility tests](COMPATIBILITY-TESTS.md). Of the deny rules, only the one for `.env` has been tested.
 
 ### Install the skills as a plugin
 

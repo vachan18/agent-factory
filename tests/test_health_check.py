@@ -157,6 +157,23 @@ class HealthCheckCliTests(unittest.TestCase):
         (self.target / SETTINGS).unlink()
         self.assert_action(self.check(1), "does not run")
 
+    def test_guard_hook_that_is_switched_off(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        self.edit_hook(lambda s: s.update(disableAllHooks=True))
+        output = self.check(1)
+        self.assert_action(output, ".claude/settings.json sets disableAllHooks")
+        self.assertNotIn("The guard hook is registered", output)
+        # The local file wins over the shared one, in both directions.
+        self.write(".claude/settings.local.json", '{"disableAllHooks": false}')
+        self.check(0)
+        self.edit_hook(lambda s: s.pop("disableAllHooks"))
+        self.write(".claude/settings.local.json", '{"disableAllHooks": true}')
+        self.assert_action(self.check(1), ".claude/settings.local.json sets disableAllHooks")
+
+    def test_switched_off_hooks_without_the_guard_are_not_reported(self) -> None:
+        self.write(SETTINGS, '{"disableAllHooks": true}')
+        self.check(0)
+
     def test_guard_registered_but_file_missing(self) -> None:
         self.adopt("--agent", "claude-code", "--hooks")
         (self.target / ".claude/hooks/guard.py").unlink()
