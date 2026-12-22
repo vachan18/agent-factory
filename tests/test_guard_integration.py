@@ -1,0 +1,148 @@
+"""Run the hook commands from the example configs in a real shell, as an agent would.
+
+test_guard_hook.py checks the guard's rules by calling guard.py directly. These tests check the
+rest of the path: the exact command in each config, the shell, the project folder, and raw bytes
+on stdin. They start no agent, so they do not replace the live test in docs/COMPATIBILITY-TESTS.md.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOKS = ROOT / "examples" / "hooks"
+ON_WINDOWS = os.name == "nt"
+
+
+def find_sh() -> str | None:
+    """A POSIX shell. On Windows it is Git's: the bash in System32 is WSL, which has other paths."""
+    if not ON_WINDOWS:
+        return shutil.which("sh")
+    git = shutil.which("git")
+    for folder in Path(git).resolve().parents if git else ():
+        if (folder / "bin" / "sh.exe").is_file():
+            return str(folder / "bin" / "sh.exe")
+    return None
+
+
+SH = find_sh()
+
+
+def payload(tool_key: str, args_key: str, tool: str, args: dict) -> bytes:
+    # Agents send UTF-8 without \u escapes, as JavaScript's JSON.stringify does.
+    return json.dumps({tool_key: tool, args_key: args}, ensure_ascii=False).encode("utf-8")
+
+
+def claude(tool: str, args: dict) -> bytes:
+    return payload("tool_name", "tool_input", tool, args)
+
+
+def copilot(tool: str, args: dict) -> bytes:
+    return payload("toolName", "toolArgs", tool, args)
+
+
+class HookCommandTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, temporary, ignore_errors=True)
+        self.project = temporary / "my projét"
+        for folder in (".claude/hooks", ".github/hooks", "src"):
+            (self.project / folder).mkdir(parents=True)
+        for folder in (".claude/hooks", ".github/hooks"):
+            shutil.copy2(HOOKS / "guard.py", self.project / folder / "guard.py")
+        # The configs call python3 (sh) and python (PowerShell). Both must be the Python under test.
+        self.bin = temporary / "bin"
+        self.bin.mkdir()
+        shim = self.bin / "python3"
+        shim.write_text(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n', encoding="utf-8", newline="\n")
+        shim.chmod(0o755)
+        self.env = {**os.environ}
+        self.env["PATH"] = os.pathsep.join([str(self.bin), str(Path(sys.executable).parent), os.environ["PATH"]])
+        self.env.pop("CLAUDE_PROJECT_DIR", None)
+
+        claude_config = json.loads((HOOKS / "claude-settings.json").read_text(encoding="utf-8"))
+        self.claude_command = claude_config["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        self.copilot_hook = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))["hooks"]["preToolUse"][0]
+
+    def run_hook(self, shell: list[str], cwd: Path, stdin: bytes, **env: str) -> tuple[int, str]:
+        result = subprocess.run(
+            shell, cwd=cwd, input=stdin, capture_output=True, env={**self.env, **env}, timeout=60, check=False
+        )
+        return result.returncode, result.stderr.decode("utf-8", "replace")
+
+    def run_claude(self, stdin: bytes) -> tuple[int, str]:
+        """Claude Code sets CLAUDE_PROJECT_DIR; the session may have moved to a subfolder."""
+        assert SH is not None
+        return self.run_hook([SH, "-c", self.claude_command], self.project / "src", stdin, CLAUDE_PROJECT_DIR=str(self.project))
+
+    @unittest.skipUnless(SH, "needs a POSIX shell")
+    def test_claude_command_blocks_and_allows_from_a_subfolder(self) -> None:
+        cases = (
+            (claude("Bash", {"command": "rm -rf build"}), 2, "destructive"),
+            (claude("Read", {"file_path": f"{self.project}/.env"}), 2, "secret file (.env)"),
+            (claude("Edit", {"file_path": f"{self.project}/.claude/settings.json"}), 2, "hook configuration"),
+            (claude("Bash", {"command": "ls"}), 0, ""),
+            (claude("Write", {"file_path": "notes.md", "content": "a “quoted” word 🐍"}), 0, ""),
+        )
+        for stdin, code, reason in cases:
+            with self.subTest(stdin=stdin):
+                actual, stderr = self.run_claude(stdin)
+                self.assertEqual(actual, code, stderr)
+                self.assertIn(reason, stderr)
+
+    @unittest.skipUnless(SH, "needs a POSIX shell")
+    def test_claude_command_blocks_when_the_guard_is_missing(self) -> None:
+        (self.project / ".claude" / "hooks" / "guard.py").unlink()
+        code, stderr = self.run_claude(claude("Bash", {"command": "ls"}))
+        self.assertEqual(code, 2, stderr)
+
+    @unittest.skipUnless(SH, "needs a POSIX shell")
+    def test_copilot_bash_command_blocks_and_allows(self) -> None:
+        assert SH is not None
+        shell = [SH, "-c", self.copilot_hook["bash"]]
+        code, stderr = self.run_hook(shell, self.project, copilot("bash", {"command": "git push --force"}))
+        self.assertEqual(code, 2, stderr)
+        self.assertIn("force push", stderr)
+        code, stderr = self.run_hook(shell, self.project, copilot("bash", {"command": "ls"}))
+        self.assertEqual(code, 0, stderr)
+
+    @unittest.skipUnless(ON_WINDOWS, "Copilot uses the powershell command only on Windows")
+    def test_copilot_powershell_command_blocks_and_allows(self) -> None:
+        # powershell -Command turns the guard's exit code 2 into 1. Copilot denies a call on any
+        # non-zero preToolUse exit. Do not add "; exit $LASTEXITCODE": when python is not found it
+        # exits 0, which allows the call.
+        shell = ["powershell", "-NoProfile", "-Command", self.copilot_hook["powershell"]]
+        code, _ = self.run_hook(shell, self.project, copilot("powershell", {"command": "Remove-Item -Recurse build"}))
+        self.assertNotEqual(code, 0)
+        code, stderr = self.run_hook(shell, self.project, copilot("powershell", {"command": "ls"}))
+        self.assertEqual(code, 0, stderr)
+        missing = [*shell[:-1], shell[-1].replace("python ", "python-that-does-not-exist ")]
+        code, _ = self.run_hook(missing, self.project, copilot("powershell", {"command": "ls"}))
+        self.assertNotEqual(code, 0)
+
+    def test_input_is_read_as_utf8_whatever_the_console_encoding(self) -> None:
+        guard = [sys.executable, str(HOOKS / "guard.py")]
+        allowed = claude("Write", {"file_path": "notes.md", "content": "a “quoted” word"})
+        for name, stdin in (("cp1252", allowed), ("byte order mark", b"\xef\xbb\xbf" + allowed)):
+            with self.subTest(allowed=name):
+                code, stderr = self.run_hook(guard, self.project, stdin, PYTHONIOENCODING="cp1252")
+                self.assertEqual(code, 0, stderr)
+        secret = claude("Read", {"file_path": "certs/clé.pem"})
+        code, stderr = self.run_hook(guard, self.project, secret, PYTHONIOENCODING="cp1252")
+        self.assertEqual(code, 2)
+        self.assertIn("clé.pem", stderr)
+        code, stderr = self.run_hook(guard, self.project, b"\xff\xfe\xfa")
+        self.assertEqual(code, 2)
+        self.assertIn("could not read", stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

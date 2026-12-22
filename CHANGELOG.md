@@ -8,6 +8,15 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - The README is shorter: a banner that shows how Agent Factory works, who it helps, a quick start for the plugin and for `adopt.py`, what is included, and its limits. The steps for using the skills while working on this repository moved to `CONTRIBUTING.md`.
 
+### Added
+
+- `tests/test_guard_integration.py` runs the hook commands from the example Claude Code and Copilot configs in a real shell: from a subfolder, in a project path with a space and an accent, with raw UTF-8 input, and with a missing `guard.py` or `python`. It starts no agent; the live tests in Copilot are still to do.
+
+### Fixed
+
+- The example guard hook now blocks a destructive command that continues on the next line with `\` or a backtick, and `git clean --force`. Before, only the one-line form and `-f` were blocked.
+- The guard reads its input and writes its reason as UTF-8 whatever encoding Python uses, and accepts a byte order mark. Before, with `PYTHONIOENCODING` set to another encoding, an ordinary edit with a curly quote was blocked. Installed copies are not updated by `update_adopted.py`; copy the new `guard.py` by hand.
+
 ## 0.8.1 - 2026-12-22
 
 ### Added

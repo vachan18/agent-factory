@@ -34,7 +34,7 @@ DESTRUCTIVE = (
         "remote branch delete (git push --delete, --mirror or :branch)",
     ),
     (re.compile(rf"\bgit\b{SEGMENT}\breset\b{SEGMENT}\s--hard\b"), "hard reset (git reset --hard)"),
-    (re.compile(rf"\bgit\b{SEGMENT}\bclean\b{SEGMENT}\s-[a-zA-Z]*f"), "forced clean (git clean -f)"),
+    (re.compile(rf"\bgit\b{SEGMENT}\bclean\b{SEGMENT}\s(-[a-zA-Z]*f|--force\b)"), "forced clean (git clean -f)"),
     # PowerShell accepts any prefix of a parameter name (-r, -rec) and has aliases for Remove-Item.
     (
         re.compile(rf"\b(Remove-Item|ri|rm|del|erase|rd|rmdir)\b{SEGMENT}\s-r(e(c(u(r(se?)?)?)?)?)?\b", re.IGNORECASE),
@@ -72,6 +72,8 @@ SHELL_WRITE = re.compile(
     r"Remove-Item|Rename-Item|Set-Content|Add-Content|Clear-Content|Out-File|New-Item)\b|\bsed\b[^;&|\n]*\s-i",
     re.IGNORECASE,
 )
+# A backslash (sh) or backtick (PowerShell) at the end of a line continues the command on the next one.
+LINE_CONTINUATION = re.compile(r"[\\`]\r?\n")
 QUOTED_OPTION = re.compile(r"(?<=\s)(['\"])(-[\w-]+)\1(?=\s|$)")
 # The text of a git commit message, which is not a command. Double quotes that hold $ or ` are kept:
 # the shell runs a command inside them.
@@ -104,6 +106,7 @@ def basename(path: str) -> str:
 
 
 def check_command(command: str) -> str | None:
+    command = LINE_CONTINUATION.sub(" ", command)
     replaced = 1
     while replaced:  # once per -m
         command, replaced = COMMIT_MESSAGE.subn(r"\1 MESSAGE", command)
@@ -194,14 +197,15 @@ def check(call: dict) -> str | None:
 
 def main() -> int:
     try:
-        call = json.loads(sys.stdin.read())
+        # Bytes, not text: agents send UTF-8, and Python may read text as another encoding.
+        call = json.loads(sys.stdin.buffer.read())
         reason = check(call) if isinstance(call, dict) else "the input was not a JSON object"
     except (ValueError, TypeError) as error:
         reason = f"the guard could not read the tool call ({error})"
     if reason:
         if not reason.startswith("Blocked"):
             reason = f"Blocked because {reason}."
-        print(reason, file=sys.stderr)
+        sys.stderr.buffer.write(f"{reason}\n".encode("utf-8", "replace"))
         return 2
     return 0
 
