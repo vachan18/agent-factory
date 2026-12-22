@@ -1,0 +1,17 @@
+{
+  "description": "Adds the Agent Factory routing skill to Claude's context when a session starts, is cleared or is compacted.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/.agents/skills/using-agent-factory/SKILL.md\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

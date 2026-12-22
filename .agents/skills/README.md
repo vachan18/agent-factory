@@ -10,6 +10,7 @@ Skills that mention factory templates include a standalone output fallback. Use 
 
 Skills in this library:
 
+- `using-agent-factory`
 - `karpathy-guidelines`
 - `requirements-discovery`
 - `specification-design`

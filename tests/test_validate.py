@@ -450,6 +450,64 @@ class ValidateTests(unittest.TestCase):
         self.assertTrue(any("plugin.json: invalid JSON" in error for error in errors), errors)
         self.assertTrue(any("marketplace.json is missing" in error for error in errors), errors)
 
+    def router_errors(self, routed: list[str]) -> list[str]:
+        for name in ("demo", "other"):
+            self.write(f".agents/skills/{name}/SKILL.md", "x")
+        table = "\n".join(f"| task | `{name}` |" for name in routed)
+        self.write(".agents/skills/using-agent-factory/SKILL.md", f"# Router\n\n{table}\n")
+        errors: list[str] = []
+        validate.validate_router(errors)
+        return errors
+
+    def test_router_naming_every_skill_passes(self) -> None:
+        self.assertEqual(self.router_errors(["demo", "other"]), [])
+
+    def test_router_missing_a_skill_fails(self) -> None:
+        errors = self.router_errors(["demo"])
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("does not name `other`", errors[0])
+
+    def test_missing_router_fails(self) -> None:
+        errors: list[str] = []
+        validate.validate_router(errors)
+
+        self.assertTrue(any("using-agent-factory/SKILL.md is missing" in e for e in errors), errors)
+
+    def hook_errors(self, command: str, event: str = "SessionStart") -> list[str]:
+        config = {"hooks": {event: [{"hooks": [{"type": "command", "command": command}]}]}}
+        self.write("hooks/hooks.json", json.dumps(config))
+        errors: list[str] = []
+        validate.validate_plugin_hooks(errors)
+        return errors
+
+    def test_hook_naming_existing_small_file_passes(self) -> None:
+        self.write("ctx.md", "short")
+
+        self.assertEqual(self.hook_errors('cat "${CLAUDE_PLUGIN_ROOT}/ctx.md"'), [])
+
+    def test_hook_naming_missing_file_fails(self) -> None:
+        errors = self.hook_errors('cat "${CLAUDE_PLUGIN_ROOT}/gone.md"')
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("missing file gone.md", errors[0])
+
+    def test_session_start_output_over_the_cap_fails(self) -> None:
+        self.write("ctx.md", "x" * validate.SESSION_START_LIMIT)
+
+        errors = self.hook_errors('cat "${CLAUDE_PLUGIN_ROOT}/ctx.md"')
+        other_event = self.hook_errors('cat "${CLAUDE_PLUGIN_ROOT}/ctx.md"', event="Stop")
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("must stay under", errors[0])
+        self.assertEqual(other_event, [])
+
+    def test_no_hooks_file_passes(self) -> None:
+        errors: list[str] = []
+        validate.validate_plugin_hooks(errors)
+
+        self.assertEqual(errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

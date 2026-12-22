@@ -411,6 +411,56 @@ def validate_plugin(errors: list[str]) -> None:
         )
 
 
+ROUTER_SKILL = "using-agent-factory"
+PLUGIN_ROOT_PATH = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"'\s]+)")
+# Claude Code caps a SessionStart hook's output at 10,000 characters; past that it injects
+# only a 2,000-character preview.
+SESSION_START_LIMIT = 10_000
+
+
+def validate_router(errors: list[str]) -> None:
+    """The routing skill must name every other skill, or a new skill is never routed to."""
+    router = ROOT / ".agents" / "skills" / ROUTER_SKILL / "SKILL.md"
+    if not router.is_file():
+        errors.append(f".agents/skills/{ROUTER_SKILL}/SKILL.md is missing.")
+        return
+    text = router.read_text(encoding="utf-8")
+    for skill in sorted(path.parent.name for path in (ROOT / ".agents" / "skills").glob("*/SKILL.md")):
+        if skill != ROUTER_SKILL and f"`{skill}`" not in text:
+            errors.append(
+                f".agents/skills/{ROUTER_SKILL}/SKILL.md: routing table does not name `{skill}`."
+            )
+
+
+def validate_plugin_hooks(errors: list[str]) -> None:
+    """Files a plugin hook names must exist; what SessionStart injects must fit Claude Code's cap."""
+    path = ROOT / "hooks" / "hooks.json"
+    if not path.is_file():
+        return
+    config = read_json(path, errors)
+    if config is None:
+        return
+    events = config.get("hooks")
+    if not isinstance(events, dict):
+        errors.append("hooks/hooks.json: expected a top-level 'hooks' object.")
+        return
+    for event, groups in events.items():
+        for group in groups if isinstance(groups, list) else []:
+            for hook in group.get("hooks", []) if isinstance(group, dict) else []:
+                command = hook.get("command", "") if isinstance(hook, dict) else ""
+                for relative in PLUGIN_ROOT_PATH.findall(command):
+                    target = ROOT / relative
+                    if not target.is_file():
+                        errors.append(f"hooks/hooks.json: {event} hook names missing file {relative}.")
+                    elif event == "SessionStart":
+                        size = len(target.read_text(encoding="utf-8"))
+                        if size >= SESSION_START_LIMIT:
+                            errors.append(
+                                f"{relative}: {size} characters; a SessionStart hook's output must "
+                                f"stay under {SESSION_START_LIMIT}."
+                            )
+
+
 def main() -> int:
     errors: list[str] = []
     files = markdown_files()
@@ -419,6 +469,8 @@ def main() -> int:
     validate_getting_started(errors)
     validate_workflow_pins(errors)
     validate_plugin(errors)
+    validate_router(errors)
+    validate_plugin_hooks(errors)
 
     if errors:
         for error in errors:
@@ -428,7 +480,8 @@ def main() -> int:
 
     print(
         f"Validation passed: local links and heading anchors in {len(files)} Markdown files, "
-        "skill manifests, the getting-started guide, and the plugin manifests checked."
+        "skill manifests, the routing skill, the getting-started guide, and the plugin manifests "
+        "and hooks checked."
     )
     return 0
 
