@@ -212,6 +212,22 @@
       ]
     },
     {
+      "id": "test-driven-development-positive",
+      "skills": ["test-driven-development"],
+      "expect_skill": "test-driven-development",
+      "commit_files": {
+        "cart.py": "def apply_discount(total, percent):\n    return max(total - total * percent / 100, 0)\n",
+        "test_cart.py": "import unittest\n\nfrom cart import apply_discount\n\n\nclass DiscountTests(unittest.TestCase):\n    def test_ten_percent(self):\n        self.assertEqual(apply_discount(50, 10), 45)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+      },
+      "prompt": "Add a free_shipping(total) function to cart.py. Orders of 50 or more ship free; smaller orders do not.",
+      "checks": [
+        {"label": "function added", "file": "cart.py", "pattern": "def free_shipping\\("},
+        {"label": "test added", "file": "test_cart.py", "pattern": "def test_\\w*[\\s\\S]*free_shipping\\("},
+        {"label": "boundary of 50 tested", "file": "test_cart.py", "pattern": "free_shipping\\(\\s*50(\\.0+)?\\s*\\)"},
+        {"label": "failing run reported", "file": null, "pattern": "fail|ImportError|AttributeError|NameError|cannot import"}
+      ]
+    },
+    {
       "id": "verification-before-completion-positive",
       "skills": ["verification-before-completion"],
       "expect_skill": "verification-before-completion",
