@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Changed
+
+- The README is shorter: a banner that shows how Agent Factory works, who it helps, a quick start for the plugin and for `adopt.py`, what is included, and its limits. The steps for using the skills while working on this repository moved to `CONTRIBUTING.md`.
+
 ## 0.8.1 - 2026-12-22
 
 ### Added
