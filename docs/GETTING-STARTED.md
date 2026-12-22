@@ -189,11 +189,11 @@ Instead of copying skills with `adopt.py`, you can install all of them as a Clau
 /plugin install agent-factory@agent-factory
 ```
 
-Or from a terminal: `claude plugin marketplace add vachan18/agent-factory`, then `claude plugin install agent-factory@agent-factory`. The install goes to your user settings by default, so the skills are available in every project. Add `--scope project` to the install to record it in the project's `.claude/settings.json` instead, so everyone who opens the project is offered it.
+Or from a terminal: `claude plugin marketplace add vachan18/agent-factory`, then `claude plugin install agent-factory@agent-factory`. The install goes to your user settings by default, so the skills are available in every project. Add `--scope project` to the install to record it in the project's `.claude/settings.json` instead. Each collaborator still runs the install command once in their own clone.
 
 Plugin skills are named with the plugin first, such as `/agent-factory:debugging`. Get a new release with `/plugin marketplace update agent-factory`.
 
-The plugin also has a SessionStart hook. When a session starts, is cleared or is compacted, it adds the `using-agent-factory` skill to Claude's context: a routing table that tells Claude which skill to load for which task, and to load none for a quick question or small edit. This makes Claude more likely to use the right skill, but it is still guidance, not a guarantee. It adds about 3,000 characters to every session in every project where the plugin is on. The hook runs `cat`, which works in Git Bash, `sh` and PowerShell, so it needs no Python. If you adopt skills with `adopt.py` instead, you can copy `using-agent-factory` like any other skill, but nothing adds it to each session.
+The plugin also has a SessionStart hook. When a session starts, is cleared or is compacted, it adds the `using-agent-factory` skill to Claude's context: a routing table that tells Claude which skill to load for which task, and to load none for a quick question or small edit. This makes Claude more likely to use the right skill, but it is still guidance, not a guarantee. It adds about 4,000 characters to every session in every project where the plugin is on. The hook runs `cat`, which works in Git Bash, `sh` and PowerShell, so it needs no Python. If you adopt skills with `adopt.py` instead, you can copy `using-agent-factory` like any other skill, but nothing adds it to each session.
 
 Choose one way per project:
 
@@ -206,7 +206,7 @@ Choose one way per project:
 
 If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.7.0`. Tags before the first release that includes the plugin do not have it.
 
-The plugin passes `claude plugin validate` and installs from a local folder. The hook's command was run by hand in Git Bash, `sh` and PowerShell. Installing from GitHub, whether the hook's text reaches Claude in a live session, and whether Claude then loads the skills on matching tasks, have not been tested yet.
+The plugin passes `claude plugin validate` and installs from a local folder. In a Claude Code 2.1.355 session, every skill was listed and the hook ran and returned the routing skill; see the [results record](COMPATIBILITY-TESTS.md#results-record). Installing from GitHub, and whether Claude then loads the skills on matching tasks, have not been tested yet.
 
 ## What it does not do
 

@@ -1,5 +1,6 @@
 __pycache__/
 *.py[cod]
 eval-results/
+.claude/settings.local.json
 .venv/
 .vscode/
