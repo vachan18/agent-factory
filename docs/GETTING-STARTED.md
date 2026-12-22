@@ -40,6 +40,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, and threats without a control or owner |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: a reviewer, a verifier and a researcher |
+| [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)
@@ -85,6 +86,7 @@ What lands in your project:
 - `docs/` and `templates/` reference copies that the instructions point to.
 - `requirements.md` at the project root, ready to fill in.
 - With `--hooks` (Claude Code only), the [example guard hook](../examples/hooks/) in `.claude/hooks/guard.py` and its config in `.claude/settings.json`, which also has deny rules for secret files and the hook config. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it.
+- With `--rules` and rule names, such as `--rules testing ci-workflows`, the [example path-scoped rules](../examples/rules/) in `.claude/rules/`. Claude Code loads each one only when it works on a matching file. Change their `paths` to match your project. They are not recorded in `.agent-factory.json`.
 - `.agent-factory.json`, a record of the skills and instructions copied and the factory version. Commit it: `check_updates.py` uses it later to tell you which copies are out of date.
 
 ### 5. Review and commit
