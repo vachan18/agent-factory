@@ -37,7 +37,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`scripts/check_updates.py`](../scripts/check_updates.py) | A check that tells you which copied skills and instructions are out of date |
 | [`scripts/update_adopted.py`](../scripts/update_adopted.py) | A tool that updates those copies after showing a diff, backs up what it replaces, and can roll back. `--keep-local` marks a file as your own so it is left alone |
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
-| [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, and threats without a control or owner |
+| [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, requirements still holding template text, non-functional requirements without a target, and threats without a control or owner |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |

@@ -36,6 +36,11 @@ SPEC = """# Spec
 | REQ-002 | DES-002 / mailer | AC-002: reset email arrives | TEST-002 |
 """
 
+NFR_SPEC_ROWS = (
+    "| NFR-001 | DES-003 / CDN | AC-003: p95 under 2 s | TEST-003 |\n"
+    "| NFR-002 | DES-004 / two regions | AC-004: 99.9% monthly | TEST-004 |\n"
+)
+
 THREATS = """# Threat model
 
 | ID | Asset/boundary | Threat or abuse case | Likelihood/impact | Existing control | Gap/owner |
@@ -72,7 +77,7 @@ class TraceCheckCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("2 requirements and 3 threats", result.stdout)
 
-    def test_unfilled_factory_templates_pass_requirements_and_flag_threats(self) -> None:
+    def test_unfilled_factory_templates_report_requirements_and_threats(self) -> None:
         shutil.copy(ROOT / "templates" / "requirements.md", self.target / "requirements.md")
         shutil.copy(ROOT / "templates" / "specification.md", self.target / "spec.md")
         shutil.copy(ROOT / "templates" / "security-threat-model.md", self.target / "security-threat-model.md")
@@ -80,9 +85,60 @@ class TraceCheckCliTests(unittest.TestCase):
         result = self.run_check()
 
         self.assertEqual(result.returncode, 1)
-        self.assertNotIn("REQ-001", result.stdout)
-        self.assertNotIn("NFR-001", result.stdout)
+        # The spec template's row names DES-001, AC-001 and TEST-001, but the rows are not filled in.
+        self.assertIn("REQ-001 in requirements.md still has template text ([observable behavior])", result.stdout)
+        self.assertIn("NFR-001 in requirements.md has no target", result.stdout)
+        self.assertIn("REQ-001 in spec.md still has template text ([component])", result.stdout)
+        self.assertIn("NFR-001 in spec.md still has template text ([component])", result.stdout)
         self.assertIn("THR-001 has no control and no owner", result.stdout)
+
+    def test_requirement_row_with_template_text_is_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS.replace("Users can sign in.", "Users can [sign in somehow]."))
+        self.write("spec.md", SPEC.replace("auth service", "[component]"))
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("REQ-001 in requirements.md still has template text ([sign in somehow])", result.stdout)
+        self.assertIn("REQ-001 in spec.md still has template text ([component])", result.stdout)
+        self.assertNotIn("REQ-002", result.stdout)
+
+    def test_markdown_link_is_not_template_text(self) -> None:
+        self.write("requirements.md", REQUIREMENTS.replace("Users can sign in.", "Users can sign in ([policy](docs/auth.md))."))
+        self.write("spec.md", SPEC)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_requirement_without_text_is_reported(self) -> None:
+        self.write("requirements.md", REQUIREMENTS.replace("Users can reset a password.", "TBD"))
+        self.write("spec.md", SPEC)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("REQ-002 in requirements.md has no requirement text.", result.stdout)
+
+    def test_non_functional_requirement_without_target_is_reported(self) -> None:
+        nfrs = NFRS.replace("p95 under 2 s", "").replace("99.9% monthly", "TBD")
+        self.write("requirements.md", REQUIREMENTS + nfrs)
+        self.write("spec.md", SPEC + NFR_SPEC_ROWS)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("NFR-001 in requirements.md has no target", result.stdout)
+        self.assertIn("NFR-002 in requirements.md has no target", result.stdout)
+
+    def test_non_functional_target_marked_as_discovery_work_passes(self) -> None:
+        nfrs = NFRS.replace("p95 under 2 s", "Discovery: Platform team sets it after measuring, by sprint 3")
+        self.write("requirements.md", REQUIREMENTS + nfrs)
+        self.write("spec.md", SPEC + NFR_SPEC_ROWS)
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_requirement_missing_from_spec_is_reported(self) -> None:
         self.write("requirements.md", REQUIREMENTS)
@@ -114,10 +170,7 @@ class TraceCheckCliTests(unittest.TestCase):
 
     def test_non_functional_requirements_are_traced_like_functional_ones(self) -> None:
         self.write("requirements.md", REQUIREMENTS + NFRS)
-        self.write("spec.md", SPEC + (
-            "| NFR-001 | DES-003 / CDN | AC-003: p95 under 2 s | TEST-003 |\n"
-            "| NFR-002 | DES-004 / two regions | AC-004: 99.9% monthly | TEST-004 |\n"
-        ))
+        self.write("spec.md", SPEC + NFR_SPEC_ROWS)
 
         result = self.run_check()
 

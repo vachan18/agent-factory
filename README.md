@@ -11,7 +11,7 @@ Agent Factory is a versioned library of AI-assisted software-development lifecyc
 - A small set of progressive-disclosure skills under `.agents/skills/`.
 - Thin agent entry points for GitHub Copilot and Claude Code.
 - A safe adoption CLI for copying selected skills, templates, and instructions into an existing project, plus a check and a reviewed update tool for those copies.
-- `scripts/trace_check.py`, which reports requirements and threats that are not traced to a design, test, control or owner.
+- `scripts/trace_check.py`, which reports requirements and threats that are not traced to a design, test, control or owner, and requirements still holding template text or without a target.
 - [Example guard hooks](examples/hooks/) for Claude Code and Copilot.
 - [Example subagents](examples/agents/) for Claude Code: a reviewer, a verifier and a researcher.
 - [Example path-scoped rules](examples/rules/) for Claude Code: tests, database migrations and CI workflows.
