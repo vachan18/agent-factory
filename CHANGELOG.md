@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-23
+
 ### Added
 
 - `scripts/health_check.py` reports on a project's whole Agent Factory setup in one read-only run. It combines `check_updates.py`, `trace_check.py` and `drift_check.py`, and adds checks that `CLAUDE.md` imports `AGENTS.md`, that a skill is the same for Claude Code and Copilot, that stage documents have no template text left, and that an installed guard hook is registered, is not switched off by `disableAllHooks`, covers the example's tools and blocks when it cannot run. It exits 1 when something needs action.

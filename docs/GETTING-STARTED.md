@@ -221,7 +221,7 @@ Choose one way per project:
 | Updates | `/plugin marketplace update` | `check_updates.py` and `update_adopted.py`, with a diff and backups |
 | Also installs | Nothing else. Templates, instructions, rules, subagents and the guard hook still come from `adopt.py` or by hand | The other `adopt.py` options |
 
-If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.8.1`. Tags before the first release that includes the plugin do not have it.
+If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.9.0`. Tags before the first release that includes the plugin do not have it.
 
 The plugin passes `claude plugin validate`, and installs from GitHub and from a local folder. In a Claude Code 2.1.355 session, every skill was listed and the hook ran and returned the routing skill; see the [results record](COMPATIBILITY-TESTS.md#results-record). Whether Claude then loads the skills on matching tasks has not been tested yet; the [manual skill-selection test](COMPATIBILITY-TESTS.md#manual-skill-selection-test) checks it.
 

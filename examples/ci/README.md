@@ -20,7 +20,7 @@ Without `--profile` or `--require`, the command fails on everything that needs a
 
 1. Try the profile on your machine first, from the Agent Factory folder: `python scripts/health_check.py <project> --profile basic`. Lines marked `FAIL` would fail the build. Fix those, or pick another profile.
 2. Copy [`agent-factory-check.yml`](agent-factory-check.yml) to `.github/workflows/` in your project.
-3. Replace `REPLACE-WITH-A-COMMIT-SHA` with the full commit SHA of the Agent Factory version you adopted, and set the profile. `--profile` was added after version 0.8.1. With an older version the step fails with a usage error.
+3. Replace `REPLACE-WITH-A-COMMIT-SHA` with the full commit SHA of the Agent Factory version you adopted, and set the profile. `--profile` was added in version 0.9.0. With an older version the step fails with a usage error.
 4. Open a pull request and check that the job runs.
 5. In GitHub, make the job a required check for your main branch. Until you do, a failed check does not stop a merge.
 
