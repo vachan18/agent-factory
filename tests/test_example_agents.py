@@ -42,6 +42,17 @@ class ExampleAgentTests(unittest.TestCase):
                 self.assertNotIn("Agent", tools)
                 self.assertNotIn("TODO", path.read_text(encoding="utf-8"))
 
+    def test_preloaded_skills_are_found_in_a_project_and_in_the_plugin(self) -> None:
+        # Claude Code skips a name it cannot find without an error, and plugin skills have a prefix.
+        for path in self.agent_files():
+            text = path.read_text(encoding="utf-8").split("\n---", 1)[0]
+            names = re.findall(r"^  - (\S+)$", text, flags=re.MULTILINE)
+            bare = [name for name in names if ":" not in name]
+            with self.subTest(agent=path.name):
+                self.assertEqual(sorted(names), sorted([*bare, *(f"agent-factory:{name}" for name in bare)]))
+                for name in bare:
+                    self.assertTrue((ROOT / ".agents" / "skills" / name / "SKILL.md").is_file())
+
     def test_readme_lists_every_agent(self) -> None:
         readme = (AGENTS / "README.md").read_text(encoding="utf-8")
         listed = set(re.findall(r"^\| \[`([^`]+)`\]\(([^)]+)\)", readme, flags=re.MULTILINE))
