@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Report the health of a project's Agent Factory setup in one place.
+
+Runs the checks of check_updates.py and trace_check.py, and adds:
+- CLAUDE.md imports AGENTS.md, which Claude Code does not read by itself when a CLAUDE.md exists;
+- a skill copied for both Claude Code and Copilot is the same in both folders;
+- stage documents at the project root no longer hold their template's text;
+- the example guard hook, if installed, is registered, covers the tools that the example config
+  covers, and blocks when it cannot run.
+Each line is OK, NOTE (worth knowing) or ACTION (needs a change). It checks files only: it cannot
+tell whether an agent follows them. Reads only. Exit code 0 means nothing needs action, 1 means
+something does, 2 means a usage error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import re
+import sys
+from pathlib import Path
+
+from adopt import FACTORY_ROOT, HOOK_GUARD, HOOK_SETTINGS, RECORD_NAME, TEMPLATES, content_hash, factory_version, load_record
+from check_updates import EXPLANATIONS, NEEDS_ACTION, compare_known_paths, compare_recorded
+from trace_check import REQUIREMENTS, SPEC, TEMPLATE_TEXT, THREAT_MODEL, check_requirements, check_threats, read_document
+
+OK, NOTE, ACTION = "OK", "NOTE", "ACTION"
+Line = tuple[str, str]  # (OK, NOTE or ACTION, message)
+# One main document per lifecycle stage, in stage order.
+STAGE_DOCUMENTS = ("requirements", "specification", "context-map", "agent-execution", "test-evaluation", "security-threat-model")
+CODE = re.compile(r"^(```|~~~).*?^\1|`[^`\n]*`", re.DOTALL | re.MULTILINE)
+AGENTS_IMPORT = re.compile(r"(?<!\S)@\S*\bAGENTS\.md\b")
+SETTINGS_FILES = (HOOK_SETTINGS[1], ".claude/settings.local.json")
+
+
+def check_copies(target: Path) -> list[Line]:
+    try:
+        record = load_record(target)
+    except ValueError as error:
+        return [(ACTION, str(error))]
+    results = compare_known_paths(target) if record is None else compare_recorded(target, record["files"])
+    lines: list[Line] = []
+    if record is None and results:
+        lines.append((NOTE, f"No {RECORD_NAME}, so an edited copy cannot be told from an outdated one"))
+    for status, destination, _ in sorted(results):
+        if status != "UP TO DATE":
+            # DIFFERS means "cannot tell": it can be the project's own AGENTS.md, so it is only a note here.
+            action = status in NEEDS_ACTION and status != "DIFFERS"
+            lines.append((ACTION if action else NOTE, f"{status}: {destination} ({EXPLANATIONS[status]})"))
+    current = sum(status == "UP TO DATE" for status, _, _ in results)
+    if current:
+        lines.append((OK, f"{current} file(s) match Agent Factory {factory_version()}"))
+    return lines
+
+
+def check_instructions(target: Path) -> list[Line]:
+    if not (target / "AGENTS.md").is_file():
+        return []
+    lines: list[Line] = [(OK, "AGENTS.md is present")]
+    claude_files = [name for name in ("CLAUDE.md", ".claude/CLAUDE.md") if (target / name).is_file()]
+    if not claude_files:
+        return lines
+    try:
+        imported = any(
+            (target / name).samefile(target / "AGENTS.md") or AGENTS_IMPORT.search(CODE.sub("", read_document(target / name)))
+            for name in claude_files
+        )
+    except ValueError as error:
+        return [*lines, (ACTION, str(error))]
+    if imported:
+        lines.append((OK, f"{claude_files[0]} imports AGENTS.md"))
+    else:
+        lines.append((ACTION, f"{claude_files[0]} does not import AGENTS.md, so Claude Code may not read it. Add a line with @AGENTS.md"))
+    return lines
+
+
+def folder_hashes(folder: Path) -> dict[str, str]:
+    return {path.relative_to(folder).as_posix(): content_hash(path) for path in folder.rglob("*") if path.is_file()}
+
+
+def check_skills(target: Path) -> list[Line]:
+    claude, copilot = target / ".claude" / "skills", target / ".agents" / "skills"
+    names = [{path.parent.name for path in base.glob("*/SKILL.md")} for base in (claude, copilot)]
+    lines: list[Line] = [
+        (ACTION, f"{name} differs between .claude/skills and .agents/skills, so agents follow different versions")
+        for name in sorted(names[0] & names[1])
+        if folder_hashes(claude / name) != folder_hashes(copilot / name)
+    ]
+    if names[0] or names[1]:
+        lines.append((OK, f"{len(names[0])} skill(s) in .claude/skills, {len(names[1])} in .agents/skills"))
+    return lines
+
+
+def check_documents(target: Path) -> list[Line]:
+    lines: list[Line] = []
+    missing = []
+    for template, name in (TEMPLATES[key] for key in STAGE_DOCUMENTS):
+        if not (target / name).is_file():
+            missing.append(name)
+            continue
+        try:
+            text = read_document(target / name)
+        except ValueError as error:
+            lines.append((ACTION, str(error)))
+            continue
+        # Only the template's own placeholders count: other brackets are the project's text.
+        placeholders = dict.fromkeys(TEMPLATE_TEXT.findall(read_document(FACTORY_ROOT / template)))
+        left = [placeholder for placeholder in placeholders if placeholder in text]
+        if left:
+            more = f" and {len(left) - 1} more" if len(left) > 1 else ""
+            lines.append((ACTION, f"{name} still has template text ({left[0]}{more})"))
+        else:
+            lines.append((OK, f"{name} has no template text left"))
+    if missing:
+        lines.append((NOTE, f"Not present: {', '.join(missing)}. Small changes do not need every document"))
+    return lines
+
+
+def check_traceability(target: Path) -> list[Line]:
+    if not any((target / name).is_file() for name in (REQUIREMENTS, SPEC, THREAT_MODEL)):
+        return []
+    errors: list[str] = []
+    try:
+        requirements = check_requirements(target, errors)
+        threats = check_threats(target, errors)
+    except ValueError as error:
+        return [(ACTION, str(error))]
+    if errors:
+        return [(ACTION, error) for error in errors]
+    return [(OK, f"{requirements} requirement(s) and {threats} threat(s) checked, no gaps")]
+
+
+def guard_entries(settings: object) -> list[tuple[str, dict]]:
+    """(matcher, hook) for every PreToolUse hook that runs guard.py. The file is the project's: any shape is possible."""
+    hooks = settings.get("hooks") if isinstance(settings, dict) else None
+    groups = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
+    entries = []
+    for group in groups if isinstance(groups, list) else []:
+        members = group.get("hooks") if isinstance(group, dict) else None
+        for hook in members if isinstance(members, list) else []:
+            if isinstance(hook, dict) and "guard.py" in str(hook.get("command")):
+                entries.append((str(group.get("matcher") or "*"), hook))
+    return entries
+
+
+def covers(matcher: str, tool: str) -> bool:
+    if matcher == "*":
+        return True
+    try:
+        return bool(re.fullmatch(matcher, tool))
+    except re.error:
+        return False
+
+
+def check_guard(target: Path) -> list[Line]:
+    lines: list[Line] = []
+    entries: list[tuple[str, dict]] = []
+    denied: list[object] = []
+    for name in SETTINGS_FILES:
+        if not (target / name).is_file():
+            continue
+        try:
+            settings = json.loads(read_document(target / name))
+        except json.JSONDecodeError as error:
+            lines.append((ACTION, f"{name} is not valid JSON: {error}"))
+            continue
+        except ValueError as error:
+            lines.append((ACTION, str(error)))
+            continue
+        entries.extend(guard_entries(settings))
+        permissions = settings.get("permissions") if isinstance(settings, dict) else None
+        deny = permissions.get("deny") if isinstance(permissions, dict) else None
+        denied.extend(deny if isinstance(deny, list) else [])
+
+    guard = target / HOOK_GUARD[1]
+    if not guard.is_file():
+        if entries:
+            lines.append((ACTION, f"The settings run a guard hook, but {HOOK_GUARD[1]} does not exist"))
+        return lines
+    if not entries:
+        lines.append((ACTION, f"{HOOK_GUARD[1]} is installed, but no PreToolUse hook in {' or '.join(SETTINGS_FILES)} runs it, so it does not run"))
+        return lines
+
+    example = json.loads((FACTORY_ROOT / HOOK_SETTINGS[0]).read_text(encoding="utf-8"))
+    tools = example["hooks"]["PreToolUse"][0]["matcher"].split("|")
+    uncovered = [tool for tool in tools if not any(covers(matcher, tool) for matcher, _ in entries)]
+    if uncovered:
+        lines.append((ACTION, f"The guard hook's matcher does not cover {', '.join(uncovered)}"))
+    if any(hook.get("onFailure") != "block" for _, hook in entries):
+        lines.append((ACTION, 'The guard hook has no "onFailure": "block", so a call is allowed when the hook cannot run'))
+    if not lines:
+        lines.append((OK, "The guard hook is registered, covers the example's tools and blocks when it cannot run"))
+    if content_hash(guard) != content_hash(FACTORY_ROOT / HOOK_GUARD[0]):
+        lines.append((NOTE, f"{HOOK_GUARD[1]} differs from Agent Factory's: your edits or an older version. Compare them by hand"))
+    missing = [rule for rule in example["permissions"]["deny"] if rule not in denied]
+    if missing:
+        lines.append((NOTE, f"Deny rules in the example but not in your settings: {', '.join(missing)}"))
+    return lines
+
+
+SECTIONS = (
+    ("Copied files", check_copies, "no skills or instructions copied from Agent Factory"),
+    ("Instructions", check_instructions, "no AGENTS.md"),
+    ("Skills", check_skills, "no project skills"),
+    ("Documents", check_documents, ""),
+    ("Traceability", check_traceability, f"no {REQUIREMENTS}, {SPEC} or {THREAT_MODEL}"),
+    ("Guard hook", check_guard, "not installed"),
+)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Report the health of a project's Agent Factory setup: copied files, instructions, skills, "
+            "documents, traceability and the guard hook. Reads only; exits 1 when something needs action."
+        ),
+        epilog="Example: python scripts/health_check.py C:\\work\\my-app",
+    )
+    parser.add_argument("target", type=Path, help="existing project directory")
+    args = parser.parse_args(argv)
+
+    target = args.target.expanduser().resolve()
+    if not target.is_dir():
+        parser.error("target must be an existing project directory")
+
+    # The report quotes project text, which a Windows console encoding may not have characters for.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")
+
+    sections = [(title, check(target), empty) for title, check, empty in SECTIONS]
+    # Documents always notes the missing ones, so that note alone does not mean Agent Factory is used.
+    if not any(status != NOTE for _, lines, _ in sections for status, _ in lines):
+        print(f"Nothing to check: no Agent Factory files found in {target}.")
+        return 0
+
+    print(f"Agent Factory health check of {target}")
+    counts = {OK: 0, NOTE: 0, ACTION: 0}
+    for title, lines, empty in sections:
+        print(f"\n{title}")
+        if not lines:
+            print(f"  -       Nothing to check: {empty}")
+        for status, message in lines:
+            counts[status] += 1
+            print(f"  {status:<6}  {message}")
+    print(f"\nSummary: {counts[ACTION]} need action, {counts[NOTE]} note(s), {counts[OK]} ok.")
+    return 1 if counts[ACTION] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
