@@ -27,6 +27,12 @@ class ExampleWorkflowTests(unittest.TestCase):
         self.assertEqual(self.text.count("persist-credentials: false"), self.text.count("actions/checkout@"))
         self.assertNotIn("pull_request_target", self.text)
 
+    def test_the_project_is_checked_out_with_its_history(self) -> None:
+        # drift_check.py needs it to see deleted and renamed files.
+        project_step = self.text.split("- name: ")[1]
+        self.assertIn("path: project", project_step)
+        self.assertIn("fetch-depth: 0", project_step)
+
     def test_the_command_runs_in_the_layout_the_workflow_creates(self) -> None:
         command = re.findall(r"^\s+run: python (.+)$", self.text, re.MULTILINE)
         self.assertEqual(len(command), 1)

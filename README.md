@@ -60,7 +60,7 @@ The stages are not a waterfall: findings from tests, security reviews or product
 - **[10 templates](docs/GETTING-STARTED.md#templates)** for requirements, designs, plans, tests, security and decisions.
 - **[Agent instructions](instructions/)** that set ground rules for Claude Code and Copilot.
 - **[Examples](examples/)**: guard hooks that block risky commands, subagents, rules for specific file types, and a CI check.
-- **[Scripts](docs/GETTING-STARTED.md#whats-in-this-repository)** to copy files in, find and apply updates, check that requirements and threats are followed through, and report on the health of your setup.
+- **[Scripts](docs/GETTING-STARTED.md#whats-in-this-repository)** to copy files in, find and apply updates, check that requirements and threats are followed through, find documents that name missing files, and report on the health of your setup.
 
 ## What it does not do
 
