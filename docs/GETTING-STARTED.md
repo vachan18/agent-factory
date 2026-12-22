@@ -206,7 +206,7 @@ Choose one way per project:
 
 If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.7.0`. Tags before the first release that includes the plugin do not have it.
 
-The plugin passes `claude plugin validate` and installs from a local folder. In a Claude Code 2.1.355 session, every skill was listed and the hook ran and returned the routing skill; see the [results record](COMPATIBILITY-TESTS.md#results-record). Installing from GitHub, and whether Claude then loads the skills on matching tasks, have not been tested yet.
+The plugin passes `claude plugin validate`, and installs from GitHub and from a local folder. In a Claude Code 2.1.355 session, every skill was listed and the hook ran and returned the routing skill; see the [results record](COMPATIBILITY-TESTS.md#results-record). Whether Claude then loads the skills on matching tasks has not been tested yet.
 
 ## What it does not do
 
