@@ -151,6 +151,26 @@ Agent Factory is built to sit alongside what you already have:
 
 The full checklist is in [adoption guidance](ADOPTION.md).
 
+## Using Claude Code
+
+Agent Factory has a few extras for Claude Code. Some are enforced by Claude Code; the others only guide the model. Know which is which before you rely on one.
+
+| Piece | What it is for | How to add it | Enforced? |
+|---|---|---|---|
+| `CLAUDE.md` | Project instructions loaded in every session | `--agent claude-code --instructions` | No, guidance |
+| Skills | Workflows Claude loads when a task matches | `--agent claude-code --skills <names>`, into `.claude/skills/` | No, guidance. Optional fields such as `allowed-tools` are described in the [skills README](../.agents/skills/README.md#frontmatter-fields) |
+| [Path-scoped rules](../examples/rules/) | Instructions loaded only when Claude works on matching files, such as tests or CI workflows | `--rules <names>`, into `.claude/rules/`. Change their `paths` to fit your project | No, guidance |
+| [Subagents](../examples/agents/) | Separate agents with their own context and tools, such as a read-only reviewer | Copy an example to `.claude/agents/`, or design your own with `--templates subagent` | The `tools` list is enforced; the prompt is not |
+| [Guard hook and deny rules](../examples/hooks/) | Blocks destructive commands, secret files and changes to the hook config | `--agent claude-code --hooks` | Yes, within the limits in its README |
+
+For example, to add the instructions, one skill, the guard hook and the testing rule in one step:
+
+```text
+python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructions --skills code-review --hooks --rules testing --apply
+```
+
+Each piece has a README with its limits. The guard hook and skill loading have been tested in a live Claude Code session; see [compatibility tests](COMPATIBILITY-TESTS.md). The deny rules, path-scoped rules and example subagents have not.
+
 ## What it does not do
 
 - **It is guidance, not enforcement.** An instruction such as "ask before deleting files" makes the agent more likely to ask, but it can't technically stop it. For things that must never happen, use real controls: branch protection, required reviews, CI checks, and the agent's own permission settings. The [example hooks](../examples/hooks/) show how to turn a few of these rules into checks the agent cannot skip.
