@@ -2,8 +2,8 @@
 
 | Stage | Inputs | Primary outputs | Review / exit gate | Downstream consumers |
 |---|---|---|---|---|
-| 1. Requirements | User needs, business goals, constraints | `requirements.md`, success measures, open questions | Stakeholder confirms scope, priority, testability, and unresolved decisions | Product, design, architecture, security, evaluation |
-| 2. Specification | Approved requirements, codebase/platform evidence | `spec.md`, ADRs, contracts, acceptance criteria | Owners review architecture, interfaces, data, identity, operations, and risks | Implementation, testing, security, operations |
+| 1. Requirements | User needs, business goals, constraints | `requirements.md`, success measures, open questions, go / no-go decision | Stakeholder confirms scope, priority, testability, and unresolved decisions; a named owner records GO, CONDITIONAL GO, NO-GO or DEFER | Product, design, architecture, security, evaluation |
+| 2. Specification | Approved requirements with a GO or CONDITIONAL GO decision, codebase/platform evidence | `spec.md`, ADRs, contracts, acceptance criteria | Owners review architecture, interfaces, data, identity, operations, and risks | Implementation, testing, security, operations |
 | 3. Context engineering | Current project docs/code/decisions and task | `context-map.md`, selected task context, handoff | Another agent can reconstruct task, sources of truth, constraints, and checks | All agents and reviewers |
 | 4. Agentic development / harness | Specification, task, permissions, context | `agent-execution.md`, implementation plan, code/config changes, verification report | Scope and permissions respected; required checks and human approvals completed | Review, testing, release |
 | 5. Testing and evaluation | Acceptance criteria, code, evaluation data | `test-evaluation.md`, test/eval evidence, regression records | Defined thresholds met; failures and limitations visible; release owner approves | Product owners, developers, operations |

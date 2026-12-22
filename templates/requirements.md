@@ -80,3 +80,28 @@ For each applicable quality, state a measurable threshold, conditions, and measu
 | Role/name | Decision | Date | Notes |
 |---|---|---|---|
 | | Approve / Request changes | | |
+
+## 11. Go / no-go decision
+
+Approving this document says the requirements are right. This section records whether to build it. A named person decides. An agent can answer the questions with evidence, but it leaves the decision blank.
+
+| Question | Answer and evidence |
+|---|---|
+| Is the problem worth solving now? (sections 1 and 8) | |
+| Can it be built with the people, time and technology available? What are the biggest unknowns? | |
+| Are the security, privacy and AI risks acceptable, or can they be controlled? (section 7) | |
+| Does any open question in section 9 block design? | |
+| What happens if it is not built? | |
+
+| Decision | Decided by | Date | Reason |
+|---|---|---|---|
+| GO / CONDITIONAL GO / NO-GO / DEFER | | | |
+
+- **GO:** start the specification (stage 2).
+- **CONDITIONAL GO:** start stage 2, and meet each condition below by its date. If one is missed, make this decision again.
+- **NO-GO:** stop. Record the reason, so the idea is not reopened without new evidence.
+- **DEFER:** not now. Record the date or event that would bring it back.
+
+| Condition (CONDITIONAL GO only) | Owner | Must be met by |
+|---|---|---|
+| | | |

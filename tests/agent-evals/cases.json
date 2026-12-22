@@ -45,7 +45,8 @@
         {"label": "out of scope", "file": "requirements.md", "pattern": "out[ -]of[ -]scope"},
         {"label": "open questions", "file": "requirements.md", "pattern": "open question"},
         {"label": "acceptance checks", "file": "requirements.md", "pattern": "acceptance"},
-        {"label": "measurable success", "file": "requirements.md", "pattern": "success|metric|measur"}
+        {"label": "measurable success", "file": "requirements.md", "pattern": "success|metric|measur"},
+        {"label": "go / no-go decision", "file": "requirements.md", "pattern": "no[ -]?go"}
       ]
     },
     {

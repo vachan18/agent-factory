@@ -22,13 +22,13 @@ This lifecycle gives AI agents and human stakeholders shared stages, artifacts, 
 
 **Artifact:** Project `requirements.md`, based on `templates/requirements.md`.
 
-**Gate:** A stakeholder confirms the problem, users, scope, priorities, constraints, success measures, and unresolved questions. Requirements are testable or explicitly marked as discovery work.
+**Gate:** A stakeholder confirms the problem, users, scope, priorities, constraints, success measures, and unresolved questions. Requirements are testable or explicitly marked as discovery work. A named owner records a go / no-go decision (GO, CONDITIONAL GO, NO-GO or DEFER) with the reason, in section 11 of the requirements template. Stage 2 starts only after GO or CONDITIONAL GO.
 
 ## Stage 2 — Specification-driven design
 
 **Purpose:** Define a design that is specific enough to guide implementation and verification before code is delegated.
 
-**Inputs:** Approved requirements, existing architecture/code, platform constraints, and relevant domain knowledge.
+**Inputs:** Approved requirements with a GO or CONDITIONAL GO decision, existing architecture/code, platform constraints, and relevant domain knowledge.
 
 **Activities:** Select architecture and record alternatives/trade-offs; define components and trust boundaries; specify data entities/schema and lifecycle; define API/event contracts and errors; describe identity and authorization; address scalability, availability, observability, privacy, security, and migrations; derive acceptance criteria and test cases.
 
