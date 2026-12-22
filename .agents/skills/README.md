@@ -6,6 +6,8 @@ This library uses the open `SKILL.md` folder pattern. Product discovery differs:
 
 Every skill needs `##` sections named `When to use`, `Example`, and `Done when`, plus a boundaries section whose heading contains "Boundaries" or "safety". Headings inside code blocks do not count. `scripts/validate.py` fails when one is missing.
 
+Keep each `SKILL.md` to 20,000 bytes or less, about 5,000 tokens; `scripts/validate.py` fails above that. After compaction, Claude Code keeps only the first 5,000 tokens of a loaded skill, so the end of a longer one, where its boundaries are, can be lost. Move long reference material to a separate file in the skill's folder.
+
 Skills that mention factory templates include a standalone output fallback. Use a template only when it is available in the current project or factory checkout. Discovery and automatic selection are best-effort; do not treat a skill as a mandatory policy gate.
 
 Skills in this library:

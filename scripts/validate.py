@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 SKILL_INDEX_PATTERN = re.compile(r"^- `([^`]+)`\s*$")
 REQUIRED_SKILL_SECTIONS = ("When to use", "Example", "Done when")
+# After compaction, Claude Code keeps only the first 5,000 tokens of a loaded skill, and the Agent
+# Skills specification recommends the same maximum. 4 bytes per token is an estimate.
+SKILL_SIZE_LIMIT = 20_000
 USES_KEY = re.compile(r"(?:^\s*(?:-\s+)?|[{,]\s*)uses:(.*)$")
 EMPTY_OR_BLOCK_VALUE = re.compile(r"^\s*(?:[|>][-+0-9]*)?\s*(?:#.*)?$")
 ACTION_VALUE = re.compile(r"""^\s*['"]?([^'"\s#,}]+)""")
@@ -207,8 +210,17 @@ def validate_skills(errors: list[str]) -> None:
 
     names = []
     for skill_file in skill_files:
-        lines = skill_file.read_text(encoding="utf-8").splitlines()
+        # Reading as text turns CRLF into LF, so a Windows checkout measures the same size.
+        text = skill_file.read_text(encoding="utf-8")
+        lines = text.splitlines()
         relative = skill_file.relative_to(ROOT)
+        size = len(text.encode("utf-8"))
+        if size > SKILL_SIZE_LIMIT:
+            errors.append(
+                f"{relative}: {size:,} bytes is over the {SKILL_SIZE_LIMIT:,}-byte limit (about "
+                "5,000 tokens). After compaction Claude Code can drop the rest; move detail to a "
+                "separate file in the skill's folder."
+            )
         if len(lines) < 3 or lines[0].strip() != "---":
             errors.append(f"{relative}: missing YAML frontmatter opening delimiter.")
             continue

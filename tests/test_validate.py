@@ -205,6 +205,36 @@ class ValidateTests(unittest.TestCase):
 
                 self.assertTrue(any(expected in error for error in errors), errors)
 
+    def write_skill_of_size(self, size: int, newline: str = "\n") -> None:
+        """A valid skill whose text is `size` bytes long with LF line endings."""
+        self.write_skill("demo", "name: demo\ndescription: Demo skill.")
+        path = self.root / ".agents" / "skills" / "demo" / "SKILL.md"
+        text = path.read_text(encoding="utf-8")
+        # Two-byte characters, so counting characters instead of bytes would be caught.
+        missing = size - len(text.encode("utf-8"))
+        text += "\u00e9" * (missing // 2) + "x" * (missing % 2)
+        path.write_bytes(text.replace("\n", newline).encode("utf-8"))
+
+    def test_skill_at_the_size_limit_passes(self) -> None:
+        self.write_skill_of_size(20_000)
+
+        self.assertEqual(self.skill_errors(), [])
+
+    def test_skill_over_the_size_limit_is_reported(self) -> None:
+        self.write_skill_of_size(20_001)
+
+        errors = self.skill_errors()
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("demo", errors[0])
+        self.assertIn("20,001 bytes", errors[0])
+        self.assertIn("20,000", errors[0])
+
+    def test_windows_line_endings_do_not_count_toward_the_size(self) -> None:
+        self.write_skill_of_size(20_000, newline="\r\n")
+
+        self.assertEqual(self.skill_errors(), [])
+
     def test_name_must_match_directory(self) -> None:
         self.write_skill("demo", "name: other\ndescription: Does a thing.")
 
