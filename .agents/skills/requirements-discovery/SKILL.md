@@ -17,6 +17,23 @@ Do not use it for small changes whose behavior is already clear, such as a bug f
 
 User or stakeholder request, available product evidence, project context, known constraints, and the requirements template when available.
 
+## Choose the path first
+
+Match the effort to the request. Look at the relevant code or product first, then pick one path, and tell the user which one and why in a sentence. They can change it.
+
+| Path | When | What you produce |
+|---|---|---|
+| **Direct** | The behavior is clear, or one question makes it clear; the change is in one place and easy to undo | No document. State your understanding and how you will check it, then do the work. |
+| **Short** | A bounded change to something that exists, with a few behaviors to agree on | A note of about a page, in the reply or the issue: problem, behaviors with acceptance checks, out of scope, open questions. The user's confirmation is the go decision. |
+| **Full** | A new product, workflow, or user group; several teams or stakeholders; or any risk listed below | The full workflow below, with the requirements document and the go / no-go section. |
+
+- **Risk outranks size.** Take the full path, even for a one-line change, if it affects personal or sensitive data, access rights, money, legal or safety duties, or decisions about people, or if it cannot be undone.
+- **Split first.** If the request holds several independent projects, list them and agree which one to start with.
+- **Move up when you learn more.** If a small request turns out to touch a listed risk or another team, say so and change to the larger path.
+- If the user asks for a requirements document, or the project requires one, write it, whatever the size.
+
+On the short path, use steps 1 to 3 and 6. If a real design choice remains afterwards, continue with `specification-design`.
+
 ## Workflow
 
 1. Identify the problem, user groups, current workflow, desired outcome, and evidence. Ask focused questions when missing information changes scope, risk, or behavior.
@@ -29,6 +46,19 @@ User or stakeholder request, available product evidence, project context, known 
 8. Present the draft for stakeholder review; do not mark it approved or record a decision on the stakeholder's behalf.
 
 ## Example
+
+Choosing a path:
+
+```text
+Request: "People keep overwriting their exports. Can we fix that?"
+Path: short. It changes one existing feature, touches no sensitive data, and is
+      easy to undo, but the new file name needs agreeing.
+Problem: every export is saved as data.csv, so a new one replaces the last.
+Behavior: the file name includes the date and time, such as orders-20260302-1415.csv.
+Check: two exports one minute apart leave two files.
+Out of scope: choosing the folder; other file formats.
+Open question: local time or UTC? Suggest local; you decide.
+```
 
 Weak requirement, which mixes a solution with an unmeasurable goal:
 
@@ -49,7 +79,9 @@ Note: caching is one possible design; the choice belongs in the specification.
 
 ## Output
 
-Use `templates/requirements.md` when it is available in the current project or Agent Factory checkout. Do not assume the template is installed alongside this skill.
+On the direct and short paths, produce only what the path table says.
+
+On the full path, use `templates/requirements.md` when it is available in the current project or Agent Factory checkout. Do not assume the template is installed alongside this skill.
 
 If the template is unavailable, produce a reviewable requirements document with:
 
@@ -66,6 +98,8 @@ If the template is unavailable, produce a reviewable requirements document with:
 Include a concise list of decisions needed to proceed. Mark unknowns instead of inventing facts.
 
 ## Done when
+
+On every path, the user knows which path you chose and why, and no listed risk was handled on a smaller one. On the short path, the user has confirmed the behaviors, their acceptance checks, and what is out of scope. On the full path:
 
 - Each functional requirement describes observable behavior and has an acceptance check.
 - Each non-functional requirement has a number, the conditions it applies under, and how it is measured, or is marked as discovery work.
