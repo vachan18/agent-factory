@@ -42,6 +42,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: an implementer, a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
+| [`examples/ci/`](../examples/ci/) | An example GitHub workflow that fails a pull request when the project's Agent Factory setup breaks the rules you pick |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)
@@ -111,7 +112,7 @@ Run this from the `agent-factory` folder at any time. It only reads your project
 python scripts/health_check.py C:\path\to\your-project
 ```
 
-Each line is `OK`, `NOTE` (worth knowing) or `ACTION` (needs a change). It reports, for example, an outdated skill, a `CLAUDE.md` that does not import `AGENTS.md`, different copies of a skill for Claude Code and Copilot, a document that still has template text, a requirement without a test, or a guard hook that is installed but not registered. A template you just copied shows as `ACTION` until you fill it in. The command exits with code 1 when anything needs action, so a script or CI job can use it. It checks files only; it cannot tell whether an agent follows them.
+Each line is `OK`, `NOTE` (worth knowing) or `ACTION` (needs a change). It reports, for example, an outdated skill, a `CLAUDE.md` that does not import `AGENTS.md`, different copies of a skill for Claude Code and Copilot, a document that still has template text, a requirement without a test, or a guard hook that is installed but not registered. A template you just copied shows as `ACTION` until you fill it in. The command exits with code 1 when anything needs action, so a script or CI job can use it. To choose which findings fail a build, use `--profile basic`, `standard` or `strict`; the [example CI check](../examples/ci/) explains them and has a GitHub workflow to copy. The command checks files only; it cannot tell whether an agent follows them.
 
 A copied file that differs from Agent Factory when there is no `.agent-factory.json` is a `NOTE` here, because it may be your own file. `check_updates.py` counts it as needing action.
 
