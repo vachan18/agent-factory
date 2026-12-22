@@ -1,0 +1,36 @@
+# Example GitHub Actions workflow: fail a pull request when the project's Agent Factory setup is
+# broken. Copy it to .github/workflows/ and change the two marked lines. See README.md.
+name: Agent Factory check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  agent-factory:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: project
+          persist-credentials: false
+      - name: Check out Agent Factory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vachan18/agent-factory
+          # CHANGE: the full commit SHA of the Agent Factory version you adopted.
+          ref: REPLACE-WITH-A-COMMIT-SHA
+          path: agent-factory
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check the setup
+        # CHANGE: the profile (basic, standard or strict). Add --require for more files.
+        run: python agent-factory/scripts/health_check.py project --profile basic

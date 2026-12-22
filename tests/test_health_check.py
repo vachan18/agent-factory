@@ -36,9 +36,9 @@ class HealthCheckCliTests(unittest.TestCase):
     def read(self, name: str) -> str:
         return (self.target / name).read_text(encoding="utf-8")
 
-    def check(self, code: int) -> str:
+    def check(self, code: int, *arguments: str) -> str:
         result = subprocess.run(
-            [sys.executable, str(HEALTH), str(self.target)], capture_output=True, text=True, check=False
+            [sys.executable, str(HEALTH), str(self.target), *arguments], capture_output=True, text=True, check=False
         )
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout
@@ -188,6 +188,55 @@ class HealthCheckCliTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("existing project directory", result.stderr)
+
+    def test_basic_profile_fails_on_setup_problems_only(self) -> None:
+        self.adopt("--agent", "claude-code", "--instructions", "--templates", "requirements")
+        self.check(1)
+        output = self.check(0, "--profile", "basic")
+        self.assert_action(output, "requirements.md still has template text")
+        self.assertNotIn("FAIL", output)
+        self.assertIn("Result: passed the basic profile", output)
+        self.write("CLAUDE.md", "my own\n")
+        output = self.check(1, "--profile", "basic")
+        self.assertIn("  FAIL    CLAUDE.md does not import AGENTS.md", output)
+        self.assertIn("Result: failed the basic profile", output)
+
+    def test_standard_profile_fails_on_documents_and_requires_the_main_ones(self) -> None:
+        self.write("AGENTS.md", "rules\n")
+        output = self.check(1, "--profile", "standard")
+        for name in ("requirements.md", "spec.md"):
+            self.assertIn(f"  FAIL    {name} is required but not present", output)
+        self.write("requirements.md", "| ID | Requirement |\n|---|---|\n| REQ-001 | Users sign in. |\n")
+        spec = (
+            "DES-001 Use sessions.\n\n| Requirement | Design | Criterion | Test |\n|---|---|---|---|\n"
+            "| REQ-001 | DES-001 | AC-001 | {test} |\n"
+        )
+        self.write("spec.md", spec.format(test="TEST-001"))
+        self.check(0, "--profile", "standard")
+        self.write("spec.md", spec.format(test=""))
+        self.assertIn("  FAIL    REQ-001 in spec.md has no TEST", self.check(1, "--profile", "standard"))
+
+    def test_strict_profile_requires_every_document_and_the_guard(self) -> None:
+        output = self.check(1, "--profile", "strict")
+        for name in ("AGENTS.md", "requirements.md", "spec.md", "context-map.md", "agent-execution.md",
+                     "test-evaluation.md", "security-threat-model.md", ".claude/hooks/guard.py"):
+            with self.subTest(name=name):
+                self.assertIn(f"  FAIL    {name} is required but not present", output)
+
+    def test_profile_does_not_pass_an_empty_project(self) -> None:
+        self.assertIn("AGENTS.md is required but not present", self.check(1, "--profile", "basic"))
+
+    def test_require_adds_to_a_profile_or_to_the_default(self) -> None:
+        self.write("AGENTS.md", "rules\n")
+        self.check(0, "--profile", "basic")
+        output = self.check(1, "--profile", "basic", "--require", "security-threat-model")
+        self.assertIn("  FAIL    security-threat-model.md is required but not present", output)
+        self.assertIn("Result: failed the basic profile", output)
+        self.assertIn(".claude/hooks/guard.py is required", self.check(1, "--require", "guard-hook"))
+        self.assertIn("  OK      AGENTS.md is required and present", self.check(0, "--require", "instructions"))
+
+    def test_unknown_profile_is_a_usage_error(self) -> None:
+        self.check(2, "--profile", "extreme")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,10 @@ Runs the checks of check_updates.py and trace_check.py, and adds:
 Each line is OK, NOTE (worth knowing) or ACTION (needs a change). It checks files only: it cannot
 tell whether an agent follows them. Reads only. Exit code 0 means nothing needs action, 1 means
 something does, 2 means a usage error.
+
+For CI, --profile picks which findings fail the run and which files must exist, and --require adds
+files. Findings that fail the run are then shown as FAIL, and other ACTION lines do not change the
+exit code.
 """
 
 from __future__ import annotations
@@ -25,8 +29,8 @@ from adopt import FACTORY_ROOT, HOOK_GUARD, HOOK_SETTINGS, RECORD_NAME, TEMPLATE
 from check_updates import EXPLANATIONS, NEEDS_ACTION, compare_known_paths, compare_recorded
 from trace_check import REQUIREMENTS, SPEC, TEMPLATE_TEXT, THREAT_MODEL, check_requirements, check_threats, read_document
 
-OK, NOTE, ACTION = "OK", "NOTE", "ACTION"
-Line = tuple[str, str]  # (OK, NOTE or ACTION, message)
+OK, NOTE, ACTION, FAIL = "OK", "NOTE", "ACTION", "FAIL"
+Line = tuple[str, str]  # (OK, NOTE or ACTION, message); main() turns an ACTION into FAIL for a profile
 # One main document per lifecycle stage, in stage order.
 STAGE_DOCUMENTS = ("requirements", "specification", "context-map", "agent-execution", "test-evaluation", "security-threat-model")
 CODE = re.compile(r"^(```|~~~).*?^\1|`[^`\n]*`", re.DOTALL | re.MULTILINE)
@@ -207,6 +211,28 @@ SECTIONS = (
     ("Traceability", check_traceability, f"no {REQUIREMENTS}, {SPEC} or {THREAT_MODEL}"),
     ("Guard hook", check_guard, "not installed"),
 )
+ALL_AREAS = tuple(title for title, _, _ in SECTIONS)
+REQUIRABLE = {
+    "instructions": "AGENTS.md",
+    **{key: TEMPLATES[key][1] for key in STAGE_DOCUMENTS},
+    "guard-hook": HOOK_GUARD[1],
+}
+# Profile: (areas whose ACTION lines fail the run, files that must exist).
+PROFILES = {
+    "basic": (("Copied files", "Instructions", "Skills", "Guard hook"), ("instructions",)),
+    "standard": (ALL_AREAS, ("instructions", "requirements", "specification")),
+    "strict": (ALL_AREAS, tuple(REQUIRABLE)),
+}
+
+
+def check_required(target: Path, names: list[str]) -> list[Line]:
+    lines: list[Line] = []
+    for file_name in (REQUIRABLE[name] for name in names):
+        if (target / file_name).is_file():
+            lines.append((OK, f"{file_name} is required and present"))
+        else:
+            lines.append((ACTION, f"{file_name} is required but not present"))
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -218,6 +244,22 @@ def main(argv: list[str] | None = None) -> int:
         epilog="Example: python scripts/health_check.py C:\\work\\my-app",
     )
     parser.add_argument("target", type=Path, help="existing project directory")
+    parser.add_argument(
+        "--profile",
+        choices=PROFILES,
+        help=(
+            "for CI: basic fails on setup problems, standard also on document and traceability gaps "
+            "and needs requirements.md and spec.md, strict needs every stage document and the guard hook"
+        ),
+    )
+    parser.add_argument(
+        "--require",
+        nargs="+",
+        choices=REQUIRABLE,
+        default=[],
+        metavar="ITEM",
+        help=f"fail when one of these is missing: {', '.join(REQUIRABLE)}",
+    )
     args = parser.parse_args(argv)
 
     target = args.target.expanduser().resolve()
@@ -228,23 +270,37 @@ def main(argv: list[str] | None = None) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="replace")
 
+    enforcing = bool(args.profile or args.require)
+    areas, profile_items = PROFILES[args.profile] if args.profile else (ALL_AREAS, ())
+    required = list(dict.fromkeys([*profile_items, *args.require]))
+
     sections = [(title, check(target), empty) for title, check, empty in SECTIONS]
     # Documents always notes the missing ones, so that note alone does not mean Agent Factory is used.
-    if not any(status != NOTE for _, lines, _ in sections for status, _ in lines):
+    if not required and not any(status != NOTE for _, lines, _ in sections for status, _ in lines):
         print(f"Nothing to check: no Agent Factory files found in {target}.")
         return 0
 
     print(f"Agent Factory health check of {target}")
-    counts = {OK: 0, NOTE: 0, ACTION: 0}
+    if required:
+        sections.append(("Required files", check_required(target, required), ""))
+        areas = (*areas, "Required files")
+    counts = {OK: 0, NOTE: 0, ACTION: 0, FAIL: 0}
     for title, lines, empty in sections:
         print(f"\n{title}")
         if not lines:
             print(f"  -       Nothing to check: {empty}")
         for status, message in lines:
+            if enforcing and status == ACTION and title in areas:
+                status = FAIL
             counts[status] += 1
             print(f"  {status:<6}  {message}")
-    print(f"\nSummary: {counts[ACTION]} need action, {counts[NOTE]} note(s), {counts[OK]} ok.")
-    return 1 if counts[ACTION] else 0
+    if not enforcing:
+        print(f"\nSummary: {counts[ACTION]} need action, {counts[NOTE]} note(s), {counts[OK]} ok.")
+        return 1 if counts[ACTION] else 0
+    print(f"\nSummary: {counts[FAIL]} failed, {counts[ACTION]} need action, {counts[NOTE]} note(s), {counts[OK]} ok.")
+    checked = f"the {args.profile} profile" if args.profile else "the required checks"
+    print(f"Result: {'failed' if counts[FAIL] else 'passed'} {checked}.")
+    return 1 if counts[FAIL] else 0
 
 
 if __name__ == "__main__":
