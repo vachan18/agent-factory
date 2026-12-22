@@ -136,7 +136,7 @@ When you're done, delete the scratch project: `Remove-Item -Recurse -Force $test
 
 ## Live test of the example guard hooks
 
-The [example guard hooks](../examples/hooks/) have only been tested by piping JSON into `guard.py`. These steps check them inside real agent sessions: Claude Code, Copilot in VS Code and Copilot CLI. They answer four questions:
+The [example guard hooks](../examples/hooks/) are tested automatically by piping JSON into `guard.py` and by running the commands from both configs in a shell (`tests/test_guard_integration.py`). Neither starts an agent. These steps check them inside real agent sessions: Claude Code, Copilot in VS Code and Copilot CLI. They answer four questions:
 
 - Does each agent block the call, and does it show you the guard's reason?
 - Does the agent use the reason, for example by asking you instead of trying another way?

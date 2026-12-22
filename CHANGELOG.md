@@ -7,10 +7,16 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Added
 
 - `scripts/health_check.py` reports on a project's whole Agent Factory setup in one read-only run. It combines `check_updates.py` and `trace_check.py`, and adds checks that `CLAUDE.md` imports `AGENTS.md`, that a skill is the same for Claude Code and Copilot, that stage documents have no template text left, and that an installed guard hook is registered, covers the example's tools and blocks when it cannot run. It exits 1 when something needs action.
+- `tests/test_guard_integration.py` runs the hook commands from the example Claude Code and Copilot configs in a real shell: from a subfolder, in a project path with a space and an accent, with raw UTF-8 input, and with a missing `guard.py` or `python`. It starts no agent; the live tests in Copilot are still to do.
 
 ### Changed
 
 - The README is shorter: a banner that shows how Agent Factory works, who it helps, a quick start for the plugin and for `adopt.py`, what is included, and its limits. The steps for using the skills while working on this repository moved to `CONTRIBUTING.md`.
+
+### Fixed
+
+- The example guard hook now blocks a destructive command that continues on the next line with `\` or a backtick, and `git clean --force`. Before, only the one-line form and `-f` were blocked.
+- The guard reads its input and writes its reason as UTF-8 whatever encoding Python uses, and accepts a byte order mark. Before, with `PYTHONIOENCODING` set to another encoding, an ordinary edit with a curly quote was blocked. Installed copies are not updated by `update_adopted.py`; copy the new `guard.py` by hand.
 
 ## 0.8.1 - 2026-12-22
 
