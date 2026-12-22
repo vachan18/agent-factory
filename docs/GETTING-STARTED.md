@@ -39,7 +39,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, requirements still holding template text, non-functional requirements without a target, and threats without a control or owner |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
-| [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: a reviewer, a verifier and a researcher |
+| [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: an implementer, a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
@@ -118,6 +118,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
 | `specification-design` | Need to design a feature before building it. |
 | `implementation-planning` | Have an approved design or issue and want small, test-first build tasks that another agent or person can follow. |
+| `subagent-driven-development` | Have an approved plan with several tasks and want a fresh subagent to build each one, with a review after every task. |
 | `test-driven-development` | Add a feature, change behavior, or write a bug fix, and want each change driven by a test you saw fail first. |
 | `api-design` | Add or change an endpoint, RPC method, or event. |
 | `database-design` | Change tables, columns, indexes, or migrations. |

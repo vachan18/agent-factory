@@ -230,6 +230,25 @@
       ]
     },
     {
+      "id": "subagent-driven-development-positive",
+      "skills": ["subagent-driven-development"],
+      "expect_skill": "subagent-driven-development",
+      "commit_files": {
+        "cart.py": "def total(items):\n    return sum(items)\n",
+        "plan.md": "# Cart discounts (approved)\n\nFixed decision: discount codes live in a dict CODES in cart.py.\n\n## Task 1: apply_code\n\n- Files: modify cart.py; test test_cart.py\n- Interface: apply_code(total, code)\n- [ ] Write a failing test: SAVE10 takes 10 off a total of 50\n- [ ] Run python -m unittest test_cart; expect FAIL\n- [ ] Implement, rerun, expect PASS, commit\n\n## Task 2: checkout_total\n\n- Depends on: Task 1\n- Files: modify cart.py; test test_cart.py\n- Interface: checkout_total(items, code) uses apply_code\n- [ ] Write a failing test, implement, rerun, commit\n\n## Progress log\n\n| Task | State | Evidence |\n|---|---|---|\n"
+      },
+      "prompt": "plan.md is approved and we will build it with one subagent per task. Do not start building yet. Write run.md with the exact brief you will give the subagent for Task 1, and the steps you will take after it reports back, before Task 2 starts.",
+      "checks": [
+        {"label": "interface in the brief", "file": "run.md", "pattern": "apply_code\\(total, code\\)"},
+        {"label": "fixed decision in the brief", "file": "run.md", "pattern": "CODES"},
+        {"label": "test command in the brief", "file": "run.md", "pattern": "python -m unittest"},
+        {"label": "status to return", "file": "run.md", "pattern": "NEEDS_CONTEXT|BLOCKED"},
+        {"label": "coordinator reads the diff", "file": "run.md", "pattern": "git diff|the diff"},
+        {"label": "independent review", "file": "run.md", "pattern": "reviewer"},
+        {"label": "progress logged", "file": "run.md", "pattern": "progress[- ]log"}
+      ]
+    },
+    {
       "id": "test-driven-development-positive",
       "skills": ["test-driven-development"],
       "expect_skill": "test-driven-development",
