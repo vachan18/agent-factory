@@ -110,6 +110,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 |---|---|
 | `karpathy-guidelines` | Write, fix, refactor, or review any code. A good default for everyone. |
 | `debugging` | Have a failing test, crash, error, or behavior that isn't what you expected. |
+| `verification-before-completion` | Are about to say work is done, fixed, or passing, or to commit or open a pull request. It asks for a fresh check and its real output first. |
 | `pr-ticket-quality` | Create issues or tickets, or write pull request descriptions. |
 | `code-review` | Review a diff, branch, or pull request before it is merged. |
 | `release` | Prepare, tag, publish, or deploy a new version. |
@@ -174,7 +175,7 @@ Each piece has a README with its limits. The guard hook and skill loading have b
 
 ### Install the skills as a plugin
 
-Instead of copying skills with `adopt.py`, you can install all 15 as a Claude Code plugin. In Claude Code, run:
+Instead of copying skills with `adopt.py`, you can install all of them as a Claude Code plugin. In Claude Code, run:
 
 ```text
 /plugin marketplace add vachan18/agent-factory
@@ -191,7 +192,7 @@ Choose one way per project:
 
 | | Plugin | `adopt.py --skills` |
 |---|---|---|
-| Which skills | All 15, with the routing skill added to every session | Only the ones you pick |
+| Which skills | All of them, with the routing skill added to every session | Only the ones you pick |
 | Can you edit them | No: Claude Code loads its own copy, which an update replaces | Yes: they are files in your project |
 | Updates | `/plugin marketplace update` | `check_updates.py` and `update_adopted.py`, with a diff and backups |
 | Also installs | Nothing else. Templates, instructions, rules, subagents and the guard hook still come from `adopt.py` or by hand | The other `adopt.py` options |

@@ -23,6 +23,7 @@ Skills in this library:
 - `database-design`
 - `ui-ux-accessibility`
 - `debugging`
+- `verification-before-completion`
 - `code-review`
 - `release`
 
