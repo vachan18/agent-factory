@@ -298,6 +298,23 @@ class RunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| api-design-positive | 4.0/4 | 1.0/4 | +3.0 |", summary)
 
+    def test_default_output_folder_is_one_adopt_accepts(self) -> None:
+        """adopt.py refuses a target inside the factory, so scratch projects must go elsewhere."""
+        default = agent_eval.build_parser().parse_args([]).out
+
+        self.assertFalse(default.resolve().is_relative_to(ROOT))
+
+    def test_output_folder_inside_the_factory_is_rejected(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--out", str(ROOT / "eval-results")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--out must be outside", result.stderr)
+
     def test_unknown_case_is_rejected(self) -> None:
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--case", "nope"],

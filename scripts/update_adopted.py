@@ -7,7 +7,8 @@ backing up every file it replaces to .agent-factory-backup/<time>/, and updates 
 Files changed on both sides (or that differ when there is no record) are kept unless
 --replace-conflicts is given. Files the project edited, deleted, or that the factory removed are
 left alone. --keep-local marks files as the project's own, so they are no longer compared or
-replaced. --rollback restores the most recent backup.
+replaced. --rollback restores the most recent backup, including after an update that failed partway;
+files changed since the update are saved to .agent-factory-backup/changed-<time>/ first.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import datetime
 import difflib
 import json
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -25,6 +27,7 @@ from check_updates import compare_known_paths, compare_recorded
 
 BACKUP_DIR = ".agent-factory-backup"
 BACKUP_INFO = "backup.json"
+CHANGED_PREFIX = "changed-"  # folders of files rollback saved; not backups to roll back to
 
 
 def project_path(target: Path, relative: str, parser: argparse.ArgumentParser) -> Path:
@@ -116,20 +119,28 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     backup.mkdir(parents=True)
     if record is not None:
         shutil.copy2(target / RECORD_NAME, backup / RECORD_NAME)
-    for destination, source in replace:
-        saved = backup / destination
-        saved.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(target / destination, saved)
-        shutil.copy2(FACTORY_ROOT / source, target / destination)
-    for destination, source in add:
-        (target / destination).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(FACTORY_ROOT / source, target / destination)
+    # Finish the backup before changing any project file, so an update that fails partway can be undone.
+    for destination, _ in replace:
+        copy_to(target / destination, backup / destination)
+        (backup / destination).chmod(stat.S_IREAD | stat.S_IWRITE)  # Windows cannot delete read-only files
     info = {
         "replaced": [destination for destination, _ in replace],
         "added": [destination for destination, _ in add],
         "had_record": record is not None,
+        "installed": {destination: content_hash(FACTORY_ROOT / source) for destination, source in [*replace, *add]},
+        "recorded": sorted({*recorded_files, *(entry[0] for entry in [*replace, *add, *to_record, *mark_local])}),
     }
     (backup / BACKUP_INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    try:
+        for destination, source in [*replace, *add]:
+            copy_to(FACTORY_ROOT / source, target / destination)
+    except OSError as error:
+        print(
+            f"ERROR: the update stopped partway: {error}. Undo it with --rollback --apply, fix the "
+            "cause, then run it again.",
+            file=sys.stderr,
+        )
+        return 1
 
     new_record = record or {"files": {}}
     new_record["factory_version"] = factory_version()
@@ -145,9 +156,47 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     return 0
 
 
+def copy_to(source: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, destination)
+
+
+def changed_since_update(target: Path, backup: Path, info: dict) -> list[str]:
+    """Files whose content is neither what the update installed nor what it replaced."""
+    installed = info.get("installed", {})  # missing in older backups: then any difference counts
+    return [
+        destination
+        for destination in [*info["replaced"], *info["added"]]
+        if (target / destination).is_file()
+        and content_hash(target / destination) != installed.get(destination)
+        and not same_file(target / destination, backup / destination)
+    ]
+
+
+def same_file(first: Path, second: Path) -> bool:
+    return first.is_file() and second.is_file() and first.read_bytes() == second.read_bytes()
+
+
+def record_after_rollback(target: Path, backup: Path, info: dict) -> dict | None:
+    """The record from before the update, plus what was adopted since. None if that leaves no record."""
+    before = load_record(backup) or {"files": {}}
+    current = load_record(target) or {"files": {}}
+    undone = {*info.get("recorded", before["files"]), *info["replaced"], *info["added"]}
+    since = {destination: entry for destination, entry in current["files"].items() if destination not in undone}
+    if not info["had_record"] and not since and "hooks" not in current:
+        return None
+    record = {**current, **before, "files": {**before["files"], **since}}
+    if "hooks" in current:  # updates never change hooks, so the current ones are right
+        record["hooks"] = current["hooks"]
+    record.setdefault("factory_version", factory_version())
+    return record
+
+
 def rollback(target: Path, args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     root = target / BACKUP_DIR
-    backups = sorted(path for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
+    backups = sorted(
+        path for path in root.iterdir() if path.is_dir() and not path.name.startswith(CHANGED_PREFIX)
+    ) if root.is_dir() else []
     if not backups:
         parser.error(f"no backup to roll back in {BACKUP_DIR}")
     backup = backups[-1]
@@ -157,24 +206,37 @@ def rollback(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPa
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(f"cannot read {BACKUP_INFO} in {backup.relative_to(target).as_posix()}: {error}")
 
-    for destination in info["replaced"]:
+    for destination in [*info["replaced"], *info["added"]]:
         project_path(target, destination, parser)
+    try:
+        record = record_after_rollback(target, backup, info)
+    except ValueError as error:
+        parser.error(f"{error}; fix or remove it, then run again")
+    changed = changed_since_update(target, backup, info)
+    changed_dir = target / BACKUP_DIR / f"{CHANGED_PREFIX}{backup.name}"
+    for destination in changed:
+        print(f"{'SAVED' if args.apply else 'WOULD SAVE'} (changed since the update): {destination} "
+              f"to {changed_dir.relative_to(target).as_posix()}/")
+    for destination in info["replaced"]:
         print(f"{'RESTORED' if args.apply else 'WOULD RESTORE'}: {destination}")
     for destination in info["added"]:
-        project_path(target, destination, parser)
         print(f"{'REMOVED' if args.apply else 'WOULD REMOVE'}: {destination}")
     print(f"{'RESTORED' if args.apply else 'WOULD RESTORE'}: {RECORD_NAME} from {backup.name}"
-          if info["had_record"] else f"{'REMOVED' if args.apply else 'WOULD REMOVE'}: {RECORD_NAME}")
+          if record is not None else f"{'REMOVED' if args.apply else 'WOULD REMOVE'}: {RECORD_NAME}")
 
     if not args.apply:
         print("Dry run only. Add --apply to roll back.")
         return 0
+    for destination in changed:
+        copy_to(target / destination, changed_dir / destination)
     for destination in info["replaced"]:
-        shutil.copy2(backup / destination, target / destination)
+        # After a failed update some files were never replaced, and may be the ones that cannot be written.
+        if not same_file(target / destination, backup / destination):
+            copy_to(backup / destination, target / destination)
     for destination in info["added"]:
         (target / destination).unlink(missing_ok=True)
-    if info["had_record"]:
-        shutil.copy2(backup / RECORD_NAME, target / RECORD_NAME)
+    if record is not None:
+        write_record(target, record)
     else:
         (target / RECORD_NAME).unlink(missing_ok=True)
     shutil.rmtree(backup)

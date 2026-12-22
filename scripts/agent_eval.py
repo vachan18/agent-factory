@@ -18,12 +18,16 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
 ADOPT = FACTORY_ROOT / "scripts" / "adopt.py"
 DEFAULT_CASES = FACTORY_ROOT / "tests" / "agent-evals" / "cases.json"
+# Outside the factory: adopt.py refuses a target inside it, and Claude Code would load the factory's
+# own CLAUDE.md in a scratch project below it.
+DEFAULT_OUT = Path(tempfile.gettempdir()) / "agent-factory-evals"
 SKILL_FILE_PATTERN = re.compile(r"skills[\\/]([^\\/]+)[\\/]SKILL\.md$", re.IGNORECASE)
 GIT_IDENTITY = ["-c", "user.name=agent-eval", "-c", "user.email=agent-eval@example.invalid"]
 
@@ -276,8 +280,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--out",
         type=Path,
-        default=FACTORY_ROOT / "eval-results",
-        help="folder for scratch projects, transcripts and results (default: eval-results/)",
+        default=DEFAULT_OUT,
+        help=(
+            "folder outside Agent Factory for scratch projects, transcripts and results "
+            "(default: agent-factory-evals in the system's temporary folder)"
+        ),
     )
     parser.add_argument(
         "--baseline",
@@ -298,6 +305,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--repeats must be at least 1")
     if args.max_budget_usd <= 0:
         parser.error("--max-budget-usd must be positive")
+    if args.out.resolve().is_relative_to(FACTORY_ROOT):
+        parser.error("--out must be outside the Agent Factory directory")
 
     cases = load_cases(args.cases)
     if args.case:

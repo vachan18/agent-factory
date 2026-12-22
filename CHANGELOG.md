@@ -4,6 +4,13 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Fixed
+
+- Claude Code now loads the shared rules in `AGENTS.md`: `CLAUDE.md` and `instructions/CLAUDE.md` import it with `@AGENTS.md`. Before, they only linked to it, and by default Claude Code does not read `AGENTS.md` when a `CLAUDE.md` exists. If you adopted `CLAUDE.md`, run `update_adopted.py`, or add the line to your own copy.
+- `scripts/agent_eval.py --run` no longer crashes with its default output folder. Results now go to `agent-factory-evals/` in the system's temporary folder, and an `--out` inside Agent Factory is rejected.
+- An update that fails partway, for example on a locked file, can now be undone with `update_adopted.py --rollback --apply`. The backup is finished before any file is replaced.
+- `update_adopted.py --rollback` no longer loses later work. Files changed since the update are saved to `.agent-factory-backup/changed-<time>/` before they are restored or removed, and files adopted since the update stay in `.agent-factory.json`.
+
 ## 0.7.0 - 2026-12-22
 
 ### Added
