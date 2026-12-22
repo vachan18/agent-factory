@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -358,6 +359,58 @@ def validate_workflow_pins(errors: list[str]) -> None:
             )
 
 
+def read_json(path: Path, errors: list[str]) -> dict | None:
+    relative = path.relative_to(ROOT)
+    if not path.is_file():
+        errors.append(f"{relative} is missing.")
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        errors.append(f"{relative}: invalid JSON: {error}.")
+        return None
+    if not isinstance(data, dict):
+        errors.append(f"{relative}: expected a JSON object.")
+        return None
+    return data
+
+
+def validate_plugin(errors: list[str]) -> None:
+    """Keep the Claude Code plugin manifests in step with VERSION and with each other.
+
+    `claude plugin validate .` checks the manifest format; this checks what it cannot know.
+    """
+    plugin = read_json(ROOT / ".claude-plugin" / "plugin.json", errors)
+    marketplace = read_json(ROOT / ".claude-plugin" / "marketplace.json", errors)
+    if plugin is None or marketplace is None:
+        return
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    if plugin.get("version") != version:
+        errors.append(
+            f".claude-plugin/plugin.json: version '{plugin.get('version')}' must match "
+            f"VERSION '{version}'."
+        )
+    skills = plugin.get("skills")
+    if not isinstance(skills, str) or not (ROOT / skills).is_dir():
+        errors.append(f".claude-plugin/plugin.json: skills path '{skills}' is not a folder.")
+    entries = [entry for entry in marketplace.get("plugins") or [] if isinstance(entry, dict)]
+    matching = [entry for entry in entries if entry.get("name") == plugin.get("name")]
+    if not matching:
+        errors.append(
+            f".claude-plugin/marketplace.json: no plugin entry named '{plugin.get('name')}'."
+        )
+    elif matching[0].get("source") not in ("./", "."):
+        errors.append(
+            ".claude-plugin/marketplace.json: the plugin's source must be './', "
+            "the repository root."
+        )
+    elif "version" in matching[0]:
+        errors.append(
+            ".claude-plugin/marketplace.json: remove the plugin entry's version; "
+            "plugin.json's version is the one Claude Code uses."
+        )
+
+
 def main() -> int:
     errors: list[str] = []
     files = markdown_files()
@@ -365,6 +418,7 @@ def main() -> int:
     validate_skills(errors)
     validate_getting_started(errors)
     validate_workflow_pins(errors)
+    validate_plugin(errors)
 
     if errors:
         for error in errors:
@@ -374,7 +428,7 @@ def main() -> int:
 
     print(
         f"Validation passed: local links and heading anchors in {len(files)} Markdown files, "
-        "skill manifests, and the getting-started guide checked."
+        "skill manifests, the getting-started guide, and the plugin manifests checked."
     )
     return 0
 

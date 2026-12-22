@@ -2,6 +2,8 @@
 
 The current factory content version is recorded in the root `VERSION` file. Once this folder is published as a repository, create a matching Git tag for each released version.
 
+The Claude Code plugin's version in `.claude-plugin/plugin.json` must match `VERSION`; `scripts/validate.py` fails when they differ. Claude Code offers a plugin update only when this version changes, so users who installed the plugin get changes made on the main branch at the next release.
+
 ## Version policy
 
 Use semantic versioning for the factory content:

@@ -1,0 +1,14 @@
+{
+  "name": "agent-factory",
+  "owner": {
+    "name": "Vachan U S"
+  },
+  "description": "Agent Factory's Claude Code plugin.",
+  "plugins": [
+    {
+      "name": "agent-factory",
+      "source": "./",
+      "description": "AI-SDLC skills for Claude Code: requirements, specification, context and harness engineering, testing and evaluation, AI security threat modeling, API, database and UI design, debugging, code review, pull requests and releases."
+    }
+  ]
+}
