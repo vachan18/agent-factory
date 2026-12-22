@@ -32,6 +32,16 @@ python scripts/agent_eval.py --case api-design-positive --baseline --run # the s
 - **Results are written to `eval-results/`** (ignored by git): transcripts, scratch projects, `results.json` and a summary table. Copy the relevant rows into the results record below.
 - **Results vary between runs.** Use `--repeats` to measure a rate rather than trusting one run.
 
+### Free discovery check
+
+This lists the skills and hooks a session loads without calling a model. The empty configuration folder has no login, so the run ends with "Not logged in" after it reports what loaded. Make sure `ANTHROPIC_API_KEY` is not set. From the repository root, in Git Bash or `sh`:
+
+```text
+CLAUDE_CONFIG_DIR="$(mktemp -d)" claude --plugin-dir . -p hi --output-format stream-json --verbose --include-hook-events
+```
+
+In the output, the `init` event lists `skills` and `plugins`, and the `hook_response` event holds the hook's output. It tests discovery only, not whether Claude loads a skill for a task.
+
 ## Manual test for GitHub Copilot
 
 There is no automated runner for Copilot. Run these steps by hand in VS Code (Copilot Chat in agent mode) and, if you have it, Copilot CLI. They reuse two cases from [`cases.json`](../tests/agent-evals/cases.json): `api-design-positive`, which has a recorded Claude Code result to compare against, and `no-skill-unrelated`.
@@ -213,6 +223,7 @@ Status values: `Not run`, `Pass`, `Fail`, or `Not observable`. Do not change a r
 | Claude Code local CLI | 2.1.283 | Isolated project `.claude/skills/pr-ticket-quality` | Skill copied; activation attempt blocked before response | **Superseded** by the isolated 2.1.353 run below. Not run — CLI returned 403 `oauth_not_allowed_for_organization`; no model response | 2026-12-20 |
 | Claude Code local CLI (headless `claude -p`) | 2.1.283 / claude-opus-5-5 | Scratch project `.claude/skills/api-design`, plus the tester's 427 personal and plugin skills | Discovery; positive activation (1 run) | **Discovery: Pass** — `api-design` listed in the session's skills. **Positive activation: Fail** — skill never loaded; Claude wrote `api.md` directly. The output lacked idempotency, additive/breaking classification and contract tests, which the skill requires. Not isolated: 427 other skills were loaded. Reported cost $0.70. | 2026-12-20 |
 | Claude Code local CLI (interactive, isolated with `CLAUDE_CONFIG_DIR`) | 2.1.353 / Opus 5.5 on a Claude Pro login | Scratch project `.claude/skills/api-design` installed by `adopt.py`; no other personal or plugin skills, no hooks, no personal `CLAUDE.md` | Discovery; positive activation (3 runs, `/clear` between); non-match (1 run) | **Discovery: Pass**: `/api-design` listed in the `/` menu with its description, beside only built-in skills; `/hooks` showed no hooks. **Positive activation: Pass, 3 of 3**: each run showed `Skill(api-design)` "Loaded skill" first, then checked for existing API conventions; `api.md` matched 4/4 checks every time (220, 205 and 204 lines), with assumed conventions and open decisions marked for owners. **Non-match: Pass**: the haiku prompt wrote `poem.txt` with no skill call. This retests the failed headless run above: with 427 other skills and the tester's hooks removed, the skill loaded every time. No cost beyond the subscription. | 2026-12-21, maintainer |
+| Claude Code local CLI (headless `claude -p`, empty `CLAUDE_CONFIG_DIR`, not logged in) | 2.1.355; no model was called | Agent Factory plugin from a scratch clone, by local install and by `--plugin-dir .` | Discovery; SessionStart hook | **Discovery: Pass**: all 22 plugin skills listed as `agent-factory:<name>`, loaded from the working folder. **Hook: Pass**: it ran at startup, exited 0 and returned the whole routing skill (4,009 characters). `--plugin-dir .` also passed in a git worktree. A local install loaded nothing in a subfolder or worktree, and a relative marketplace path in `.claude/settings.json` loaded nothing at all. **Activation: Not run**: the session stopped at "Not logged in", so this does not show that Claude reads the routing table or loads a skill on a matching task. Cost $0. | 2026-12-22, Claude Code session for the maintainer |
 | Claude remote/cloud surface | Not recorded | Uploaded/project | None | Not run | |
 
 ### Copilot manual test results

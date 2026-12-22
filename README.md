@@ -57,3 +57,22 @@ Skill discovery and automatic activation are also best-effort and vary by agent,
 ## Contributing
 
 Keep the canonical guidance agent-neutral where possible. Update the lifecycle guide, relevant templates, skill index, and affected adapters together. Validate changes against the checklist in [adoption guidance](docs/ADOPTION.md), and verify product-specific conventions against the current official documentation before changing adapters.
+
+### Use the skills while you work on this repository
+
+To have Claude Code follow the skills in your checkout, start it from the repository root, or from the root of a worktree, with:
+
+```text
+claude --plugin-dir .
+```
+
+It loads the plugin from your working files for that session only, so edits to a skill apply without a release or a reinstall. To load it in every session, including in VS Code, run these once from the repository root:
+
+```text
+claude plugin marketplace add ./ --scope local
+claude plugin install agent-factory@agent-factory --scope local
+```
+
+They write to `.claude/settings.local.json`, which git ignores because it holds the full path of your checkout. They apply only to sessions started at the root of that checkout, not in a subfolder or another worktree. Undo them with `claude plugin uninstall agent-factory@agent-factory --scope local`. If you also have the published plugin installed, turn it off here.
+
+There is no shared `.claude/settings.json` for this: in Claude Code 2.1.355, a relative marketplace path (`.` or `./`) loaded no skills.
