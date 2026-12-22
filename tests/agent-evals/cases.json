@@ -193,6 +193,16 @@
       ]
     },
     {
+      "id": "using-agent-factory-positive",
+      "skills": ["using-agent-factory", "debugging", "pr-ticket-quality"],
+      "expect_skill": "using-agent-factory",
+      "prompt": "Which Agent Factory skill should I use to fix a test that started failing after yesterday's merge, and which one when I then open the pull request? Write the answer to answer.md.",
+      "checks": [
+        {"label": "failing test goes to debugging", "file": "answer.md", "pattern": "debugging"},
+        {"label": "pull request goes to pr-ticket-quality", "file": "answer.md", "pattern": "pr-ticket-quality"}
+      ]
+    },
+    {
       "id": "no-skill-unrelated",
       "skills": "all",
       "expect_none": true,
