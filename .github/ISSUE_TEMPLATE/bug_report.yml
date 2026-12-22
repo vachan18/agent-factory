@@ -1,0 +1,48 @@
+name: Bug report
+description: A script, skill, template, hook or document is wrong or does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not report security problems here. Do not include secrets or personal data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened
+      description: Include the full error message or output, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran or the prompt you gave, in order.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Agent Factory version
+      description: From the VERSION file, .agent-factory.json or the installed plugin.
+      placeholder: 0.8.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Python version, and the agent with its version.
+      placeholder: Windows 11, Python 3.12, Claude Code 2.1.355
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Impact, a workaround, or related issues and pull requests.

@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- `SECURITY.md`, `CONTRIBUTING.md`, forms for bug reports and ideas, and a pull request template with the sections the `pr-ticket-quality` skill asks for.
+
 ## 0.8.0 - 2026-12-22
 
 ### Added

@@ -232,3 +232,5 @@ The plugin passes `claude plugin validate`, and installs from GitHub and from a 
 - [Adoption guidance](ADOPTION.md): the detailed checklist for new and existing projects.
 - [Agent compatibility](AGENT-COMPATIBILITY.md): where each agent looks for files.
 - [Changelog](../CHANGELOG.md): what changed in each version.
+- [Contributing](../CONTRIBUTING.md): how to report a bug, suggest an improvement or open a pull request.
+- [Security policy](../SECURITY.md): how to report a security problem privately.

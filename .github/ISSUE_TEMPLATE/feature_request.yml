@@ -1,0 +1,33 @@
+name: Idea or improvement
+description: Suggest a new skill, template or script option, or a change to one.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard today, and who does it affect?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: What should be possible afterwards? For a skill, give an example task that should load it.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: How could someone check that it is done?
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What should be left out? Which existing skills or documents does it touch or overlap?
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Alternatives you considered, dependencies, or links.
