@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-22
+
 ### Added
 
 - A manual skill-selection test. `scripts/agent_eval.py --prepare` builds nine scratch projects and prints the prompts to type in interactive Claude Code sessions, eight that should load a common skill and one that should load none. It calls no model. The steps and the results table are in `docs/COMPATIBILITY-TESTS.md`; the test has not been run yet.
