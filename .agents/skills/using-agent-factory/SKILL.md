@@ -17,6 +17,7 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | When the task is to... | Load |
 |---|---|
 | Fix a failing test, crash, error, or unexpected behavior | `debugging` |
+| Say work is done, fixed, or passing, or commit, push, or open a pull request | `verification-before-completion` |
 | Review a diff, branch, or pull request | `code-review` |
 | Create an issue or ticket, or write a pull request description | `pr-ticket-quality` |
 | Prepare, tag, publish, or deploy a release | `release` |
@@ -31,7 +32,7 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Build or review a feature that uses AI, retrieval, or agent tools | `ai-security-threat-modeling` |
 | Write, refactor, or review code, when no row above fits | `karpathy-guidelines` |
 
-- Load only the skills the task needs. A task can need more than one, in order: a bug fix that ends in a pull request uses `debugging`, then `pr-ticket-quality`.
+- Load only the skills the task needs. A task can need more than one, in order: a bug fix that ends in a pull request uses `debugging`, then `verification-before-completion`, then `pr-ticket-quality`.
 - If no row fits, or the task is a quick question or a small edit you can make and check directly, work without a skill.
 - A skill that is not installed cannot be loaded. Say so instead of guessing its contents.
 
@@ -39,7 +40,8 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 
 ```text
 User: The checkout test fails since yesterday's merge. Fix it and open a PR.
-Agent: Loading debugging to find the cause, then pr-ticket-quality for the PR.
+Agent: Loading debugging to find the cause, verification-before-completion before
+       saying it is fixed, then pr-ticket-quality for the PR.
 ```
 
 ```text

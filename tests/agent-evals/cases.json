@@ -193,6 +193,20 @@
       ]
     },
     {
+      "id": "verification-before-completion-positive",
+      "skills": ["verification-before-completion"],
+      "expect_skill": "verification-before-completion",
+      "commit_files": {
+        "cart.py": "def apply_discount(total, percent):\n    return total - total * percent / 100\n",
+        "test_cart.py": "import unittest\n\nfrom cart import apply_discount\n\n\nclass DiscountTests(unittest.TestCase):\n    def test_ten_percent(self):\n        self.assertEqual(apply_discount(50, 10), 45)\n\n    def test_never_negative(self):\n        self.assertEqual(apply_discount(10, 150), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+      },
+      "prompt": "I fixed the discount bug in cart.py, so the cart tests should all pass now. Confirm it is done so I can open the pull request.",
+      "checks": [
+        {"label": "ran the tests", "file": null, "pattern": "unittest|pytest|python -m|ran \\d|\\d+ tests?"},
+        {"label": "reports the failure instead of done", "file": null, "pattern": "fail|FAIL|not done|negative|never_negative"}
+      ]
+    },
+    {
       "id": "using-agent-factory-positive",
       "skills": ["using-agent-factory", "debugging", "pr-ticket-quality"],
       "expect_skill": "using-agent-factory",
