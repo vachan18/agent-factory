@@ -4,7 +4,9 @@
 Each case builds a fresh scratch project, installs skills with adopt.py, runs
 `claude -p` on a prompt, and records whether the expected skill was listed
 (discovered), loaded (activated), and whether the output passed the case's
-checks. Previews by default; live runs cost model usage and need --run.
+checks. With --baseline, each case that expects a skill also runs once more
+with no skills installed, to show what the skill changes. Previews by default;
+live runs cost model usage and need --run.
 """
 
 from __future__ import annotations
@@ -78,7 +80,7 @@ def parse_transcript(lines: list[str]) -> dict:
     }
 
 
-def evaluate(case: dict, parsed: dict, project_dir: Path) -> dict:
+def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = False) -> dict:
     failed: list[str] = []
     passed = 0
     for check in case["checks"]:
@@ -96,7 +98,11 @@ def evaluate(case: dict, parsed: dict, project_dir: Path) -> dict:
             failed.append(check["label"])
 
     expected = case.get("expect_skill")
-    if case.get("expect_none"):
+    if baseline:
+        # No skills are installed, so only the checks decide the status.
+        activated = bool(parsed["activated"])
+        activation_ok = True
+    elif case.get("expect_none"):
         unwanted = sorted(set(parsed["activated"]) & set(case["skills"]))
         activation_ok = not unwanted
         activated = bool(unwanted)
@@ -112,8 +118,9 @@ def evaluate(case: dict, parsed: dict, project_dir: Path) -> dict:
         status = "FAIL"
     return {
         "case": case["id"],
+        "variant": "baseline" if baseline else "skill",
         "status": status,
-        "discovered": None if expected is None else expected in parsed["skills_listed"],
+        "discovered": None if expected is None or baseline else expected in parsed["skills_listed"],
         "activated": activated,
         "activated_skills": parsed["activated"],
         "checks_passed": passed,
@@ -131,7 +138,7 @@ def write_files(project_dir: Path, files: dict[str, str]) -> None:
         path.write_text(content, encoding="utf-8")
 
 
-def prepare_project(case: dict, project_dir: Path) -> None:
+def prepare_project(case: dict, project_dir: Path, *, install_skills: bool = True) -> None:
     project_dir.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(project_dir)], check=True)
     if case.get("commit_files"):
@@ -143,10 +150,13 @@ def prepare_project(case: dict, project_dir: Path) -> None:
         )
     write_files(project_dir, case.get("files", {}))
     adopt = [sys.executable, str(ADOPT), str(project_dir), "--agent", "claude-code", "--apply"]
-    adopt += ["--skills", *case["skills"]]
+    if install_skills:
+        adopt += ["--skills", *case["skills"]]
     if case.get("templates"):
         adopt += ["--templates", *case["templates"]]
-    subprocess.run(adopt, check=True, capture_output=True, text=True)
+    # A baseline project with no templates needs no adopt.py run at all.
+    if install_skills or case.get("templates"):
+        subprocess.run(adopt, check=True, capture_output=True, text=True)
 
 
 def run_case(
@@ -157,9 +167,11 @@ def run_case(
     max_budget_usd: float,
     work_root: Path,
     timeout_seconds: int = 600,
+    baseline: bool = False,
 ) -> dict:
-    project_dir = work_root / case["id"]
-    prepare_project(case, project_dir)
+    name = f"{case['id']}-baseline" if baseline else case["id"]
+    project_dir = work_root / name
+    prepare_project(case, project_dir, install_skills=not baseline)
     command = [
         *claude_command,
         "-p",
@@ -194,22 +206,52 @@ def run_case(
         output = completed.stdout
     except subprocess.TimeoutExpired as error:
         output = error.stdout if isinstance(error.stdout, str) else ""
-    (work_root / f"{case['id']}.jsonl").write_text(output, encoding="utf-8")
-    result = evaluate(case, parse_transcript(output.splitlines()), project_dir)
+    (work_root / f"{name}.jsonl").write_text(output, encoding="utf-8")
+    result = evaluate(case, parse_transcript(output.splitlines()), project_dir, baseline=baseline)
     result["project_dir"] = str(project_dir)
     return result
 
 
 def summary_table(results: list[dict]) -> str:
     rows = [
-        "| Case | Status | Discovered | Activated | Checks | Skills loaded | Cost (USD) |",
-        "|---|---|---|---|---|---|---|",
+        "| Case | Variant | Status | Discovered | Activated | Checks | Skills loaded | Cost (USD) |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for result in results:
         cost = "?" if result["cost_usd"] is None else f"{result['cost_usd']:.2f}"
         rows.append(
-            f"| {result['case']} | {result['status']} | {result['discovered']} | {result['activated']} "
-            f"| {result['checks_passed']}/{result['checks_total']} | {result['skills_loaded']} | {cost} |"
+            f"| {result['case']} | {result['variant']} | {result['status']} | {result['discovered']} "
+            f"| {result['activated']} | {result['checks_passed']}/{result['checks_total']} "
+            f"| {result['skills_loaded']} | {cost} |"
+        )
+    return "\n".join(rows)
+
+
+def baseline_table(results: list[dict]) -> str:
+    """Compare checks passed with and without skills, averaged over repeats.
+
+    Runs that ended in an error are left out, since their checks say nothing.
+    """
+    rows = [
+        "| Case | Checks with skill | Checks without skills | Difference |",
+        "|---|---|---|---|",
+    ]
+    cases = dict.fromkeys(result["case"] for result in results if result["variant"] == "baseline")
+    for case in cases:
+        means = {}
+        for variant in ("skill", "baseline"):
+            scores = [
+                result["checks_passed"]
+                for result in results
+                if result["case"] == case and result["variant"] == variant and result["status"] != "ERROR"
+            ]
+            means[variant] = sum(scores) / len(scores) if scores else None
+        total = next(result["checks_total"] for result in results if result["case"] == case)
+        with_skill, without = means["skill"], means["baseline"]
+        difference = "?" if with_skill is None or without is None else f"{with_skill - without:+.1f}"
+        rows.append(
+            f"| {case} | {'?' if with_skill is None else f'{with_skill:.1f}'}/{total} "
+            f"| {'?' if without is None else f'{without:.1f}'}/{total} | {difference} |"
         )
     return "\n".join(rows)
 
@@ -237,6 +279,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=FACTORY_ROOT / "eval-results",
         help="folder for scratch projects, transcripts and results (default: eval-results/)",
     )
+    parser.add_argument(
+        "--baseline",
+        action="store_true",
+        help=(
+            "also run each case that expects a skill with no skills installed, and compare "
+            "the checks passed; roughly doubles the runs and the cost"
+        ),
+    )
     parser.add_argument("--run", action="store_true", help="actually call Claude Code")
     return parser
 
@@ -257,12 +307,15 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"unknown case: {', '.join(unknown)}")
         cases = [case for case in cases if case["id"] in args.case]
 
-    runs = len(cases) * args.repeats
+    # A case that expects no skill has nothing to compare against, so it gets no baseline.
+    baselined = [case for case in cases if args.baseline and case.get("expect_skill")]
+    runs = (len(cases) + len(baselined)) * args.repeats
     ceiling = runs * args.max_budget_usd
     if not args.run:
         for case in cases:
             expected = case.get("expect_skill") or "no skill"
-            print(f"WOULD RUN: {case['id']} (expects {expected}) x{args.repeats}")
+            extra = f", plus x{args.repeats} without skills" if case in baselined else ""
+            print(f"WOULD RUN: {case['id']} (expects {expected}) x{args.repeats}{extra}")
         print(
             f"Dry run: {runs} run(s) with {args.model}, each capped at ${args.max_budget_usd:.2f}; "
             f"at most ${ceiling:.2f} in total. Add --run to call Claude Code."
@@ -282,24 +335,31 @@ def main(argv: list[str] | None = None) -> int:
         for repeat in range(1, args.repeats + 1):
             work_root = out_dir / f"run{repeat}"
             work_root.mkdir(exist_ok=True)
-            result = run_case(
-                case,
-                claude_command=[claude],
-                model=args.model,
-                max_budget_usd=args.max_budget_usd,
-                work_root=work_root,
-            )
-            result["repeat"] = repeat
-            results.append(result)
-            print(f"{result['status']}: {case['id']} (run {repeat})")
+            for baseline in (False, True) if case in baselined else (False,):
+                result = run_case(
+                    case,
+                    claude_command=[claude],
+                    model=args.model,
+                    max_budget_usd=args.max_budget_usd,
+                    work_root=work_root,
+                    baseline=baseline,
+                )
+                result["repeat"] = repeat
+                results.append(result)
+                label = " without skills" if baseline else ""
+                print(f"{result['status']}: {case['id']}{label} (run {repeat})")
 
     (out_dir / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     table = summary_table(results)
+    if baselined:
+        table += "\n\n" + baseline_table(results)
     (out_dir / "summary.md").write_text(table + "\n", encoding="utf-8")
     print(table)
     spent = sum(result["cost_usd"] or 0 for result in results)
     print(f"Reported cost: ${spent:.2f}")
-    return 0 if all(result["status"] == "PASS" for result in results) else 1
+    # Baseline runs are measurements, not tests: only the runs with skills set the exit code.
+    skill_runs = [result for result in results if result["variant"] == "skill"]
+    return 0 if all(result["status"] == "PASS" for result in skill_runs) else 1
 
 
 if __name__ == "__main__":

@@ -22,7 +22,10 @@ Run the cases in a disposable, non-production project. Use synthetic data only. 
 ```text
 python scripts/agent_eval.py                                  # preview: lists runs and the spending ceiling
 python scripts/agent_eval.py --case api-design-positive --run # one live run
+python scripts/agent_eval.py --case api-design-positive --baseline --run # the same, plus one run without skills
 ```
+
+**Baseline runs.** A case that passes its checks may pass them without the skill too, and then it does not show that the skill helps. With `--baseline`, each case that expects a skill also runs in a project with no skills installed: the same files, templates, prompt, model and budget. A second table in the summary compares the checks passed with and without the skill, averaged over `--repeats`, and leaves out runs that ended in an error. A baseline run's status depends only on its checks, and baseline runs do not change the exit code. Cases that expect no skill get no baseline. `--baseline` roughly doubles the number of runs and the spending ceiling, which the preview shows. A difference near zero means the case's checks do not measure what the skill adds, or the skill adds little; read the transcripts to tell which. One run per side varies a lot, so use `--repeats` before drawing a conclusion.
 
 - **Live runs use model usage.** Nothing is called without `--run`. Each run is capped with Claude Code's `--max-budget-usd` (default $0.50), and the preview prints the total ceiling.
 - **Isolation is attempted, not guaranteed.** Runs pass `--setting-sources project,local`. The `Skills loaded` column shows how many skills the session actually listed; a number far above the installed skills means personal or plugin skills were present too. In Claude Code 2.1.283, `--setting-sources project,local` did not exclude user hooks either. For a clean manual run, start Claude Code with `CLAUDE_CONFIG_DIR` set to an empty folder: it then loads no personal skills, plugins, hooks or `~/.claude/CLAUDE.md`. It asks you to log in again and stores the login in that folder, so delete the folder afterwards.

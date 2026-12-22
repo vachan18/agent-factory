@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -155,6 +157,66 @@ class EvaluateTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "ERROR")
 
+    def test_baseline_status_depends_only_on_checks(self) -> None:
+        (self.project / "api.md").write_text("403", encoding="utf-8")
+        case = {
+            "id": "c",
+            "skills": ["api-design"],
+            "expect_skill": "api-design",
+            "checks": [{"label": "auth", "file": "api.md", "pattern": "403"}],
+        }
+        parsed = agent_eval.parse_transcript(transcript("not_activated.jsonl"))
+
+        result = agent_eval.evaluate(case, parsed, self.project, baseline=True)
+
+        self.assertEqual(result["variant"], "baseline")
+        self.assertIsNone(result["discovered"])
+        self.assertFalse(result["activated"])
+        self.assertEqual(result["status"], "PASS")
+
+
+def fake_result(case: str, variant: str, passed: int, status: str = "FAIL") -> dict:
+    return {
+        "case": case,
+        "variant": variant,
+        "status": status,
+        "discovered": None,
+        "activated": False,
+        "checks_passed": passed,
+        "checks_total": 4,
+        "skills_loaded": 0,
+        "cost_usd": 0.1,
+    }
+
+
+class BaselineTableTests(unittest.TestCase):
+    def test_averages_repeats_and_shows_the_difference(self) -> None:
+        results = [
+            fake_result("c", "skill", 4, "PASS"),
+            fake_result("c", "baseline", 1),
+            fake_result("c", "skill", 3),
+            fake_result("c", "baseline", 2),
+        ]
+
+        table = agent_eval.baseline_table(results)
+
+        self.assertIn("| c | 3.5/4 | 1.5/4 | +2.0 |", table)
+
+    def test_error_runs_are_left_out(self) -> None:
+        results = [
+            fake_result("c", "skill", 4, "PASS"),
+            fake_result("c", "baseline", 0, "ERROR"),
+        ]
+
+        table = agent_eval.baseline_table(results)
+
+        self.assertIn("| c | 4.0/4 | ?/4 | ? |", table)
+
+    def test_cases_without_a_baseline_are_not_listed(self) -> None:
+        table = agent_eval.baseline_table([fake_result("only-skill", "skill", 4, "PASS")])
+
+        self.assertNotIn("only-skill", table)
+
 
 class CasesFileTests(unittest.TestCase):
     def test_cases_cover_every_skill_and_are_well_formed(self) -> None:
@@ -187,6 +249,54 @@ class RunTests(unittest.TestCase):
         self.assertIn("Dry run", result.stdout)
         self.assertIn("api-design-positive", result.stdout)
         self.assertIn("at most $0.50", result.stdout)
+
+    def test_dry_run_counts_baseline_runs_in_the_ceiling(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--case",
+                "api-design-positive",
+                "--case",
+                "no-skill-unrelated",
+                "--baseline",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("api-design-positive (expects api-design) x1, plus x1 without skills", result.stdout)
+        self.assertIn("no-skill-unrelated (expects no skill) x1\n", result.stdout)
+        self.assertIn("3 run(s)", result.stdout)
+        self.assertIn("at most $1.50", result.stdout)
+
+    def test_baseline_runs_do_not_set_the_exit_code(self) -> None:
+        calls = []
+
+        def fake_run_case(case: dict, *, baseline: bool = False, **_: object) -> dict:
+            calls.append(baseline)
+            # The run with the skill passes; the baseline fails its checks.
+            return fake_result(case["id"], "baseline" if baseline else "skill", 1 if baseline else 4,
+                               "FAIL" if baseline else "PASS")
+
+        original_run_case, original_which = agent_eval.run_case, agent_eval.shutil.which
+        agent_eval.run_case = fake_run_case
+        agent_eval.shutil.which = lambda name: "claude"
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = agent_eval.main(
+                        ["--case", "api-design-positive", "--baseline", "--run", "--out", temporary]
+                    )
+                summary = next(Path(temporary).glob("*/summary.md")).read_text(encoding="utf-8")
+        finally:
+            agent_eval.run_case, agent_eval.shutil.which = original_run_case, original_which
+
+        self.assertEqual(calls, [False, True])
+        self.assertEqual(code, 0)
+        self.assertIn("| api-design-positive | 4.0/4 | 1.0/4 | +3.0 |", summary)
 
     def test_unknown_case_is_rejected(self) -> None:
         result = subprocess.run(
@@ -236,6 +346,39 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result["checks_passed"], 4)
         self.assertFalse(result["activated"])
         self.assertEqual(result["status"], "FAIL")
+
+    def test_baseline_run_installs_no_skills(self) -> None:
+        case = next(
+            case
+            for case in agent_eval.load_cases(ROOT / "tests" / "agent-evals" / "cases.json")
+            if case["id"] == "pr-ticket-quality-positive"
+        )
+        os.environ["FAKE_TRANSCRIPT"] = str(FIXTURES / "not_activated.jsonl")
+        os.environ["FAKE_FILES"] = json.dumps({"pr.md": "## Summary\nRoot cause: x\nTests: not run\nEnvironment: local"})
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                result = agent_eval.run_case(
+                    case,
+                    claude_command=[sys.executable, str(FIXTURES / "fake_claude.py")],
+                    model="sonnet",
+                    max_budget_usd=0.25,
+                    work_root=Path(temporary),
+                    baseline=True,
+                )
+                project = Path(result["project_dir"])
+                has_skills = (project / ".claude").exists()
+                has_case_files = (project / "user_profile.py").is_file()
+                transcript_saved = (Path(temporary) / "pr-ticket-quality-positive-baseline.jsonl").is_file()
+        finally:
+            del os.environ["FAKE_TRANSCRIPT"], os.environ["FAKE_FILES"]
+
+        self.assertEqual(project.name, "pr-ticket-quality-positive-baseline")
+        self.assertFalse(has_skills)
+        self.assertTrue(has_case_files)
+        self.assertTrue(transcript_saved)
+        self.assertEqual(result["variant"], "baseline")
+        self.assertEqual(result["checks_passed"], 4)
+        self.assertEqual(result["status"], "PASS")
 
 
 if __name__ == "__main__":
