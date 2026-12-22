@@ -56,6 +56,8 @@ Skill discovery and automatic activation are also best-effort and vary by agent,
 
 ## Contributing
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the steps and checks, and [SECURITY.md](SECURITY.md) to report a security problem privately.
+
 Keep the canonical guidance agent-neutral where possible. Update the lifecycle guide, relevant templates, skill index, and affected adapters together. Validate changes against the checklist in [adoption guidance](docs/ADOPTION.md), and verify product-specific conventions against the current official documentation before changing adapters.
 
 ### Use the skills while you work on this repository
