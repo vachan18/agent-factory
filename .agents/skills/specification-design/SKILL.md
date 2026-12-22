@@ -8,7 +8,7 @@ description: Turns approved requirements into a reviewable system specification,
 ## When to use
 
 - A feature or system needs design decisions before code: architecture, data, contracts, security, or rollout.
-- Requirements are approved and implementation is about to be delegated to an agent or team.
+- Requirements are approved (with a GO or CONDITIONAL GO decision, where the project records one) and implementation is about to be delegated to an agent or team.
 - An existing design must change in a way that affects other components or teams.
 
 Do not use it for a change that follows an existing pattern with no real design choice. If the requirements are not yet clear, use `requirements-discovery` first. For a deep dive on one area, use `api-design`, `database-design`, or `ai-security-threat-modeling`.
