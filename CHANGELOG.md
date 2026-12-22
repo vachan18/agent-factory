@@ -8,6 +8,17 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - A go / no-go decision at the end of stage 1. `templates/requirements.md` has a new section 11. It asks five questions, each answered with evidence: is the problem worth solving now, can it be built, are the risks acceptable, does an open question block design, and what happens if it is not built. Then a named owner records GO, CONDITIONAL GO, NO-GO or DEFER with the reason, and lists conditions with owners and dates for a CONDITIONAL GO. Approving the requirements says they are right; this decision says whether to build them. `docs/AI-SDLC.md` and `docs/ARTIFACT-MATRIX.md` add it to the stage 1 gate and start stage 2 only after GO or CONDITIONAL GO. The `requirements-discovery` skill now answers the questions and leaves the decision blank for the owner, and `specification-design` mentions the decision where a project records one. In a project that copied these two skills, or ran `--instructions`, which copies the template and both documents, `check_updates.py` reports those files as outdated. The `requirements-discovery-positive` agent eval case checks for a go / no-go section; the eval has not been run with this change.
 
+### Fixed
+
+- The example guard hook (`examples/hooks/guard.py`) no longer blocks code that only looks like a secret file name: `process.env`, `import.meta.env`, `Deno.env` and `Bun.env`, and a jq filter such as `.data.key`. Before, `grep -rn process.env src/` and `jq .data.key` were blocked. The jq filter is the first word after `jq` that is not an option; with `-f` or `--from-file` nothing is skipped, and a secret file elsewhere in the command is still blocked.
+- The guard now blocks commands it let through:
+  - a shell wildcard that can match a secret file, such as `cat .env*` or `ls *.pem`. A wildcard with no letter or digit, such as `ls *`, is still allowed.
+  - `~/.aws/credentials`, in the shell and in file tools. The example Claude Code config adds a `Read(~/.aws/credentials)` deny rule.
+  - `git branch -D`, and `-d` with `--force`, which delete a branch even if it is not merged.
+  - `docker compose down -v` / `--volumes`, and `docker-compose`, which delete the project's volumes.
+
+  The hooks README lists the new rules, and a new limit: words such as `event.key` in `grep event.key src/` are still blocked, because the guard cannot tell them from file names. Hook copies are not updated by `update_adopted.py`: if you installed the guard, replace `.claude/hooks/guard.py` with this version, reapply your own changes, and add the new deny rule to `.claude/settings.json`.
+
 ## 0.6.0 - 2026-12-22
 
 ### Added
