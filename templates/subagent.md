@@ -68,7 +68,7 @@ Return:
 Do not claim a check passed unless you ran it and saw it pass.
 ```
 
-For finished examples, see the [example subagents](../examples/agents/README.md) in Agent Factory: a reviewer, a verifier and a researcher.
+For finished examples, see the [example subagents](../examples/agents/README.md) in Agent Factory: an implementer, a reviewer, a verifier and a researcher.
 
 The text after the frontmatter becomes the subagent's system prompt. The subagent does not see the main conversation, so the prompt and the task Claude passes to it must contain everything it needs.
 
