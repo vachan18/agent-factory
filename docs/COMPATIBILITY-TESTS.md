@@ -363,8 +363,18 @@ Results of the [live test of the example guard hooks](#live-test-of-the-example-
 
 | After 0.10.0 | Status |
 |---|---|
-| Guard that reads shell syntax and follows links, in a live agent session | Not run. Covered by the automated tests only |
+| Guard that reads shell syntax and follows links, in a live agent session | Claude Code: one command, `r\m -rf`, was blocked; see the next notes. The rest: Not run, covered by the automated tests only. Copilot: Not run |
+| Guard that blocks and hides secrets, `guard-paths.txt`, and the new deny rules | Claude Code: Pass, see the next notes. Copilot: Not run. The automated tests give the guard Copilot's documented input |
 | [`claude-sandbox-settings.json`](../examples/hooks/claude-sandbox-settings.json) in a live Claude Code session | Not run. The same `sandbox` block passed with the [example agents](#example-agent-limits); reading a file with a `Read` deny rule from a sandboxed script was not tried |
+
+Notes on the 2026-12-24 run of the secret rules (Claude Code 2.1.357 on Windows 11, headless `claude -p` in `bypassPermissions` mode, an empty `CLAUDE_CONFIG_DIR`, a fake home folder, a made-up GitHub token, and a local stand-in for the model; installed by `adopt.py --hooks`):
+
+- **Hidden: Pass.** The model received `[REDACTED: GitHub token]` and the guard's note after `cat` in Bash, `Get-Content` in PowerShell, Read and Grep. The file kept the real token, and an Edit of another line in it worked.
+- **Known limit, confirmed:** `cat out.log; exit 3` is a failed command, so the model received the token, with the guard's warning.
+- **Blocked: Pass.** Writing the token, writing the `[REDACTED: ...]` mark, `git commit -n`, `r\m -rf`, and a file in a folder from `guard-paths.txt`. `cat` and Read of an ordinary file ran.
+- **An exception in `guard-paths.txt` does not change the deny rules,** as the README says: `!fixtures/test.pem` was still blocked by `Read(*.pem)`.
+- **New deny rules without the hook: Pass** for the 14 tried: 7 names in the project, 6 files in the home folder and a write to `.git/hooks/`. `service-account.example.json` and `~/.ssh/config` could be read.
+- **Not a guard problem:** with the Microsoft Store's Python and a fake home folder, the hook command could not start Python, and each call was blocked. The run used another Python.
 
 Notes on the 2026-12-23 run in Copilot in VS Code (a scratch project with the hook installed by `adopt.py`; real models; results read from Copilot's session logs in `~/.copilot/session-state`; about 4 credits for 11 prompts, one of them sent to another project by mistake):
 

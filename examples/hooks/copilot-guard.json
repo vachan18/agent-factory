@@ -8,6 +8,22 @@
         "powershell": "python .github/hooks/guard.py",
         "timeoutSec": 10
       }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 .github/hooks/guard.py",
+        "powershell": "python .github/hooks/guard.py",
+        "timeoutSec": 10
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "bash": "python3 .github/hooks/guard.py",
+        "powershell": "python .github/hooks/guard.py; exit $LASTEXITCODE",
+        "timeoutSec": 10
+      }
     ]
   }
 }

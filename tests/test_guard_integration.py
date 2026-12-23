@@ -142,6 +142,45 @@ class HookCommandTests(unittest.TestCase):
         code, _ = self.run_hook(missing, self.project, copilot("powershell", {"command": "ls"}))
         self.assertNotEqual(code, 0)
 
+    def test_output_hooks_hide_secrets(self) -> None:
+        # Put together here, so that no scanner takes this file for one with a real token in it.
+        token = "gh" + "p_" + "a1B2" * 9
+        claude_config = json.loads((HOOKS / "claude-settings.json").read_text(encoding="utf-8"))["hooks"]
+        copilot_config = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))["hooks"]
+        claude_input = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {}, "tool_response": {"stdout": f"é {token}"}}
+        copilot_input = {"toolName": "bash", "toolArgs": {}, "toolResult": {"resultType": "success", "textResultForLlm": f"é {token}"}}
+        environment = {**self.env, "CLAUDE_PROJECT_DIR": str(self.project)}
+        cases = []
+        if SH:
+            cases.append(([SH, "-c", claude_config["PostToolUse"][0]["hooks"][0]["command"]], claude_input))
+            cases.append(([SH, "-c", copilot_config["postToolUse"][0]["bash"]], copilot_input))
+        if ON_WINDOWS:
+            cases.append((["powershell", "-NoProfile", "-Command", copilot_config["postToolUse"][0]["powershell"]], copilot_input))
+        for shell, call in cases:
+            with self.subTest(shell=shell):
+                stdin = json.dumps(call, ensure_ascii=False).encode("utf-8")
+                result = subprocess.run(shell, cwd=self.project, input=stdin, capture_output=True, env=environment, timeout=60, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                output = json.loads(result.stdout)
+                text = output["modifiedResult"]["textResultForLlm"] if "modifiedResult" in output else output["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+                self.assertEqual(text, "é [REDACTED: GitHub token]")
+
+        failure = {"toolName": "bash", "toolArgs": {}, "error": token}
+        cases = [([SH, "-c", copilot_config["postToolUseFailure"][0]["bash"]], failure)] if SH else []
+        if SH:
+            command = claude_config["PostToolUseFailure"][0]["hooks"][0]["command"]
+            cases.append(([SH, "-c", command], {"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "error": token}))
+        if ON_WINDOWS:
+            cases.append((["powershell", "-NoProfile", "-Command", copilot_config["postToolUseFailure"][0]["powershell"]], failure))
+        for shell, call in cases:
+            with self.subTest(shell=shell):
+                result = subprocess.run(
+                    shell, cwd=self.project, input=json.dumps(call).encode(), capture_output=True, env=environment, timeout=60, check=False
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)  # with 1, Copilot would not show the warning
+                self.assertIn(b"GitHub token", result.stdout)
+                self.assertNotIn(token.encode(), result.stdout + result.stderr)
+
     def replace_check(self, body: str) -> None:
         """Give the installed guards a check() that misbehaves, and a shorter time limit to keep the test fast."""
         for folder in (".claude/hooks", ".github/hooks"):

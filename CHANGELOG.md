@@ -7,6 +7,9 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Added
 
 - `examples/hooks/claude-sandbox-settings.json` turns on Claude Code's sandbox with the same deny rules as the guard hook, so that the operating system enforces them for shell commands on Linux, macOS and WSL2. You merge it by hand; `adopt.py` does not install it. "Enforce it with the operating system" in `examples/hooks/README.md` says what each control stops, and what to do on Windows and with Copilot.
+- The example guard hook, `guard.py`, now protects secrets by what they look like, not only by file name. It blocks a call that writes a secret into a file or holds one in a command, and hides secrets in the output of tools before the model sees them. It knows the formats of GitHub, AWS, Google Cloud, Azure, Slack, Stripe, OpenAI, Anthropic and others, private keys, and random-looking values after names such as `API_KEY`. **To hide secrets in output, merge the new `PostToolUse` and `PostToolUseFailure` blocks from `examples/hooks/claude-settings.json` into your `.claude/settings.json`;** the update scripts never change that file, and `health_check.py` shows a `NOTE` when they are missing.
+- `guard-paths.txt`, next to `guard.py`, lists more files to protect in your project, or exceptions.
+- `examples/secrets/` has a git hook and a GitHub workflow that look for secrets in staged changes and in the whole history with Gitleaks. This repository runs the same workflow.
 - `tests/test_guard_fuzz.py` checks the example guard with thousands of random spellings of dangerous and harmless commands, and compares how it splits words with real Bash, PowerShell and cmd.
 
 ### Fixed
@@ -16,6 +19,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Changed
 
+- The example guard hook protects more credential files, such as `~/.kube/config`, `~/.docker/config.json`, `.netrc`, `*.p12`, `credentials.json` and `*.tfstate`, and everything in `.ssh/` except public keys and its settings. The Claude Code configs have matching deny rules; **merge them into your `.claude/settings.json`.** If the guard blocks a file your agent needs, make an exception in `guard-paths.txt`.
+- The example guard hook blocks an agent from skipping git hooks (`git commit --no-verify` or `-n`, `core.hooksPath`, `SKIP=gitleaks`) and from changing `.git/hooks/`.
 - The example guard hook's `git push` and `git reset --hard` rules have been tested in live Claude Code and Copilot CLI sessions. `docs/COMPATIBILITY-TESTS.md` has the results.
 - The example guard hook has been tested in Copilot in VS Code on Windows, with real models. It blocked and allowed every call as intended. `docs/COMPATIBILITY-TESTS.md` has the results.
 - The README and the guides in `docs/` match the latest Copilot test results. `docs/AGENT-COMPATIBILITY.md` no longer says that Copilot CLI has not been tested.

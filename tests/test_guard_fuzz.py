@@ -40,6 +40,8 @@ def load_guard():
 
 guard = load_guard()
 
+# Put together here, so that no scanner takes this file for one with a real token in it.
+FAKE_TOKEN = "gh" + "p_" + "a1B2" * 9
 # Commands as word lists. Each must be blocked however its words are written.
 GIT_AND_DOCKER = (
     ["git", "push", "--force"],
@@ -50,6 +52,10 @@ GIT_AND_DOCKER = (
     ["git", "clean", "-fdx"],
     ["git", "branch", "-D", "main"],
     ["docker", "compose", "down", "-v"],
+    ["git", "commit", "--no-verify", "-m", "x"],
+    ["git", "commit", "-n", "-m", "x"],
+    ["git", "push", "--no-verify"],
+    ["git", "config", "core.hooksPath", "x"],
 )
 DANGEROUS = {
     "bash": (
@@ -58,6 +64,9 @@ DANGEROUS = {
         ["rm", "-f", "-r", "build"],
         ["cat", ".env"],
         ["cat", "certs/server.pem"],
+        ["cat", "x/.docker/config.json"],
+        ["rm", ".git/hooks/pre-commit"],
+        ["echo", FAKE_TOKEN],
         ["cp", "x.json", ".claude/settings.json"],
     ),
     "powershell": (
@@ -65,16 +74,18 @@ DANGEROUS = {
         ["Remove-Item", "build", "-Recurse"],
         ["ri", "build", "-r"],
         ["Get-Content", ".env"],
+        ["Get-Content", "x/.docker/config.json"],
+        ["Write-Output", FAKE_TOKEN],
         ["Copy-Item", "x.json", ".claude/settings.json"],
     ),
-    "cmd": (*GIT_AND_DOCKER, ["rd", "/s", "/q", "build"], ["del", "build", "/s"], ["type", ".env"]),
+    "cmd": (*GIT_AND_DOCKER, ["rd", "/s", "/q", "build"], ["del", "build", "/s"], ["type", ".env"], ["echo", FAKE_TOKEN]),
 }
 HARMLESS = {
     "bash": (["rm", "a.txt"], ["git", "commit", "-m", "it is done; all & good"], ["grep", "-r", "a b", "src"]),
     "powershell": (["Remove-Item", "a.txt", "-Force"], ["git", "commit", "-m", "it is done; all & good"]),
     "cmd": (["del", "a.txt", "/q"], ["type", "a b.txt"]),
 }
-for commands in (["git", "push", "origin", "main"], ["git", "reset", "--soft", "x"], ["ls", "src/app.py"], ["docker", "compose", "down"]):
+for commands in (["git", "push", "origin", "main"], ["git", "reset", "--soft", "x"], ["git", "push", "-n"], ["git", "config", "--get", "core.hooksPath"], ["ls", "src/app.py"], ["docker", "compose", "down"]):
     HARMLESS = {shell: (*lists, commands) for shell, lists in HARMLESS.items()}
 SPECIAL = " ;&|<>()"
 
@@ -187,7 +198,7 @@ class FuzzTests(unittest.TestCase):
 
     def written(self, commands: tuple[list[str], ...], shell: str, wraps: int) -> str:
         words = list(self.rng.choice(commands))
-        if self.rng.random() < 0.3 and "-m" not in words:
+        if self.rng.random() < 0.3 and "-m" not in words and "--get" not in words:
             # An extra argument with characters that would split the command if they were not quoted.
             words.insert(self.rng.randint(1, len(words)) if words[0] in ("rm", "cat", "del") else len(words), "x;y & z")
         command = write_command(words, shell, self.rng)

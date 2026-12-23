@@ -296,7 +296,7 @@ class GuardHookTests(unittest.TestCase):
         for command in ("echo `cat .env`", "Get-Content .env,app.log", "cat ~/.aws/cred*", "cat ~/.aws/c?edentials"):
             with self.subTest(blocked=command):
                 self.assert_blocked(claude_payload("Bash", {"command": command}), "secret")
-        for command in ("cat ~/.aws/conf*", "cat credentials*", "echo a,b", "cat {a,b}.txt"):
+        for command in ("cat ~/.aws/conf*", "cat *credentials.py", "echo a,b", "cat {a,b}.txt"):
             with self.subTest(allowed=command):
                 self.assert_allowed(claude_payload("Bash", {"command": command}))
 
@@ -502,6 +502,13 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertTrue(any(tool in group["matcher"].split("|") for group in claude_hooks))
 
+        for event in ("PostToolUse", "PostToolUseFailure"):
+            (group,) = claude["hooks"][event]
+            self.assertEqual([hook["command"] for hook in group["hooks"]], [claude_hooks[0]["hooks"][0]["command"]])
+            for tool in ("Bash", "PowerShell", "Read", "Grep", "WebFetch", "WebSearch", "TaskOutput", "mcp__github__get_file"):
+                with self.subTest(event=event, tool=tool):
+                    self.assertRegex(tool, group["matcher"])
+
         deny = claude["permissions"]["deny"]
         read_patterns = [rule[5:-1] for rule in deny if rule.startswith("Read(")]
         for name in (".env", ".env.local", "prod.env", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key"):
@@ -511,7 +518,7 @@ class GuardHookTests(unittest.TestCase):
         for name in (".env.example", ".env.sample", ".env.template"):
             with self.subTest(excepted=name):
                 self.assertIn(f"!{name}", read_patterns)
-        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**"):
+        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**", "./.git/hooks/**"):
             with self.subTest(protected=path):
                 self.assertIn(f"Edit({path})", deny)
 
@@ -522,7 +529,8 @@ class GuardHookTests(unittest.TestCase):
 
         copilot = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))
         self.assertEqual(copilot["version"], 1)
-        self.assertTrue(all("guard.py" in hook["bash"] for hook in copilot["hooks"]["preToolUse"]))
+        for event in ("preToolUse", "postToolUse", "postToolUseFailure"):
+            self.assertTrue(all("guard.py" in hook[shell] for hook in copilot["hooks"][event] for shell in ("bash", "powershell")))
 
 
 class ShellSyntaxTests(unittest.TestCase):

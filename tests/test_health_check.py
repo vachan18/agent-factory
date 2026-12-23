@@ -202,6 +202,19 @@ class HealthCheckCliTests(unittest.TestCase):
         self.assertIn("NOTE    EDITED: .claude/hooks/guard.py", output)
         self.assertIn("Read(.env)", output)
 
+    def test_missing_output_hook_is_a_note(self) -> None:
+        # Projects that installed the guard before it checked outputs must merge this block by hand.
+        self.adopt("--agent", "claude-code", "--hooks")
+        self.assertNotIn("output", self.check(0).split("Guard hook")[-1])
+        for change in (
+            lambda s: s["hooks"].pop("PostToolUse"),
+            lambda s: s["hooks"].update(PostToolUse=[{"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "format.sh"}]}]),
+        ):
+            self.edit_hook(change)
+            output = self.check(0)
+            self.assertRegex(output, "NOTE    .*No PostToolUse hook runs the guard")
+            self.assertIn("The guard hook is registered", output)
+
     def test_hook_command_that_breaks_copilot_on_windows_is_a_note(self) -> None:
         # The command in versions 0.3.0 to 0.9.2. It still works in Claude Code, so it must not fail a build.
         old = 'python3 "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/guard.py"'
