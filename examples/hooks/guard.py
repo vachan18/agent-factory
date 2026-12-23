@@ -27,6 +27,7 @@ import posixpath
 import re
 import sys
 import threading
+from collections.abc import Iterator
 
 # Seconds. Copilot lets a call through when its hook times out, after 10 seconds in the example config.
 TIME_LIMIT = 5
@@ -225,6 +226,10 @@ HARMLESS_NAME = re.compile(
 )
 HARMLESS_PREFIX = re.compile(r"(?:page|continuation|pagination|cancellation|sync|public)[_-]?$", re.IGNORECASE)
 PLACEHOLDER = re.compile(r"example|placeholder|your|change.?me|dummy|redacted|password|x{5}|\*{3}|12345678", re.IGNORECASE)
+# What the guard puts in the place of a secret in the output of a tool.
+REDACTED = re.compile(
+    rf"\[REDACTED: (?:{'|'.join([*(kind for kind, _ in SECRET_FORMATS), 'private key', 'password in a URL', 'secret value'])})\]"
+)
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
 
@@ -258,6 +263,37 @@ def find_secrets(text: str) -> list[tuple[int, int, str]]:
         else:
             result.append((start, end, kind))
     return result
+
+
+def check_secrets(text: str, action: str) -> str | None:
+    # The reason names the kind only: the agent and its logs keep the reason.
+    if secrets := find_secrets(text):
+        return f"Blocked {action} a secret ({secrets[0][2]}). Use an environment variable, or ask the user to add the value."
+    return None
+
+
+def check_written(text: str) -> str | None:
+    if REDACTED.search(text):
+        return (
+            "Blocked writing [REDACTED: ...], which stands for a secret that was hidden from you. It would replace the "
+            "real value. Change only the lines around it, or ask the user."
+        )
+    return check_secrets(text, "writing")
+
+
+def written_texts(value: object) -> Iterator[str]:
+    """The texts a tool call sends or writes. Not the ones it replaces, so that a secret can be removed."""
+    if isinstance(value, str):
+        if value.lstrip().startswith("*** Begin Patch"):
+            value = "\n".join(line.lstrip()[1:] for line in value.splitlines() if line.lstrip().startswith("+"))
+        yield value
+    elif isinstance(value, list):
+        for item in value:
+            yield from written_texts(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if not str(key).lower().startswith("old"):
+                yield from written_texts(item)
 
 
 def is_mixed(text: str) -> bool:
@@ -699,14 +735,14 @@ def without_messages(words: list[str]) -> list[str]:
 
 def check_command(command: str, shells: tuple[str, ...], cwd: str) -> str | None:
     """Check the command as written, then as each shell reads it, then with its links followed."""
-    reason = check_text(command)
+    reason = check_text(command) or check_secrets(command, "a command that holds")
     for shell in shells:
         if reason:
             break
         try:
             # cmd does not know single quotes, but the shell of an unknown tool may.
             commands = plain_commands(without_commit_messages(command) if shell == "cmd" else command, shell)
-            reason = check_text(as_text(commands))
+            reason = check_text(as_text(commands)) or check_secrets("\n".join(map(" ".join, commands)), "a command that holds")
             if not reason and (followed := follow_links(commands, cwd)) != commands:
                 reason = check_text(as_text(followed))
         except Unreadable as error:
@@ -824,7 +860,7 @@ def check(call: dict) -> str | None:
     # Copilot sends a patch as plain text. Some tools wrap it in an object, as "input".
     patch = args.get("input") if isinstance(args, dict) else args
     if isinstance(patch, str) and patch.lstrip().startswith("*** Begin Patch"):
-        reason = check_patch(patch, cwd)
+        reason = check_patch(patch, cwd) or next(filter(None, map(check_written, written_texts(patch))), None)
         if reason or isinstance(args, str):
             return reason
     if isinstance(args, str):
@@ -859,7 +895,10 @@ def check(call: dict) -> str | None:
             reason = check_glob(pattern)
             if reason:
                 return reason
-    return None
+    if read_only:
+        return None
+    others = {key: value for key, value in args.items() if key != "command"}
+    return next(filter(None, map(check_written, written_texts(others))), None)
 
 
 def deny(reason: str) -> None:

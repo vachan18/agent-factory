@@ -224,5 +224,101 @@ class FindSecretsTests(unittest.TestCase):
                 self.assertLess(time.monotonic() - started, 1.5)
 
 
+def secret_of(kind: str) -> str:
+    return next(secret for name, secret in KNOWN if name == kind)
+
+
+TOKEN = secret_of("GitHub token")
+
+
+class GuardTests(unittest.TestCase):
+    def assert_blocked(self, call: dict, *reasons: str) -> None:
+        reason = guard.check(call)
+        self.assertIsNotNone(reason, call)
+        for part in reasons:
+            self.assertIn(part, reason)
+        for _, secret in KNOWN:
+            self.assertNotIn(secret, reason)
+
+    def assert_allowed(self, call: dict) -> None:
+        self.assertIsNone(guard.check(call), call)
+
+
+class SecretsInCallsTests(GuardTests):
+    """What the agent writes to files and sends in commands."""
+
+    def test_writing_a_secret_is_blocked(self) -> None:
+        for kind, secret in (*KNOWN, ("private key", private_key()), ("secret value", f"api_key = '{rand(32)}'")):
+            for tool, args in (
+                ("Write", {"file_path": "src/app.py", "content": f"x = 1\n{secret}\n"}),
+                ("Edit", {"file_path": "src/app.py", "old_string": "a", "new_string": secret}),
+                ("MultiEdit", {"file_path": "a.py", "edits": [{"old_string": "a", "new_string": "b"}, {"old_string": "c", "new_string": secret}]}),
+                ("NotebookEdit", {"notebook_path": "a.ipynb", "new_source": secret}),
+            ):
+                with self.subTest(kind=kind, tool=tool):
+                    self.assert_blocked({"tool_name": tool, "tool_input": args}, kind, "environment variable")
+        for args in ({"path": "a.py", "file_text": TOKEN}, {"path": "a.py", "old_str": "a", "new_str": TOKEN}, {"filePath": "a.py", "newString": TOKEN}):
+            for form in (args, json.dumps(args)):
+                with self.subTest(copilot=form):
+                    self.assert_blocked({"toolName": "edit", "toolArgs": form}, "GitHub token")
+
+    def test_removing_a_secret_is_allowed(self) -> None:
+        for args in (
+            {"file_path": "a.py", "old_string": TOKEN, "new_string": "os.environ['TOKEN']"},
+            {"file_path": "a.py", "edits": [{"old_string": TOKEN, "new_string": "x"}]},
+            {"filePath": "a.py", "oldString": TOKEN, "newString": "x"},
+            {"path": "a.py", "old_str": TOKEN, "new_str": "x"},
+        ):
+            with self.subTest(args=args):
+                self.assert_allowed({"tool_name": "Edit", "tool_input": args})
+
+    def test_a_patch_is_checked_by_the_lines_it_adds(self) -> None:
+        def patch(*lines: str) -> str:
+            return "\n".join(("*** Begin Patch", "*** Update File: a.py", "@@", *lines, "*** End Patch"))
+
+        key = private_key().split("\n")
+        for text in (patch(f"+token = '{TOKEN}'"), patch("-a", f"+{TOKEN}"), patch(*("+" + line for line in key)), patch(f"  +{TOKEN}")):
+            for call in ({"toolName": "apply_patch", "toolArgs": text}, {"toolName": "apply_patch", "toolArgs": {"input": text}}):
+                with self.subTest(blocked=text):
+                    self.assert_blocked(call, "Blocked writing")
+        for text in (patch(f"-token = '{TOKEN}'", "+token = os.environ['TOKEN']"), patch(f" {TOKEN}", "+x")):
+            for call in ({"toolName": "apply_patch", "toolArgs": text}, {"toolName": "apply_patch", "toolArgs": {"input": text}}):
+                with self.subTest(allowed=text):
+                    self.assert_allowed(call)
+
+    def test_sending_a_secret_in_a_command_is_blocked(self) -> None:
+        half = len(TOKEN) // 2
+        for tool, command in (
+            ("Bash", f"curl -H 'Authorization: token {TOKEN}' https://api.github.com"),
+            ("Bash", f"export GITHUB_TOKEN={TOKEN}"),
+            ("Bash", f"git clone https://x-access-token:{TOKEN}@github.com/a/b"),
+            ("Bash", f"echo {TOKEN[:half]}''{TOKEN[half:]}"),
+            ("Bash", f"git commit -m 'Use {TOKEN}'"),
+            ("Bash", f"cat > a.pem.txt <<'EOF'\n{private_key()}\nEOF"),
+            ("PowerShell", f"$env:TOKEN = '{TOKEN}'"),
+            ("PowerShell", "powershell -enc " + base64.b64encode(f"echo {TOKEN}".encode("utf-16-le")).decode()),
+            ("run_in_terminal", f"set TOKEN={TOKEN}"),
+        ):
+            with self.subTest(command=command):
+                self.assert_blocked({"tool_name": tool, "tool_input": {"command": command}}, "Blocked")
+
+    def test_ordinary_calls_are_allowed(self) -> None:
+        for text in HARMLESS:
+            if "REDACTED" not in text:
+                with self.subTest(text=text):
+                    self.assert_allowed({"tool_name": "Write", "tool_input": {"file_path": "a.txt", "content": text}})
+        # A search only reads. The agent may need it to find where a leaked token is used.
+        self.assert_allowed({"tool_name": "Grep", "tool_input": {"pattern": TOKEN}})
+
+    def test_writing_the_redaction_mark_into_a_file_is_blocked(self) -> None:
+        # The agent read a redacted file. Writing it back would replace the real value with the mark.
+        for kind in ("GitHub token", "secret value", "private key", "password in a URL"):
+            with self.subTest(kind=kind):
+                call = {"tool_name": "Write", "tool_input": {"file_path": "a.txt", "content": f"token: [REDACTED: {kind}]"}}
+                self.assert_blocked(call, "[REDACTED: ...]", "real value")
+        self.assert_allowed({"tool_name": "Write", "tool_input": {"file_path": "a.txt", "content": "It shows [REDACTED: ...] instead."}})
+        self.assert_allowed({"tool_name": "Bash", "tool_input": {"command": "grep -rn '[REDACTED: GitHub token]' logs"}})
+
+
 if __name__ == "__main__":
     unittest.main()
