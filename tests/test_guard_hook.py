@@ -418,7 +418,7 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(blocked=text):
                 self.assert_blocked(json.dumps({"toolName": "apply_patch", "toolArgs": text}), reason)
                 self.assert_blocked(json.dumps({"tool_name": "Edit", "tool_input": text}), reason)
-                self.assert_blocked(copilot_payload("apply_patch", {"input": text}), reason)  # VS Code
+                self.assert_blocked(copilot_payload("apply_patch", {"input": text}), reason)  # wrapped
         for text in (
             patch("*** Add File: src/app.py", "+x = 1"),
             patch("*** Update File: README.md", "@@", "-old", "+Never read .env or run rm -rf"),
