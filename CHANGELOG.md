@@ -19,6 +19,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The `ai-security-threat-modeling` skill and the `security-threat-model` template cover agents that move money, handle account numbers, or send messages in a person's name.
 - The `specification-design` skill and the `specification` template now say what an AI feature's prompt should contain: the goal, a result that can be checked, the reason behind each rule, and varied examples when format or tone matters.
 - The `testing-evaluation` skill and the `test-evaluation` template run each case more than once when the output can vary, report how often it passes, and count false alarms as well as misses.
+- The example `implementer` subagent removes the temporary files it created before it reports.
 
 ## 0.9.0 - 2026-12-23
 
