@@ -32,4 +32,4 @@ When you update your copies with `update_adopted.py`, change the commit SHA in t
 - **It checks files, not behavior.** A pass does not mean an agent followed the instructions, or that a requirement is correct or its test exists.
 - **A pull request can change the check itself.** Someone, or an agent, can edit the workflow or remove a rule in the same pull request. Require a review from an owner for `.github/workflows/`, for example with a `CODEOWNERS` file and branch protection.
 - **It sees only committed files.** A guard hook registered in `.claude/settings.local.json`, which is normally not committed, is reported as not registered.
-- **It has not been run in another project's GitHub Actions yet.** A test in this repository runs the workflow's command in the same folder layout.
+- **It was tested in one small public project.** Each profile passed and failed as described above; see the [results](../../docs/COMPATIBILITY-TESTS.md#example-ci-check-results). Private repositories and pull requests from forks were not tested.

@@ -4,6 +4,14 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Changed
+
+- The example CI check has been tested in the GitHub Actions of a separate project, with each profile. `docs/COMPATIBILITY-TESTS.md` has the results.
+
+### Fixed
+
+- `drift_check.py` and `health_check.py` no longer report that `docs/AI-SDLC.md` and `docs/ARTIFACT-MATRIX.md` name a stage document, such as `context-map.md`, that your project deleted. With the `standard` profile, this failed the build. Your own documents that name a deleted file are still reported.
+
 ## 0.9.1 - 2026-12-23
 
 ### Added
