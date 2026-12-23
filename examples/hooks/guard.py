@@ -102,6 +102,20 @@ DESTRUCTIVE = (
         "volume delete (docker compose down -v)",
     ),
 )
+# Ways to skip the git hooks, which may look for secrets, as (words, options) like DESTRUCTIVE. The subcommand must
+# follow git and its options here: in "git log --grep commit -n 5", -n is something else.
+GIT_COMMIT = re.compile(r"\bgit(?:\.exe)?(?:\s+-\S+(?:\s+[^-\s]\S*)?){0,10}\s+commit\b")
+SKIPS_GIT_HOOKS = (
+    ((GIT,), (re.compile(rf"\s{long_option('--no-verify', '--no-veri')}{END}"),)),
+    ((GIT_COMMIT,), (re.compile(r"\s-[aeiopqsvz]*n"),)),  # git push -n is a dry run
+    ((GIT,), (re.compile(r"\s(-c|--config-env)[\s=]*['\"]?core\.hookspath\s*=", re.IGNORECASE),)),
+    (
+        # Setting or removing it. Reading it is allowed, also with 2>/dev/null after it.
+        (GIT, re.compile(r"\bconfig\b(?!['\"]?(?:\s+--\S+){0,5}\s+['\"]?(?:--)?get\b)")),
+        (re.compile(r"\bunset(-all)?\s+core\.hookspath|\bcore\.hookspath(=|\s+(?!\d?\s*[<>]|[)}])\S)", re.IGNORECASE),),
+    ),
+    ((re.compile(r"\bSKIP\s*=\s*['\"]?[\w,-]*gitleaks"),), ()),  # read by the pre-commit framework
+)
 SECRET_NAME = re.compile(
     r"^(\.env(\..+)?|.+\.env|\.envrc|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.+\.(pem|key|p12|pfx|jks|keystore|ppk|tfstate(\.backup)?)|"
     r"[._]netrc|\.git-credentials|\.pgpass|\.pypirc|\.vault-token|credentials\.json|credentials\.tfrc\.json|"
@@ -133,7 +147,8 @@ ENV_CODE = re.compile(r"([\w$]+\.)*(process|import\.meta|Deno|Bun)\.env")
 GLOB_CHARACTERS = re.compile(r"[*?\[{]")
 # Claude Code's Grep takes several patterns in one glob, separated by spaces or commas outside {}.
 GLOB_LIST_ITEM = re.compile(r"(?:\{[^}]*\}|[^\s,{])+")
-HOOK_CONFIG = ("/.claude/settings.json", "/.claude/settings.local.json", "/.claude/hooks/", "/.github/hooks/")
+HOOK_CONFIG = ("/.claude/settings.json", "/.claude/settings.local.json", "/.claude/hooks/", "/.github/hooks/", "/.git/hooks/")
+HOOK_CONFIG_MESSAGE = "Blocked a change to the hook configuration (this guard, or the git hooks). Ask the user to make it."
 HOOK_CONFIG_PATHS = tuple(part.strip("/") for part in HOOK_CONFIG)
 HOOK_CONFIG_PATH = re.compile("|".join(re.escape(path) for path in HOOK_CONFIG_PATHS))
 READ_ONLY_TOOLS = {"read", "view", "grep", "rg", "glob"}
@@ -816,8 +831,10 @@ def check_text(command: str) -> str | None:
     for words, options, label in DESTRUCTIVE:
         if runs(command, words, options):
             return f"Blocked a destructive command: {label}. Ask the user to run it themselves if it is intended."
+    if any(runs(command, words, options) for words, options in SKIPS_GIT_HOOKS):
+        return "Blocked a command that skips the git hooks. Run it without that, or ask the user if a hook is wrong."
     if changes_hook_config(command):
-        return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
+        return HOOK_CONFIG_MESSAGE
     for token in shell_words(without_jq_filters(command)):
         if not token or ENV_CODE.fullmatch(token.rpartition(GAP)[2].rstrip(".")):
             continue
@@ -886,7 +903,7 @@ def check_name(path: str, read_only: bool) -> str | None:
         return blocked_file_message(path)
     normalized = normalize_path(path)
     if not read_only and any(part in normalized for part in HOOK_CONFIG):
-        return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
+        return HOOK_CONFIG_MESSAGE
     return None
 
 

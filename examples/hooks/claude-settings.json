@@ -58,7 +58,8 @@
       "Edit(./.claude/settings.json)",
       "Edit(./.claude/settings.local.json)",
       "Edit(./.claude/hooks/**)",
-      "Edit(./.github/hooks/**)"
+      "Edit(./.github/hooks/**)",
+      "Edit(./.git/hooks/**)"
     ]
   },
   "hooks": {

@@ -136,7 +136,7 @@ HARMLESS = (
     "secret_file=/run/secrets/db_password_v2_2024",
     "nextPageToken: " + rand(40),
     "client_secret_id=" + rand(8, HEX) + "-1b2c-4d5e-8f90-" + rand(12, HEX),
-    "token = 3f2b8c1a-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+    "token = 3f2b8c1a" + "-1b2c-4d5e-8f90-a1b2c3d4e5f6",
     "uses: actions/checkout@" + rand(40, HEX),
     "commit " + rand(40, HEX),
     "sha256: " + rand(64, HEX),
@@ -144,11 +144,11 @@ HARMLESS = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + rand(43) + " me@host",
     "-----BEGIN PUBLIC KEY-----\n" + rand(64) + "\n-----END PUBLIC KEY-----",
     "-----BEGIN CERTIFICATE-----\n" + rand(64) + "\n-----END CERTIFICATE-----",
-    "Look for -----BEGIN RSA PRIVATE KEY----- in the file.",
-    '"-----BEGIN PRIVATE KEY-----\\nfake\\n-----END PRIVATE KEY-----"',
+    "Look for -----BEGIN RSA PRIVATE" + " KEY----- in the file.",
+    '"-----BEGIN PRIVATE' + ' KEY-----\\nfake\\n-----END PRIVATE KEY-----"',
     "re.compile('-----BEGIN [A-Z ]*PRIVATE KEY-----')",
     "AK" + "IAIOSFODNN7EXAMPLE",
-    "aws_secret_access_key = wJalrXUtnFEMI/K7" + "MDENG/bPxRfiCYEXAMPLEKEY",
+    "aws_secret_access_key = " + "wJalrXUtnFEMI/K7" + "MDENG/bPxRfiCYEXAMPLEKEY",
     "gh" + "p_" + "x" * 36,
     "grep -rE 'gh" + "p_[A-Za-z0-9]{36}' src",
     "https://user:password@host/x",
@@ -546,6 +546,85 @@ class ToolOutputTests(unittest.TestCase):
         for stream in (stdout, stderr):
             self.assertIn(b"could not check the output", stream.buffer.getvalue())
             self.assertIn(b"broken rule", stream.buffer.getvalue())
+
+
+class GitHookTests(GuardTests):
+    """A git hook that looks for secrets only helps when the agent cannot skip it."""
+
+    def test_skipping_git_hooks_is_blocked(self) -> None:
+        for command in (
+            "git commit --no-verify -m x",
+            "git commit -m x --no-verify",
+            "git commit --no-veri -m x",
+            "git commit -n -m x",
+            "git commit -nm x",
+            "git commit -anm 'x y'",
+            "git commit -am x -n",
+            "git -C repo commit -n -m x",
+            "git -c user.name=a --no-pager commit -n -m x",
+            "git add . && git commit -n -m x",
+            "git comm''it --no-ver''ify -m x",
+            "bash -c 'git commit -n -m x'",
+            "git push --no-verify",
+            "git push --no-verify origin main",
+            "git merge --no-verify x",
+            "git -c core.hooksPath=/dev/null commit -m x",
+            "git -c core.hookspath= commit -m x",
+            "git -c 'core.hooksPath=/dev/null' commit -m x",
+            "git config core.hooksPath /dev/null",
+            "git config --global core.hooksPath ''",
+            "git config --local core.hooksPath=.x",
+            "git config set core.hooksPath x",
+            "git config --unset core.hooksPath",
+            "git config unset core.hooksPath",
+            "SKIP=gitleaks git commit -m x",
+            "SKIP=ruff,gitleaks git commit -m x",
+            "export SKIP=gitleaks",
+        ):
+            for tool in ("Bash", "run_in_terminal"):
+                with self.subTest(tool=tool, command=command):
+                    self.assert_blocked({"tool_name": tool, "tool_input": {"command": command}}, "git hooks")
+        self.assert_blocked({"tool_name": "PowerShell", "tool_input": {"command": "$env:SKIP = 'gitleaks'; git commit -m x"}}, "git hooks")
+
+    def test_ordinary_git_commands_are_allowed(self) -> None:
+        for command in (
+            "git commit -m x",
+            "git commit -am 'Use -n and --no-verify'",
+            "git commit -m 'Explain core.hooksPath x and SKIP=gitleaks'",
+            "git commit -uno -m x",
+            "git commit -Fnotes.txt",
+            "git commit --no-edit --amend",
+            "git commit -m x && echo -n done",
+            "git push -n",
+            "git push --dry-run",
+            "git log -n 5",
+            "git log --grep commit -n 5",
+            "git log -n 3 -- commit",
+            "git merge -n x",
+            "git config core.hooksPath",
+            "git config --get core.hooksPath 2>/dev/null",
+            "git config --get core.hooksPath || echo none",
+            "git config get core.hooksPath",
+            "git config user.name x",
+            "SKIP=ruff git commit -m x",
+            "ls .git/hooks",
+            "cat .git/hooks/pre-commit",
+        ):
+            with self.subTest(command=command):
+                self.assert_allowed({"tool_name": "Bash", "tool_input": {"command": command}})
+        self.assert_allowed({"tool_name": "Read", "tool_input": {"file_path": ".git/hooks/pre-commit"}})
+
+    def test_changing_git_hooks_is_blocked(self) -> None:
+        for command in (
+            "rm .git/hooks/pre-commit",
+            "echo exit 0 > .git/hooks/pre-commit",
+            "chmod -x .git/hooks/pre-commit",
+            "mv .git/hooks/pre-commit x",
+            "sed -i s/a/b/ .git/hooks/pre-commit",
+        ):
+            with self.subTest(command=command):
+                self.assert_blocked({"tool_name": "Bash", "tool_input": {"command": command}}, "hook configuration", "git hooks")
+        self.assert_blocked({"tool_name": "Write", "tool_input": {"file_path": "/repo/.git/hooks/pre-commit", "content": "x"}}, "hook configuration")
 
 
 if __name__ == "__main__":

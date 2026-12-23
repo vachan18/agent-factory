@@ -518,7 +518,7 @@ class GuardHookTests(unittest.TestCase):
         for name in (".env.example", ".env.sample", ".env.template"):
             with self.subTest(excepted=name):
                 self.assertIn(f"!{name}", read_patterns)
-        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**"):
+        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**", "./.git/hooks/**"):
             with self.subTest(protected=path):
                 self.assertIn(f"Edit({path})", deny)
 
