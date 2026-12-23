@@ -57,8 +57,8 @@ AGENT_INSTRUCTIONS = {
 }
 # Sources that versions before 0.5.0 recorded for AGENTS.md and CLAUDE.md, still valid in a record.
 LEGACY_SOURCES = ("AGENTS.md", "CLAUDE.md")
-# The example guard hook for Claude Code. The Copilot hook in examples/hooks/ is not installed
-# until it has passed a live test. Existing settings are never changed: the block is printed.
+# The example guard hook for Claude Code. The Copilot hook in examples/hooks/ is installed
+# by hand. Existing settings are never changed: the block is printed.
 HOOK_GUARD = ("examples/hooks/guard.py", ".claude/hooks/guard.py")
 HOOK_SETTINGS = ("examples/hooks/claude-settings.json", ".claude/settings.json")
 # Copied by hand, and then recorded and compared by the update scripts.
@@ -315,8 +315,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--agent requires --skills, --instructions, or --hooks")
     if args.hooks and set(args.agent or []) != {"claude-code"}:
         parser.error(
-            "--hooks supports only --agent claude-code; the Copilot hook has not been tested in a "
-            "live session (see examples/hooks/README.md to install it by hand)"
+            "--hooks supports only --agent claude-code; install the Copilot hook by hand "
+            "(see examples/hooks/README.md)"
         )
 
     target = args.target.expanduser().resolve()

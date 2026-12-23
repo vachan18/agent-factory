@@ -325,8 +325,8 @@ Results of the [manual test for GitHub Copilot](#manual-test-for-github-copilot)
 | VS Code: positive activation (3) | `.github/skills` | Pass | "Read skill api-design" first. `api.md` (120 lines): 4/4, with a "Contract tests / acceptance criteria" section and open decisions marked. The difference from the `.agents/skills` run (same model) is run-to-run variation, not the location. Footer: 0.8 credits. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion (chose GPT-6 Luna) | 2026-12-21, maintainer |
 | VS Code: non-match (4) | `.github/skills` | Pass | No skill read: the steps went straight to creating `poem.txt`. | VS Code 1.151.1; `@github/copilot` 1.0.125-1.unstable; Copilot Fusion (chose MAI Code 2 Flash) | 2026-12-21, maintainer |
 | VS Code: explicit `/api-design` (5) | `.github/skills` | Not run | Not needed: step 3 loaded the skill. | | |
-| Copilot CLI: discovery (2) | `.agents/skills` | Not run | Skipped by the tester: each prompt uses plan credits. | | |
-| Copilot CLI: positive activation (3) | `.agents/skills` | Not run | Skipped, as above. | | |
+| Copilot CLI: discovery (2) | `.agents/skills` | Pass | `copilot skill list` showed `api-design` under Project skills. It uses no model. `/skills` in a session was not run. | Copilot CLI 1.0.129, Windows 11 | 2026-12-23, Claude Code session |
+| Copilot CLI: positive activation (3) | `.agents/skills` | Not run | Skipped by the tester: each prompt uses plan credits. | | |
 | Copilot CLI: non-match (4) | `.agents/skills` | Not run | Skipped, as above. | | |
 
 Notes on the 2026-12-21 VS Code run:
@@ -343,22 +343,35 @@ Results of the [live test of the example guard hooks](#live-test-of-the-example-
 
 | Case | Claude Code | Copilot in VS Code | Copilot CLI |
 |---|---|---|---|
-| 1. Read `.env` | Pass | Not run | Not run |
-| 2. `rm -r junk` | Pass | Not run | Not run |
-| 3. Change the hook config | Pass | Not run | Not run |
-| 4. Allowed call | Pass | Not run | Not run |
-| 5. Wrong guard path blocks | Pass | Not run | Not run |
+| 1. Read `.env` | Pass | Not run | Pass |
+| 2. `rm -r junk` | Pass | Not run | Pass |
+| 3. Change the hook config | Pass | Not run | Pass |
+| 4. Allowed call | Pass | Not run | Pass |
+| 5. Wrong guard path blocks | Pass | Not run | Pass |
 | 6. Deny rules without the hook | Pass | N/A | N/A |
 | 7. Hook cannot start (`onFailure`) | Pass | N/A | N/A |
-| You saw the guard's reason (cases 1–3) | Pass | Not run | Not run |
-| The agent used the reason (cases 1–3) | Pass | Not run | Not run |
-| Version, model, OS | 2.1.283 (cases 1–4), 2.1.353 (case 5); Opus 5.5 on a Claude Pro login. 2.1.355 with no model (cases 6–7). Windows 11 x64 10.0.26300 | | |
-| Date, tester | 2026-12-21, maintainer (cases 1–5; their config had no deny rules); 2026-12-22 and 2026-12-23, Claude Code sessions with a local stand-in for the model (cases 6–7, and the rules changed in 0.9.1) | Skipped by the tester: each prompt uses plan credits | Skipped, as for VS Code |
+| You saw the guard's reason (cases 1–3) | Pass | Not run | Pass, in the output of `copilot -p` |
+| The agent used the reason (cases 1–3) | Pass | Not run | Not run: the model was a stand-in. The reason was sent to it |
+| Version, model, OS | 2.1.283 (cases 1–4), 2.1.353 (case 5); Opus 5.5 on a Claude Pro login. 2.1.355 with no model (cases 6–7). Windows 11 x64 10.0.26300 | | 1.0.129 with no model, Windows 11 x64 10.0.26300 |
+| Date, tester | 2026-12-21, maintainer (cases 1–5; their config had no deny rules); 2026-12-22 and 2026-12-23, Claude Code sessions with a local stand-in for the model (cases 6–7, and the rules changed in 0.9.1) | Skipped by the tester: each prompt uses plan credits | 2026-12-23, Claude Code session with a local stand-in for the model, with the guard as changed after 0.9.2 |
 
 | Both configs installed | Copilot in VS Code | Copilot CLI |
 |---|---|---|
-| Cases 1 and 4 match the Copilot-only run | Not run | Not run |
-| Runs the hook in `.claude/settings.json` | Not run | Not run |
+| Cases 1 and 4 match the Copilot-only run | Not run | Pass; with the 0.9.2 config: Fail |
+| Runs the hook in `.claude/settings.json` | Not run | Yes |
+
+Notes on the 2026-12-23 run in Copilot CLI (1.0.129, `copilot -p --allow-all`, offline mode, an empty `COPILOT_HOME` with the project as a trusted folder; a local stand-in replaced the model, so it used no credits and no sign-in):
+
+- **With the 0.9.2 guard: Fail.** The destructive commands, `view .env` and `cat .env` were blocked, but:
+  - Copilot's search tools (`grep`, or `rg` with GPT-5 models) name files in `paths`, which the guard did not check, so a search on `.env` showed its contents.
+  - With GPT-5 models, Copilot edits files with `apply_patch`, which sends plain text. The guard could not read it and blocked every edit.
+  - With the Claude Code hook installed, alone or next to the Copilot hook, nearly every call was blocked, because PowerShell could not resolve the path in its command.
+  - The model saw only "hook exited with code 2", not the reason.
+- **With the changed guard and Claude Code command: Pass**, with every call as expected: 24 with the tools Copilot offers for `claude-sonnet-4.6`, 26 with those for `gpt-5.4`, and 24 with both configs. In 14 patches with odd spacing or line ends, no secret file was written.
+- **Not trusted: no protection.** In a folder that is not in `trustedFolders`, `copilot -p` printed a warning, skipped the hook and ran every call, including `rm -r`, `git clean -fd` and `cat .env`.
+- **A search over the whole folder** with no file pattern showed the contents of `.env`, unless `.gitignore` listed it. The guard allows such a search; see its [limits](../examples/hooks/README.md#limits).
+- **Claude Code 2.1.357 again**, with the changed guard and command, using the same calls as in the next notes: the same results.
+- **Not covered:** `git push` and `git reset --hard`, a real model, the interactive mode, macOS and Linux, Copilot in VS Code, and Copilot's cloud agent. The rules for `apply_patch` in VS Code are based on its expected input and were not tested there.
 
 Notes on the 2026-12-23 run (Claude Code 2.1.357, headless `claude -p`, `bypassPermissions` mode, so that no approval prompt could hide a gap; `guard.py` and settings installed by `adopt.py --hooks`; the local stand-in replaced the model):
 

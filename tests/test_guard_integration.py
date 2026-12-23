@@ -104,6 +104,19 @@ class HookCommandTests(unittest.TestCase):
         code, stderr = self.run_claude(claude("Bash", {"command": "ls"}))
         self.assertEqual(code, 2, stderr)
 
+    @unittest.skipUnless(ON_WINDOWS, "Copilot CLI runs the Claude Code hook in PowerShell only on Windows")
+    def test_claude_command_works_in_powershell(self) -> None:
+        # Copilot CLI also runs the hook in .claude/settings.json. ${NAME:-.} is empty in PowerShell, so
+        # with it in the command the guard was not found and every call was blocked.
+        # setUp's python3 is a sh script, so the command runs python here.
+        shell = ["powershell", "-NoProfile", "-Command", self.claude_command.replace("python3 ", "python ", 1)]
+        for env in ({}, {"CLAUDE_PROJECT_DIR": str(self.project)}):
+            with self.subTest(env=env):
+                code, stderr = self.run_hook(shell, self.project, claude("Bash", {"command": "ls"}), **env)
+                self.assertEqual(code, 0, stderr)
+                code, _ = self.run_hook(shell, self.project, claude("Bash", {"command": "rm -r x"}), **env)
+                self.assertNotEqual(code, 0)
+
     @unittest.skipUnless(SH, "needs a POSIX shell")
     def test_copilot_bash_command_blocks_and_allows(self) -> None:
         assert SH is not None
