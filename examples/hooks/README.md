@@ -2,7 +2,7 @@
 
 Instructions such as "ask before destructive actions" make an agent more likely to ask, but they cannot stop it. A pre-tool-use hook can: the agent runs it before each tool call, and the call is blocked when the hook exits with code 2. These examples turn three written rules into hooks for Claude Code and GitHub Copilot.
 
-They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py --agent claude-code --hooks` installs the Claude Code hook; it does not install the Copilot hook. That hook has been tested live in Copilot CLI on Windows and Linux, but not in VS Code or the cloud agent ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)).
+They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py --hooks` installs the hook for each `--agent` you name, `claude-code` or `copilot`. The Copilot hook has been tested live in Copilot CLI on Windows and Linux, but not in VS Code or the cloud agent ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)).
 
 ## What `guard.py` blocks
 
@@ -38,12 +38,11 @@ The hook entry sets `"onFailure": "block"`. Without it, a hook that cannot run a
 
 ## Install for GitHub Copilot
 
-1. Copy `guard.py` and [`copilot-guard.json`](copilot-guard.json) to `.github/hooks/` in your project.
+1. From the Agent Factory folder, run `python scripts/adopt.py <project> --agent copilot --hooks --apply`. It copies `guard.py` and [`copilot-guard.json`](copilot-guard.json) to `.github/hooks/` and records them in `.agent-factory.json`. Files that already exist are not changed.
 2. Check that `python3` (Linux and macOS) or `python` (Windows) runs. Copilot's cloud agent uses only the `bash` command.
 3. Trust the project folder: start `copilot` in it once and accept the prompt, or add it to `trustedFolders` in `~/.copilot/config.json`. **In a folder that is not trusted, Copilot CLI skips the hook and every call runs unguarded.** With `copilot -p` it only prints a warning, also when `--allow-all` is set.
-4. From the same Agent Factory version, run `python scripts/update_adopted.py <project>` to preview, then again with `--apply`. This records both files in `.agent-factory.json`, along with any other Agent Factory files it finds. It also updates outdated copies, so read the preview first.
 
-Later, `check_updates.py` reports when either file is out of date, and `update_adopted.py` replaces the ones you have not edited, with a backup and rollback. Files you edited are kept. Without step 4, a file that no longer matches the factory shows as `DIFFERS`, because the tools cannot tell an old copy from your edits; merge it by hand. `health_check.py` reports outdated files too, but it does not check that Copilot runs the hook.
+Later, `check_updates.py` reports when either file is out of date, and `update_adopted.py` replaces the ones you have not edited, with a backup and rollback. Files you edited are kept. If you copied the files by hand, `update_adopted.py <project> --apply` records them, along with any other Agent Factory files it finds; it also updates outdated copies, so run it without `--apply` first. A file that was never recorded and no longer matches the factory shows as `DIFFERS`, because the tools cannot tell an old copy from your edits; merge it by hand. `health_check.py` reports outdated files too, but it does not check that Copilot runs the hook.
 
 Copilot CLI also runs the hook in `.claude/settings.json`, so in a project that installs both, it runs the guard twice, with the same decision. **If your `.claude/settings.json` has the command from version 0.9.2 or earlier, with `${CLAUDE_PROJECT_DIR:-.}`, replace it with the one in [`claude-settings.json`](claude-settings.json).** On Windows, Copilot runs it in PowerShell, where the old command cannot find `guard.py`, so nearly every call is blocked. `health_check.py` shows a `NOTE` when a project still has it.
 

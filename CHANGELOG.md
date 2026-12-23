@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- `adopt.py --agent copilot --hooks` installs the example guard hook for Copilot in `.github/hooks/` and records it, so it no longer has to be copied by hand. With both agents, it installs both hooks. Copilot CLI skips the hook until you trust the project folder.
+
 ### Changed
 
 - The example guard hook has been tested in live Copilot CLI sessions on Windows and Linux. `docs/COMPATIBILITY-TESTS.md` has the results. `examples/hooks/README.md` now says that Copilot CLI skips the hook in a folder you have not trusted.

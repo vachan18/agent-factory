@@ -171,7 +171,7 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         self.assertEqual(self.run_script(CHECK).returncode, 0)
 
     def install_copilot_hook(self) -> None:
-        """Copy the Copilot hook by hand, as examples/hooks/README.md says, then record it."""
+        """Copy the Copilot hook by hand, then record it, as examples/hooks/README.md allows."""
         (self.target / COPILOT_GUARD).parent.mkdir(parents=True)
         for name in ("guard.py", "copilot-guard.json"):
             shutil.copy2(ROOT / "examples" / "hooks" / name, self.target / ".github" / "hooks" / name)
@@ -228,11 +228,10 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         result = self.update("--apply", "--replace-conflicts")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        for destination, source in ((COPILOT_GUARD, "guard.py"), (COPILOT_CONFIG, "copilot-guard.json")):
+        for destination in (COPILOT_GUARD, COPILOT_CONFIG):
             self.assertEqual(self.read(destination), "ours\n")
             kept = next(line for line in result.stdout.splitlines() if line.startswith("KEPT") and destination in line)
-            self.assertIn(f"examples/hooks/{source}", kept)
-            self.assertNotIn("adopt.py", kept, "adopt.py does not install the Copilot hook")
+            self.assertIn("adopt.py --agent copilot --hooks --apply", kept)
 
     def test_updating_one_agents_guard_leaves_the_other_alone(self) -> None:
         self.make_copilot_hook_outdated()
