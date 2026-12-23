@@ -58,6 +58,7 @@ For each endpoint/event, specify method/name, request/schema, response/schema, a
 - Grounding, citations, refusal, and uncertainty behavior:
 - Refused, cut-off, or schema-invalid responses (how each is detected, retry limit, fallback, what the user sees):
 - Tool definitions, permissions, and confirmation requirements:
+- Prompt content (goal and audience, a result that can be checked, the reason behind each rule, and three to five varied examples if format or tone matters):
 - Prompt/configuration versioning and fallback behavior:
 - Data retention and provider data-use assumptions to verify:
 
