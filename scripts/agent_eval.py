@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -30,6 +31,12 @@ DEFAULT_CASES = FACTORY_ROOT / "tests" / "agent-evals" / "cases.json"
 # own CLAUDE.md in a scratch project below it.
 DEFAULT_OUT = Path(tempfile.gettempdir()) / "agent-factory-evals"
 SKILL_FILE_PATTERN = re.compile(r"skills[\\/]([^\\/]+)[\\/]SKILL\.md$", re.IGNORECASE)
+# Nobody can approve a command in a headless run, so without these the agent cannot run tests.
+ALLOWED_TOOLS = ",".join(
+    f"{tool}({command})"
+    for tool in ("Bash", "PowerShell")
+    for command in ("python -m unittest", "python -m unittest *", "python test_*")
+)
 GIT_IDENTITY = ["-c", "user.name=agent-eval", "-c", "user.email=agent-eval@example.invalid"]
 
 
@@ -194,13 +201,18 @@ def run_case(
         "--max-budget-usd",
         str(max_budget_usd),
         "--max-turns",
-        "10",
+        # A run cut off here is left out of the comparison, and loading a skill takes turns too.
+        "30",
         "--permission-mode",
         "acceptEdits",
+        "--allowedTools",
+        ALLOWED_TOOLS,
         # Aim to load only the scratch project's settings and skills, not the user's own.
         # Unverified: check skills_loaded in the results to see what actually loaded.
         "--setting-sources",
         "project,local",
+        # A .mcp.json in a folder above the scratch project, such as the user's home, would load too.
+        "--strict-mcp-config",
     ]
     try:
         completed = subprocess.run(
@@ -243,25 +255,31 @@ def baseline_table(results: list[dict]) -> str:
     Runs that ended in an error are left out, since their checks say nothing.
     """
     rows = [
-        "| Case | Checks with skill | Checks without skills | Difference |",
-        "|---|---|---|---|",
+        "| Case | Checks with skill | Checks without skills | Difference | Left out (with and without) |",
+        "|---|---|---|---|---|",
     ]
     cases = dict.fromkeys(result["case"] for result in results if result["variant"] == "baseline")
     for case in cases:
         means = {}
+        left_out = {}
         for variant in ("skill", "baseline"):
             scores = [
                 result["checks_passed"]
                 for result in results
                 if result["case"] == case and result["variant"] == variant and result["status"] != "ERROR"
             ]
+            left_out[variant] = sum(
+                result["case"] == case and result["variant"] == variant and result["status"] == "ERROR"
+                for result in results
+            )
             means[variant] = sum(scores) / len(scores) if scores else None
         total = next(result["checks_total"] for result in results if result["case"] == case)
         with_skill, without = means["skill"], means["baseline"]
         difference = "?" if with_skill is None or without is None else f"{with_skill - without:+.1f}"
         rows.append(
             f"| {case} | {'?' if with_skill is None else f'{with_skill:.1f}'}/{total} "
-            f"| {'?' if without is None else f'{without:.1f}'}/{total} | {difference} |"
+            f"| {'?' if without is None else f'{without:.1f}'}/{total} | {difference} "
+            f"| {left_out['skill']} and {left_out['baseline']} |"
         )
     return "\n".join(rows)
 
@@ -365,30 +383,46 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    if args.baseline and not os.environ.get("CLAUDE_CONFIG_DIR"):
+        parser.error(
+            "--baseline --run needs CLAUDE_CONFIG_DIR set to a separate folder, so that your own "
+            "skills and hooks do not load on both sides; see docs/COMPATIBILITY-TESTS.md"
+        )
     claude = shutil.which("claude")
     if claude is None:
         parser.error("the claude CLI was not found on PATH")
     out_dir.mkdir(parents=True)
     print(f"Running {runs} run(s), at most ${ceiling:.2f}. Output: {out_dir}")
 
-    results = []
-    for case in cases:
-        for repeat in range(1, args.repeats + 1):
-            work_root = out_dir / f"run{repeat}"
-            work_root.mkdir(exist_ok=True)
-            for baseline in (False, True) if case in baselined else (False,):
-                result = run_case(
-                    case,
-                    claude_command=[claude],
-                    model=args.model,
-                    max_budget_usd=args.max_budget_usd,
-                    work_root=work_root,
-                    baseline=baseline,
-                )
-                result["repeat"] = repeat
-                results.append(result)
-                label = " without skills" if baseline else ""
-                print(f"{result['status']}: {case['id']}{label} (run {repeat})")
+    planned = [
+        (case, repeat, baseline)
+        for case in cases
+        for repeat in range(1, args.repeats + 1)
+        for baseline in ((False, True) if case in baselined else (False,))
+    ]
+    results: list[dict] = []
+    committed = 0.0
+    for case, repeat, baseline in planned:
+        # Claude Code can go over the cap of a run, so check the total before each one.
+        if committed + args.max_budget_usd > ceiling + 1e-9:
+            print(f"STOPPED: {len(planned) - len(results)} run(s) not started, to stay under ${ceiling:.2f}.")
+            break
+        work_root = out_dir / f"run{repeat}"
+        work_root.mkdir(exist_ok=True)
+        result = run_case(
+            case,
+            claude_command=[claude],
+            model=args.model,
+            max_budget_usd=args.max_budget_usd,
+            work_root=work_root,
+            baseline=baseline,
+        )
+        result["repeat"] = repeat
+        results.append(result)
+        # A run that reported no cost may have used its whole cap.
+        committed += args.max_budget_usd if result["cost_usd"] is None else result["cost_usd"]
+        label = " without skills" if baseline else ""
+        print(f"{result['status']}: {case['id']}{label} (run {repeat})")
 
     (out_dir / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     table = summary_table(results)
@@ -400,7 +434,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Reported cost: ${spent:.2f}")
     # Baseline runs are measurements, not tests: only the runs with skills set the exit code.
     skill_runs = [result for result in results if result["variant"] == "skill"]
-    return 0 if all(result["status"] == "PASS" for result in skill_runs) else 1
+    complete = len(results) == len(planned)
+    return 0 if complete and all(result["status"] == "PASS" for result in skill_runs) else 1
 
 
 if __name__ == "__main__":

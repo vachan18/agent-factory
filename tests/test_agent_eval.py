@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -200,7 +201,7 @@ class BaselineTableTests(unittest.TestCase):
 
         table = agent_eval.baseline_table(results)
 
-        self.assertIn("| c | 3.5/4 | 1.5/4 | +2.0 |", table)
+        self.assertIn("| c | 3.5/4 | 1.5/4 | +2.0 | 0 and 0 |", table)
 
     def test_error_runs_are_left_out(self) -> None:
         results = [
@@ -210,7 +211,7 @@ class BaselineTableTests(unittest.TestCase):
 
         table = agent_eval.baseline_table(results)
 
-        self.assertIn("| c | 4.0/4 | ?/4 | ? |", table)
+        self.assertIn("| c | 4.0/4 | ?/4 | ? | 0 and 1 |", table)
 
     def test_cases_without_a_baseline_are_not_listed(self) -> None:
         table = agent_eval.baseline_table([fake_result("only-skill", "skill", 4, "PASS")])
@@ -284,6 +285,7 @@ class RunTests(unittest.TestCase):
         original_run_case, original_which = agent_eval.run_case, agent_eval.shutil.which
         agent_eval.run_case = fake_run_case
         agent_eval.shutil.which = lambda name: "claude"
+        os.environ["CLAUDE_CONFIG_DIR"] = "empty"
         try:
             with tempfile.TemporaryDirectory() as temporary:
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -293,10 +295,46 @@ class RunTests(unittest.TestCase):
                 summary = next(Path(temporary).glob("*/summary.md")).read_text(encoding="utf-8")
         finally:
             agent_eval.run_case, agent_eval.shutil.which = original_run_case, original_which
+            del os.environ["CLAUDE_CONFIG_DIR"]
 
         self.assertEqual(calls, [False, True])
         self.assertEqual(code, 0)
-        self.assertIn("| api-design-positive | 4.0/4 | 1.0/4 | +3.0 |", summary)
+        self.assertIn("| api-design-positive | 4.0/4 | 1.0/4 | +3.0 | 0 and 0 |", summary)
+
+    def test_stops_before_a_run_that_could_pass_the_ceiling(self) -> None:
+        """Claude Code can overshoot the cap of one run, so the total needs its own stop."""
+        for cost, expected_runs in ((0.70, 2), (None, 3), (0.10, 3)):
+            calls = []
+
+            def fake_run_case(case: dict, **_: object) -> dict:
+                calls.append(case["id"])
+                return {**fake_result(case["id"], "skill", 4, "PASS"), "cost_usd": cost}
+
+            output = io.StringIO()
+            with (
+                self.subTest(cost=cost),
+                tempfile.TemporaryDirectory() as temporary,
+                mock.patch.object(agent_eval, "run_case", fake_run_case),
+                mock.patch.object(agent_eval.shutil, "which", return_value="claude"),
+                contextlib.redirect_stdout(output),
+            ):
+                code = agent_eval.main(
+                    ["--case", "api-design-positive", "--repeats", "3", "--run", "--out", temporary]
+                )
+                self.assertEqual(len(calls), expected_runs)
+                self.assertEqual("STOPPED" in output.getvalue(), expected_runs < 3)
+                self.assertEqual(code, 0 if expected_runs == 3 else 1)
+                self.assertTrue(list(Path(temporary).glob("*/summary.md")), "results must be kept")
+
+    def test_live_baseline_needs_a_separate_configuration_folder(self) -> None:
+        """Personal skills and hooks would load on both sides and hide the difference."""
+        errors = io.StringIO()
+        with mock.patch.dict(os.environ), contextlib.redirect_stderr(errors):
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+            with mock.patch.object(agent_eval, "run_case") as run, self.assertRaises(SystemExit):
+                agent_eval.main(["--case", "api-design-positive", "--baseline", "--run"])
+        run.assert_not_called()
+        self.assertIn("CLAUDE_CONFIG_DIR", errors.getvalue())
 
     def test_default_output_folder_is_one_adopt_accepts(self) -> None:
         """adopt.py refuses a target inside the factory, so scratch projects must go elsewhere."""
@@ -414,6 +452,9 @@ class RunTests(unittest.TestCase):
         self.assertIn("--max-budget-usd", arguments)
         self.assertEqual(arguments[arguments.index("--max-budget-usd") + 1], "0.25")
         self.assertEqual(arguments[arguments.index("--model") + 1], "sonnet")
+        self.assertEqual(arguments[arguments.index("--max-turns") + 1], "30")
+        self.assertIn("--strict-mcp-config", arguments)
+        self.assertIn("Bash(python -m unittest *)", arguments[arguments.index("--allowedTools") + 1])
         self.assertEqual(result["checks_passed"], 4)
         self.assertFalse(result["activated"])
         self.assertEqual(result["status"], "FAIL")
