@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.9.2 - 2026-12-23
+
 ### Changed
 
 - The README and `docs/GETTING-STARTED.md` no longer suggest that the skills are proven to improve an agent's work. In a first small comparison with Claude Sonnet 5.6 we found no benefit on short, clear tasks; `docs/COMPATIBILITY-TESTS.md` has the results and what was not covered.
