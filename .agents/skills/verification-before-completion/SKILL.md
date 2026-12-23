@@ -21,6 +21,8 @@ Do not use it to plan which tests to write; use `testing-evaluation`. To find wh
 1. **Name the claim.** Write down exactly what you are about to say, such as "the login bug is fixed" or "all tests pass".
 2. **Pick the check that proves it.** Use the table below. A check proves only what it runs: a linter does not prove a build, and one test file does not prove the suite.
 3. **Run it now, in full.** Use the project's own command. A result from before your last change is stale; run it again. If it is slow, split it into parts that do not depend on each other and run them at the same time, but still run every part. Do not do this for checks that share a database, port, or output files.
+   - **How much to run:** while you work, run the tests for what you changed. Run the full suite once, at the end, after the last change. Do not repeat a check that passed if nothing has changed since.
+   - **Check more** for a risky change, such as a migration or shared code, and for a failure that is hard to reproduce.
 4. **Read the whole result.** Check the exit code and the counts of passed, failed, and skipped. Look for errors and warnings, not only the last line.
 5. **Compare the result with the claim.** If it confirms the claim, say so and quote the evidence. If it does not, report what it shows instead, and keep working or say what is left.
 6. **Name what you did not check.** List checks that were not run, and why, such as a suite that needs a service you do not have.
@@ -40,7 +42,7 @@ Do not use it to plan which tests to write; use `testing-evaluation`. To find wh
 | If you are about to think... | Do this instead |
 |---|---|
 | "It should work now." | Run the check. |
-| "It passed a few minutes ago." | Run it again; something changed since. |
+| "It passed a few minutes ago." | If anything changed since, run it again. If nothing did and it ran in this session, quote that run. |
 | "The change is too small to break anything." | Run the check; small changes break builds too. |
 | "The linter is clean, so it builds." | Run the build. |
 | "The subagent said it passed." | Look at the diff and run the check yourself. |

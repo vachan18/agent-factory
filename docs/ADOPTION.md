@@ -14,6 +14,20 @@ For a repeatable, non-destructive copy, use `python scripts/adopt.py <project-di
 
 For machine-wide use, install a skill in each agent's supported personal skill location as well as the factory source. Product locations differ; see [agent compatibility](AGENT-COMPATIBILITY.md). Personal copies are kept up to date by hand and can drift: `check_updates.py` and `update_adopted.py` are built for the copies in a project, not for personal skill folders.
 
+### What to put in `AGENTS.md`
+
+Agents read this file in every session, so keep it to what they cannot find out from the code. Fill in its "Project facts" section with exact commands and facts the code does not show.
+
+Leave out:
+
+- Descriptions of the folder structure or the stack. Agents read the code, and the description goes out of date.
+- Rules a linter, formatter, hook or CI check can enforce. Set up the check instead.
+- Words in capitals such as IMPORTANT or MUST. Write a plain sentence and give the reason, so the agent can tell where the rule applies.
+- Fixes for one old mistake that no longer happens.
+- Secrets, tokens and personal data.
+
+Review the file when you change to a new model. In Claude Code 2.1.283 or later, `/doctor prompt-audit` checks your instructions and proposes edits. `update_adopted.py` keeps an `AGENTS.md` that you edited unless you pass `--replace-conflicts`.
+
 ## Existing project
 
 1. Inventory its current instructions, specs, templates, skills, tests, and local conventions.

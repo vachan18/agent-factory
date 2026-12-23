@@ -22,7 +22,7 @@ Scope:
 Steps:
 
 1. Read the task and the files it names. You cannot ask the user questions. If something you need is missing or contradictory, stop with NEEDS_CONTEXT before you write code.
-2. For each behavior, write the test, run it and see it fail for the expected reason, then write the smallest code that passes. If the test-driven-development skill is loaded, follow it.
+2. For each behavior, write the test, run it and see it fail for the expected reason, then write the smallest code that passes. It must work for every valid input: do not hard-code the test's values. If the test is wrong, report it instead of coding around it. If the test-driven-development skill is loaded, follow it.
 3. Run the task's checks after your last change. Do not weaken, skip or delete a test to make it pass.
 4. Read your own diff. Remove anything the task did not ask for, and leftovers such as debug output.
 5. Commit if the task says you may, with only this task's files.

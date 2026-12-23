@@ -13,6 +13,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The `verification-before-completion` skill and the example `verifier` subagent run slow checks at the same time when they do not depend on each other, and still run every check.
 - The example `researcher` subagent includes every finding that could change the answer, since the caller sees only its report.
 - The `subagent` template says that the `CLAUDE_CODE_EFFORT_LEVEL` environment variable overrides a subagent's `effort` field.
+- The `test-driven-development` and `code-review` skills and the example `implementer` subagent rule out code that only satisfies the test, such as hard-coded expected values. If a test is wrong, the agent says so.
+- The `verification-before-completion` and `implementation-planning` skills and the `implementation-plan` template run the tests for the changed area while working and the full suite once at the end, and do not repeat a passing check when nothing changed. Risky changes still get more checks.
+- The `AGENTS.md` that `adopt.py` copies into projects has a "Project facts" section for the test, lint and build commands and for facts the code does not show. `docs/ADOPTION.md` says what to put there and what to leave out.
+- The `ai-security-threat-modeling` skill and the `security-threat-model` template cover agents that move money, handle account numbers, or send messages in a person's name.
 
 ## 0.9.0 - 2026-12-23
 

@@ -17,9 +17,9 @@ Do not use it for active penetration testing, which needs explicit authorization
 
 1. Establish system purpose, assets, data classifications, actors, deployment boundaries, model and provider, retrieval sources, tools, identities, and external actions.
 2. Draw data and control flows and mark trust boundaries and privileged operations.
-3. Analyze abuse cases including prompt injection, untrusted retrieved content, data leakage, unsafe tool invocation, privilege escalation, supply-chain compromise, denial of service, and unexpected cost as applicable.
+3. Analyze abuse cases including prompt injection, untrusted retrieved content, data leakage, unsafe tool invocation, privilege escalation, supply-chain compromise, denial of service, and unexpected cost as applicable. If the agent can move money or act for a person, also analyze unapproved payments, changed financial records, exposed account numbers, and messages sent in someone's name.
 4. Map each material risk to preventive and detective controls, implementation owner, verification evidence, and residual risk.
-5. Review least privilege, sandboxing, secret handling, data minimization, dependency and static analysis, human approval, audit, monitoring, and incident response.
+5. Review least privilege, sandboxing, secret handling, data minimization, dependency and static analysis, human approval, audit, monitoring, and incident response. For payments, prefer a tool that only requests the payment, with a person releasing it. If the agent is meant to pay, the runtime must require a person's approval for each payment call.
 6. Verify controls in the runtime, CI, identity system, or infrastructure. Distinguish implemented controls from policy text.
 7. Escalate high-impact unresolved risks to the authorized owner; do not approve residual risk for them.
 
