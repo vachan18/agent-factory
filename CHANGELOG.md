@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-23
+
 ### Added
 
 - `adopt.py --agent copilot --hooks` installs the example guard hook for Copilot in `.github/hooks/` and records it, so it no longer has to be copied by hand. With both agents, it installs both hooks. Copilot CLI skips the hook until you trust the project folder.
