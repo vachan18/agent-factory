@@ -18,6 +18,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The `AGENTS.md` that `adopt.py` copies into projects has a "Project facts" section for the test, lint and build commands and for facts the code does not show. `docs/ADOPTION.md` says what to put there and what to leave out.
 - The `ai-security-threat-modeling` skill and the `security-threat-model` template cover agents that move money, handle account numbers, or send messages in a person's name.
 - The `specification-design` skill and the `specification` template now say what an AI feature's prompt should contain: the goal, a result that can be checked, the reason behind each rule, and varied examples when format or tone matters.
+- The `testing-evaluation` skill and the `test-evaluation` template run each case more than once when the output can vary, report how often it passes, and count false alarms as well as misses.
 
 ## 0.9.0 - 2026-12-23
 
