@@ -7,12 +7,19 @@ scanners, and GitHub would refuse the push.
 from __future__ import annotations
 
 import base64
+import fnmatch
 import importlib.util
+import io
 import json
 import random
+import shutil
 import string
+import subprocess
+import sys
+import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 
@@ -318,6 +325,227 @@ class SecretsInCallsTests(GuardTests):
                 self.assert_blocked(call, "[REDACTED: ...]", "real value")
         self.assert_allowed({"tool_name": "Write", "tool_input": {"file_path": "a.txt", "content": "It shows [REDACTED: ...] instead."}})
         self.assert_allowed({"tool_name": "Bash", "tool_input": {"command": "grep -rn '[REDACTED: GitHub token]' logs"}})
+
+
+SECRET_FILES = (
+    "~/.netrc", "~/_netrc", "~/.git-credentials", "~/.pgpass", "~/.pypirc", "~/.vault-token", ".envrc", "~/.ssh/id_dsa", "~/.ssh/id_ed25519_sk",
+    "id_ecdsa_sk", "certs/app.p12", "certs/app.pfx", "app.jks", "release.keystore", "me.ppk", "terraform.tfstate", "terraform.tfstate.backup",
+    "credentials.json", "service-account.json", "service_account_prod.json", "~/.config/gcloud/application_default_credentials.json",
+    "~/.terraform.d/credentials.tfrc.json", "~/.docker/config.json", "~/.kube/config", "~/.config/gh/hosts.yml",
+    "C:\\Users\\me\\AppData\\Roaming\\GitHub CLI\\hosts.yml", "~/.config/gcloud/credentials.db", "~/.config/gcloud/access_tokens.db",
+    "~/.config/gcloud/legacy_credentials/me/adc.json", "~/.azure/accessTokens.json", "~/.azure/msal_token_cache.json",
+    "~/.azure/msal_token_cache.bin", "~/.azure/service_principal_entries.json", "~/.cargo/credentials.toml", "~/.cargo/credentials",
+    "~/.aws/credentials", "~/.aws/sso/cache/a1.json", "~/.ssh/work_key", "/root/.ssh/deploy",
+)
+ORDINARY_FILES = (
+    "~/.ssh/id_rsa.pub", "~/.ssh/config", "~/.ssh/config.d/work", "~/.ssh/known_hosts", "~/.ssh/known_hosts.old", "~/.ssh/authorized_keys",
+    "~/.aws/config", ".npmrc", "prod.tfvars", "secrets.yml", "docker/config.json", "kube/config", "config.json", "hosts.yml", "src/credentials.py",
+    "service-account.example.json", "credentials.example.json", "main.tf", "keystore.py", "docs/service-accounts.md",
+)
+
+
+class SecretFileTests(GuardTests):
+    def setUp(self) -> None:
+        # A guard of its own, with a folder next to it for guard-paths.txt.
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.hooks = self.root / ".claude" / "hooks"
+        self.hooks.mkdir(parents=True)
+        self.paths = self.hooks / "guard-paths.txt"
+        patch = unittest.mock.patch.object(guard, "PROJECT_PATHS", self.paths)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def call(self, tool: str, **args: object) -> dict:
+        return {"tool_name": tool, "cwd": str(self.root), "tool_input": args}
+
+    def assert_file(self, path: str, blocked: bool) -> None:
+        # Bash would read the backslashes in a Windows path as escapes, so it gets them doubled.
+        in_bash = "cat '" + path + "'" if "\\" in path or " " in path else f"cat {path}"
+        for call in (self.call("Read", file_path=path), self.call("Write", file_path=path, content="x"), self.call("Bash", command=in_bash)):
+            with self.subTest(path=path, blocked=blocked, tool=call["tool_name"]):
+                if blocked and " " in path and call["tool_name"] == "Bash":
+                    continue
+                if blocked:
+                    self.assert_blocked(call, "secret file")
+                else:
+                    self.assert_allowed(call)
+
+    def test_credential_files_are_blocked(self) -> None:
+        for path in SECRET_FILES:
+            self.assert_file(path, blocked=True)
+
+    def test_files_next_to_them_are_allowed(self) -> None:
+        for path in ORDINARY_FILES:
+            self.assert_file(path, blocked=False)
+
+    def test_file_patterns_that_can_match_them_are_blocked(self) -> None:
+        for pattern in ("*.p12", "*.tfstate", "credentials*", "credentials*.json", "service-*.json", "**/.docker/*.json", "~/.kube/conf*", "~/.ssh/work*", ".netr*"):
+            with self.subTest(blocked=pattern):
+                self.assert_blocked(self.call("Bash", command=f"cat {pattern}"), "secret file")
+                self.assert_blocked(self.call("Grep", pattern="x", glob=pattern), "secret file")
+        for pattern in ("*.json", "**/*.json", "*.yml", "src/*.json", "package*.json", "*.tf", "docker/*.json", "~/.ssh/*.pub"):
+            with self.subTest(allowed=pattern):
+                self.assert_allowed(self.call("Bash", command=f"cat {pattern}"))
+                self.assert_allowed(self.call("Grep", pattern="x", glob=pattern))
+
+    def test_the_deny_rules_and_the_guard_protect_the_same_files(self) -> None:
+        for name in ("claude-settings.json", "claude-sandbox-settings.json"):
+            deny = json.loads(GUARD.with_name(name).read_text(encoding="utf-8"))["permissions"]["deny"]
+            rules = [rule[5:-1] for rule in deny if rule.startswith("Read(") and not rule.startswith("Read(!")]
+            exceptions = [rule[6:-1] for rule in deny if rule.startswith("Read(!")]
+            for rule in rules:
+                with self.subTest(settings=name, rule=rule):
+                    self.assert_blocked(self.call("Read", file_path=rule.replace("**", "a").replace("*", "x")), "secret file")
+
+            def denied(path: str) -> bool:
+                last = path.rpartition("/")[2]
+                if any(fnmatch.fnmatchcase(last, exception.rpartition("/")[2]) for exception in exceptions):
+                    return False
+                return any(fnmatch.fnmatchcase(path if "/" in rule else last, rule) for rule in rules)
+
+            for path in SECRET_FILES:
+                # Deny rules cannot make an exception inside ~/.ssh, so they name only the usual keys there. The
+                # other two are not written as a path from this user's home folder.
+                if path not in ("~/.ssh/work_key", "/root/.ssh/deploy") and "\\" not in path:
+                    with self.subTest(settings=name, path=path):
+                        self.assertTrue(denied(path))
+            for path in ORDINARY_FILES:
+                with self.subTest(settings=name, allowed=path):
+                    self.assertFalse(denied(path))
+
+    def test_a_project_can_add_its_own_paths(self) -> None:
+        self.paths.write_text("# Ours\n\n*.tfvars\n.npmrc\ndeploy/keys/\n/config/prod.yml\ndata/**/raw?.csv\n", encoding="utf-8")
+        for path in ("prod.tfvars", "infra/a.tfvars", ".npmrc", "deploy/keys/a.txt", "deploy/keys/x/y", "./deploy//keys/a", "DEPLOY\\KEYS\\a",
+                     "config/prod.yml", "data/a/b/raw1.csv", "data/raw1.csv", ".env", str(self.root / "deploy" / "keys" / "a")):
+            self.assert_file(path, blocked=True)
+        for path in ("a.tfvars.example", "deploy/readme.md", "keys/a.txt", "config/dev.yml", "data/raw12.csv", "npmrc"):
+            self.assert_file(path, blocked=False)
+        self.assert_blocked(self.call("Bash", command="cat deploy/keys/*"), "secret file")
+        self.assert_blocked(self.call("Bash", command="ls *.tfvars"), "secret file")
+        self.assert_blocked(self.call("Grep", pattern="x", path="deploy/keys"), "secret file")
+
+    def test_a_project_can_make_exceptions(self) -> None:
+        self.paths.write_text("!fixtures/test.pem\n!*.keystore\nsecret.keystore\n!.claude/hooks/\n!.env\n.env\n", encoding="utf-8")
+        for path in ("fixtures/test.pem", "a/fixtures/test.pem", "debug.keystore"):
+            self.assert_file(path, blocked=False)
+        for path in ("test.pem", "fixtures/other.pem", "fixtures/test.pem/../../.env", "secret.keystore", ".env"):
+            self.assert_file(path, blocked=True)
+        self.assert_blocked(self.call("Write", file_path=".claude/hooks/guard-paths.txt", content="x"), "hook configuration")
+        self.assert_blocked(self.call("Bash", command="echo '!*' > .claude/hooks/guard-paths.txt"), "hook configuration")
+        self.assert_blocked(self.call("Bash", command="cat fixtures/test.pem .env"), "secret file")
+
+    def test_a_path_file_that_cannot_be_read_blocks_every_call(self) -> None:
+        self.paths.write_bytes(b"\xff\xfe\x00")
+        self.assertEqual(self.run_guard({"tool_name": "Bash", "tool_input": {"command": "ls"}}), 2)
+        self.paths.unlink()
+        self.assertEqual(self.run_guard({"tool_name": "Bash", "tool_input": {"command": "ls"}}), 0)
+        self.paths.write_bytes(b"\xef\xbb\xbf*.tfvars\r\n")  # as Notepad and PowerShell write it
+        self.assertEqual(self.run_guard({"tool_name": "Read", "tool_input": {"file_path": "a.tfvars"}}), 2)
+
+    def run_guard(self, call: dict) -> int:
+        shutil.copy2(GUARD, self.hooks / "guard.py")
+        command = [sys.executable, str(self.hooks / "guard.py")]
+        return subprocess.run(command, input=json.dumps(call), capture_output=True, text=True, check=False).returncode
+
+
+def claude_result(tool: str, response: object, event: str = "PostToolUse") -> dict:
+    return {"hook_event_name": event, "tool_name": tool, "tool_input": {}, "tool_response": response}
+
+
+class ToolOutputTests(unittest.TestCase):
+    """Secrets in the output of a tool are hidden before the model reads it."""
+
+    def test_claude_output_keeps_its_shape(self) -> None:
+        key = private_key()
+        cases = (
+            ("Bash", {"stdout": f"A=1\nT={TOKEN}\n", "stderr": f"x {TOKEN}", "interrupted": False, "isImage": False},
+             {"stdout": "A=1\nT=[REDACTED: GitHub token]\n", "stderr": "x [REDACTED: GitHub token]", "interrupted": False, "isImage": False}),
+            ("Read", {"type": "text", "file": {"filePath": "a.txt", "content": f"k\n{key}\nend", "numLines": 9}},
+             {"type": "text", "file": {"filePath": "a.txt", "content": "k\n[REDACTED: private key]\nend", "numLines": 9}}),
+            ("mcp__x__y", [{"type": "text", "text": TOKEN}, {"type": "text", "text": "ok"}],
+             [{"type": "text", "text": "[REDACTED: GitHub token]"}, {"type": "text", "text": "ok"}]),
+            ("mcp__x__y", f"a {TOKEN} b", "a [REDACTED: GitHub token] b"),
+        )
+        for tool, response, expected in cases:
+            with self.subTest(tool=tool, response=response):
+                output = guard.redacted_result(claude_result(tool, response))["hookSpecificOutput"]
+                self.assertEqual(output["hookEventName"], "PostToolUse")
+                self.assertEqual(output["updatedToolOutput"], expected)
+                self.assertIn("GitHub token" if tool != "Read" else "private key", output["additionalContext"])
+                self.assertNotIn(TOKEN, json.dumps(output))
+
+    def test_copilot_output_is_replaced(self) -> None:
+        for call in (
+            {"toolName": "bash", "toolArgs": {"command": "env"}, "toolResult": {"resultType": "success", "textResultForLlm": f"T={TOKEN}"}},
+            {"hook_event_name": "PostToolUse", "tool_name": "bash", "tool_result": {"result_type": "success", "text_result_for_llm": f"T={TOKEN}"}},
+        ):
+            with self.subTest(call=call):
+                output = guard.redacted_result(call)
+                self.assertEqual(output["modifiedResult"], {"resultType": "success", "textResultForLlm": "T=[REDACTED: GitHub token]"})
+                self.assertIn("GitHub token", output["additionalContext"])
+
+    def test_every_kind_is_redacted(self) -> None:
+        for kind, secret in (*KNOWN, ("private key", private_key())):
+            with self.subTest(kind=kind):
+                output = guard.redacted_result(claude_result("Bash", {"stdout": f"a {secret} b"}))["hookSpecificOutput"]
+                self.assertEqual(output["updatedToolOutput"], {"stdout": f"a [REDACTED: {kind}] b"})
+        for text, secret, kind in IN_CONTEXT:
+            with self.subTest(text=text):
+                output = guard.redacted_result(claude_result("Bash", text))["hookSpecificOutput"]
+                self.assertEqual(output["updatedToolOutput"], text.replace(secret, f"[REDACTED: {kind}]"))
+
+    def test_output_without_a_secret_is_left_alone(self) -> None:
+        for text in HARMLESS:
+            with self.subTest(text=text):
+                self.assertIsNone(guard.redacted_result(claude_result("Bash", {"stdout": text})))
+        image = {"type": "image", "file": {"base64": TOKEN}}  # changing it would break the image
+        self.assertIsNone(guard.redacted_result(claude_result("Read", image)))
+        self.assertIsNone(guard.redacted_result(claude_result("Bash", None)))
+
+    def run_guard(self, call: dict) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, str(GUARD)], input=json.dumps(call), capture_output=True, text=True, check=False)
+
+    def test_the_hook_prints_the_new_output(self) -> None:
+        result = self.run_guard(claude_result("Bash", {"stdout": TOKEN}))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["updatedToolOutput"], {"stdout": "[REDACTED: GitHub token]"})
+        result = self.run_guard(claude_result("Bash", {"stdout": "rm -rf build and .env"}))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_a_failed_call_only_gets_a_warning(self) -> None:
+        # No agent lets a hook change the text of an error.
+        for call in (
+            {"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"command": "rm -rf x"}, "error": f"Exit code 1\n{TOKEN}"},
+            {"toolName": "bash", "toolArgs": {"command": "x"}, "error": f"failed: {TOKEN}"},
+            claude_result("Bash", f"Exit code 1\n{TOKEN}", "PostToolUseFailure") | {"error": TOKEN},
+        ):
+            with self.subTest(call=call):
+                result = self.run_guard(call)
+                self.assertEqual(result.returncode, 2)  # Both agents show the model the text of a hook that exits with 2.
+                for stream in (result.stdout, result.stderr):
+                    self.assertIn("GitHub token", stream)
+                    self.assertNotIn(TOKEN, stream)
+        result = self.run_guard({"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {}, "error": "Exit code 1"})
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_a_call_before_the_tool_runs_is_always_checked(self) -> None:
+        call = claude_result("Bash", {"stdout": ""}, "PreToolUse") | {"tool_input": {"command": "rm -rf x"}, "error": ""}
+        self.assertEqual(self.run_guard(call).returncode, 2)
+
+    def test_a_guard_that_fails_after_the_call_says_so(self) -> None:
+        stdin = io.TextIOWrapper(io.BytesIO(json.dumps(claude_result("Bash", "x")).encode()))
+        stdout, stderr = io.TextIOWrapper(io.BytesIO()), io.TextIOWrapper(io.BytesIO())
+        with (
+            unittest.mock.patch.multiple(sys, stdin=stdin, stdout=stdout, stderr=stderr),
+            unittest.mock.patch.object(guard, "redacted_result", side_effect=RuntimeError("broken rule")),
+            unittest.mock.patch.object(guard, "report", guard.deny),
+            unittest.mock.patch.object(guard, "faulthandler"),  # it needs a real stderr
+        ):
+            self.assertEqual(guard.main(), 2)
+        for stream in (stdout, stderr):
+            self.assertIn(b"could not check the output", stream.buffer.getvalue())
+            self.assertIn(b"broken rule", stream.buffer.getvalue())
 
 
 if __name__ == "__main__":

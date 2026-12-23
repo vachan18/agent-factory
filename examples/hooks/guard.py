@@ -28,6 +28,7 @@ import re
 import sys
 import threading
 from collections.abc import Iterator
+from pathlib import Path
 
 # Seconds. Copilot lets a call through when its hook times out, after 10 seconds in the example config.
 TIME_LIMIT = 5
@@ -101,10 +102,31 @@ DESTRUCTIVE = (
         "volume delete (docker compose down -v)",
     ),
 )
-SECRET_NAME = re.compile(r"^(\.env(\..+)?|.+\.env|id_rsa|id_ecdsa|id_ed25519|.+\.pem|.+\.key)$", re.IGNORECASE)
+SECRET_NAME = re.compile(
+    r"^(\.env(\..+)?|.+\.env|\.envrc|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.+\.(pem|key|p12|pfx|jks|keystore|ppk|tfstate(\.backup)?)|"
+    r"[._]netrc|\.git-credentials|\.pgpass|\.pypirc|\.vault-token|credentials\.json|credentials\.tfrc\.json|"
+    r"application_default_credentials\.json|service[-_]?account(?!.*\.(example|sample|template)\.).*\.json)$",
+    re.IGNORECASE,
+)
+# The project's own rules for secret files. See README.md.
+PROJECT_PATHS = Path(__file__).with_name("guard-paths.txt")
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template)$", re.IGNORECASE)
-SECRET_EXAMPLES = (".env", ".env.local", "prod.env", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key")
-SECRET_PATH_SUFFIXES = ("/.aws/credentials",)
+# Names to try a file pattern on.
+SECRET_EXAMPLES = (
+    ".env", ".env.local", "prod.env", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key",
+    ".envrc", "id_dsa", "x.p12", "x.pfx", "x.jks", "x.keystore", "x.ppk", "x.tfstate", ".netrc", ".git-credentials", ".pgpass", ".pypirc", ".vault-token",
+)  # fmt: skip
+# Tried only on a pattern that starts with a name: *.json can match one of these too, but is too common to block.
+SECRET_JSON_EXAMPLES = ("credentials.json", "application_default_credentials.json", "service-account.json", "service_account.json")
+SECRET_PATH_SUFFIXES = (
+    "/.aws/credentials", "/.docker/config.json", "/.kube/config", "/.config/gh/hosts.yml", "/github cli/hosts.yml", "/gcloud/credentials.db",
+    "/gcloud/access_tokens.db", "/.azure/accesstokens.json", "/.azure/msal_token_cache.json", "/.azure/msal_token_cache.bin",
+    "/.azure/service_principal_entries.json", "/.azure/service_principal_entries.bin", "/.cargo/credentials", "/.cargo/credentials.toml",
+)  # fmt: skip
+# Folders that hold only secrets, and .ssh, where every file is a key except the ones named here.
+SECRET_FOLDER = re.compile(
+    r"/(\.aws/sso/cache|gcloud/legacy_credentials)/|/\.ssh/(?!config(\.d/|$)|known_hosts|authorized_keys|allowed_signers|.*\.pub$)"
+)
 # Code that reads environment variables, not a file: process.env (Node), import.meta.env (Vite),
 # Deno.env and Bun.env. A real file with one of these names would not be blocked in the shell.
 ENV_CODE = re.compile(r"([\w$]+\.)*(process|import\.meta|Deno|Bun)\.env")
@@ -321,7 +343,38 @@ def is_secret(name: str) -> bool:
 
 def is_secret_path(path: str) -> bool:
     normalized = normalize_path(path)
-    return is_secret(basename(path)) or is_secret(basename(normalized)) or normalized.endswith(SECRET_PATH_SUFFIXES)
+    if (protected := project_rule(normalized)) is not None:
+        return protected
+    if normalized.endswith(SECRET_PATH_SUFFIXES) or SECRET_FOLDER.search(normalized):
+        return True
+    return is_secret(basename(path)) or is_secret(basename(normalized))
+
+
+# From guard-paths.txt: each pattern, how it is written, and whether it protects a path or makes an exception.
+project_rules: list[tuple[re.Pattern[str], str, bool]] = []
+
+
+def load_project_rules() -> None:
+    project_rules.clear()
+    try:
+        lines = PROJECT_PATHS.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{PROJECT_PATHS.name}: {error}") from None
+    for line in lines:
+        rule = line.strip().replace("\\", "/").lower()
+        path = rule.removeprefix("!").removeprefix("./").strip("/")
+        if path and not rule.startswith("#"):
+            wildcards = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
+            pattern = "".join(wildcards.get(part) or re.escape(part) for part in re.split(r"(\*\*/|\*\*|\*|\?)", path))
+            # It matches at any depth. A folder also stands for everything in it.
+            project_rules.append((re.compile(f"/{pattern}(?:/|$)"), path, not rule.startswith("!")))
+
+
+def project_rule(normalized: str) -> bool | None:
+    """True when the project protects this path, False when it makes an exception, None when it says nothing."""
+    return next((protects for pattern, _, protects in reversed(project_rules) if pattern.search(normalized)), None)
 
 
 def normalize_path(path: str) -> str:
@@ -845,14 +898,22 @@ def check_glob(pattern: str) -> str | None:
     if brace and "}" in rest:
         inner, _, tail = rest.partition("}")
         options = [head + part + tail for part in inner.split(",")]
-    in_aws_folder = posixpath.dirname(normalize_path(pattern)).endswith("/.aws")
-    examples = (*SECRET_EXAMPLES, "credentials") if in_aws_folder else SECRET_EXAMPLES
-    if any(fnmatch.fnmatchcase(example, option) for option in options for example in examples):
+    folder = posixpath.dirname(normalize_path(pattern))
+    examples = [example for example in SECRET_EXAMPLES if project_rule(f"/{example}") is not False]
+    examples += [path.replace("*", "x").replace("?", "x") for _, path, protects in project_rules if protects and "/" not in path and "*" in path]
+    examples += [name for path in SECRET_PATH_SUFFIXES for parent, _, name in [path.rpartition("/")] if folder.endswith(parent)]
+    if not name.startswith("*"):
+        examples += SECRET_JSON_EXAMPLES
+        examples += [path for _, path, protects in project_rules if protects and "/" not in path and "*" not in path]
+    if (not pattern.startswith("!") and is_secret_path(pattern)) or any(
+        fnmatch.fnmatchcase(example, option) for option in options for example in examples
+    ):
         return f"Blocked a search whose file pattern can match a secret file ({pattern}). Ask the user for the value you need instead."
     return None
 
 
 def check(call: dict) -> str | None:
+    load_project_rules()
     tool = str(call.get("tool_name") or call.get("toolName") or "")
     args = call.get("tool_input", call.get("toolArgs")) or {}
     cwd = call.get("cwd")
@@ -901,6 +962,64 @@ def check(call: dict) -> str | None:
     return next(filter(None, map(check_written, written_texts(others))), None)
 
 
+def redact(value: object, kinds: list[str]) -> object:
+    """The value with every secret in its texts replaced, in the same shape. Adds the kinds it finds to the list."""
+    if isinstance(value, str):
+        for start, end, kind in reversed(find_secrets(value)):
+            value = f"{value[:start]}[REDACTED: {kind}]{value[end:]}"
+            kinds.append(kind)
+        return value
+    if isinstance(value, list):
+        return [redact(item, kinds) for item in value]
+    # The data of an image is not text, and changing it would break it.
+    if isinstance(value, dict) and value.get("type") not in ("image", "audio", "pdf") and value.get("isImage") is not True:
+        return {key: redact(item, kinds) for key, item in value.items()}
+    return value
+
+
+def result_key(call: dict) -> str | None:
+    """Where a call that has run keeps its output: Claude Code, Copilot, and Copilot in its VS Code format."""
+    if call.get("hook_event_name", "PostToolUse") != "PostToolUse":
+        return None
+    return next((key for key in ("tool_response", "toolResult", "tool_result") if key in call), None)
+
+
+def redacted_result(call: dict) -> dict | None:
+    """What the hook answers after a call whose output holds a secret."""
+    key = result_key(call)
+    kinds: list[str] = []
+    result = redact(call[key], kinds) if key else None
+    if not kinds:
+        return None
+    note = (
+        f"The guard hid secrets in this output ({', '.join(sorted(set(kinds)))}). Do not try to get the values another way, "
+        "and do not write the [REDACTED: ...] marks into a file. If you need a value, ask the user."
+    )
+    if key == "tool_response":
+        return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note, "updatedToolOutput": result}}
+    text = (result.get("textResultForLlm") or result.get("text_result_for_llm")) if isinstance(result, dict) else result
+    return {"modifiedResult": {"resultType": "success", "textResultForLlm": text}, "additionalContext": note}
+
+
+def check_error(call: dict) -> str | None:
+    """A warning when the text of a failed call holds a secret. No agent lets a hook change that text."""
+    if secrets := find_secrets(str(call.get("error"))):
+        return (
+            f"The error text of this call holds a secret ({secrets[0][2]}), and the guard cannot hide it. "
+            "Do not repeat it or write it anywhere. Tell the user, so that they can replace it."
+        )
+    return None
+
+
+def warn(message: str) -> None:
+    """Tell the model something about a call that has run: Claude Code shows it stderr, Copilot stdout."""
+    if not message.endswith("."):
+        message = f"The guard could not check the output of this call for secrets: {message}. Do not repeat any secret in it."
+    for stream in (sys.stderr, sys.stdout):
+        stream.buffer.write(f"{message}\n".encode("utf-8", "replace"))
+        stream.flush()
+
+
 def deny(reason: str) -> None:
     if not reason.startswith("Blocked"):
         reason = f"Blocked because {reason}."
@@ -909,9 +1028,29 @@ def deny(reason: str) -> None:
     print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": reason}), flush=True)
 
 
+# How to report a problem: deny() before a call, warn() once it has run.
+report = deny
+
+
 def out_of_time() -> None:
-    deny(f"the guard did not finish within {TIME_LIMIT} seconds")
+    report(f"the guard did not finish within {TIME_LIMIT} seconds")
     os._exit(2)
+
+
+def answer(call: object) -> str | None:
+    """Handle one hook event. Returns the reason to block the call, or the warning about one that has run."""
+    global report
+    if not isinstance(call, dict):
+        return "the input was not a JSON object"
+    failed = "error" in call and call.get("hook_event_name", "PostToolUseFailure") == "PostToolUseFailure"
+    if not failed and not result_key(call):
+        return check(call)
+    report = warn
+    if failed:
+        return check_error(call)
+    if new_output := redacted_result(call):
+        print(json.dumps(new_output), flush=True)
+    return None
 
 
 def main() -> int:
@@ -922,14 +1061,13 @@ def main() -> int:
     faulthandler.dump_traceback_later(TIME_LIMIT + 2, exit=True)
     try:
         # Bytes, not text: agents send UTF-8, and Python may read text as another encoding.
-        call = json.loads(sys.stdin.buffer.read())
-        reason = check(call) if isinstance(call, dict) else "the input was not a JSON object"
+        reason = answer(json.loads(sys.stdin.buffer.read()))
     except Exception as error:  # Any other exit code than 2 can let the call through.
         reason = f"the guard could not read the tool call ({error})"
     timer.cancel()
     faulthandler.cancel_dump_traceback_later()
     if reason:
-        deny(reason)
+        report(reason)
         return 2
     return 0
 

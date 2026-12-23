@@ -12,7 +12,49 @@
       "Read(id_rsa)",
       "Read(id_ecdsa)",
       "Read(id_ed25519)",
+      "Read(_netrc)",
+      "Read(.netrc)",
+      "Read(.git-credentials)",
+      "Read(.pgpass)",
+      "Read(.pypirc)",
+      "Read(.vault-token)",
+      "Read(.envrc)",
+      "Read(id_dsa)",
+      "Read(id_ecdsa_sk)",
+      "Read(id_ed25519_sk)",
+      "Read(*.p12)",
+      "Read(*.pfx)",
+      "Read(*.jks)",
+      "Read(*.keystore)",
+      "Read(*.ppk)",
+      "Read(*.tfstate)",
+      "Read(*.tfstate.backup)",
+      "Read(credentials.json)",
+      "Read(credentials.tfrc.json)",
+      "Read(application_default_credentials.json)",
+      "Read(service-account*.json)",
+      "Read(service_account*.json)",
+      "Read(!service-account*.example.json)",
+      "Read(!service_account*.example.json)",
       "Read(~/.aws/credentials)",
+      "Read(~/.aws/sso/cache/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.kube/config)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Read(~/.config/gcloud/credentials.db)",
+      "Read(~/.config/gcloud/access_tokens.db)",
+      "Read(~/.config/gcloud/legacy_credentials/**)",
+      "Read(~/.azure/accessTokens.json)",
+      "Read(~/.azure/msal_token_cache.json)",
+      "Read(~/.azure/msal_token_cache.bin)",
+      "Read(~/.azure/service_principal_entries.json)",
+      "Read(~/.azure/service_principal_entries.bin)",
+      "Read(~/.cargo/credentials)",
+      "Read(~/.cargo/credentials.toml)",
+      "Read(~/AppData/Roaming/GitHub CLI/hosts.yml)",
+      "Read(~/AppData/Roaming/gcloud/credentials.db)",
+      "Read(~/AppData/Roaming/gcloud/access_tokens.db)",
+      "Read(~/AppData/Roaming/gcloud/legacy_credentials/**)",
       "Edit(./.claude/settings.json)",
       "Edit(./.claude/settings.local.json)",
       "Edit(./.claude/hooks/**)",
@@ -29,6 +71,30 @@
             "command": "python3 -c \"import os, subprocess, sys; sys.exit(subprocess.call([sys.executable, os.path.join(os.environ.get('CLAUDE_PROJECT_DIR') or '.', '.claude/hooks/guard.py')]))\"",
             "timeout": 10,
             "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep|WebFetch|WebSearch|TaskOutput|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import os, subprocess, sys; sys.exit(subprocess.call([sys.executable, os.path.join(os.environ.get('CLAUDE_PROJECT_DIR') or '.', '.claude/hooks/guard.py')]))\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep|WebFetch|WebSearch|TaskOutput|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import os, subprocess, sys; sys.exit(subprocess.call([sys.executable, os.path.join(os.environ.get('CLAUDE_PROJECT_DIR') or '.', '.claude/hooks/guard.py')]))\"",
+            "timeout": 10
           }
         ]
       }

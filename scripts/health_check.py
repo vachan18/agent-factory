@@ -6,7 +6,7 @@ Runs the checks of check_updates.py, trace_check.py and drift_check.py, and adds
 - a skill copied for both Claude Code and Copilot is the same in both folders;
 - stage documents at the project root no longer hold their template's text;
 - the example guard hook, if installed, is registered and not switched off, covers the tools that the
-  example config covers, and blocks when it cannot run.
+  example config covers, blocks when it cannot run, and also checks tool output for secrets.
 Each line is OK, NOTE (worth knowing) or ACTION (needs a change). It checks files only: it cannot
 tell whether an agent follows them. Reads only. Exit code 0 means nothing needs action, 1 means
 something does, 2 means a usage error.
@@ -150,10 +150,10 @@ def check_references(target: Path) -> list[Line]:
     return lines
 
 
-def guard_entries(settings: object) -> list[tuple[str, dict]]:
-    """(matcher, hook) for every PreToolUse hook that runs guard.py. The file is the project's: any shape is possible."""
+def guard_entries(settings: object, event: str = "PreToolUse") -> list[tuple[str, dict]]:
+    """(matcher, hook) for every hook on this event that runs guard.py. The file is the project's: any shape is possible."""
     hooks = settings.get("hooks") if isinstance(settings, dict) else None
-    groups = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
+    groups = hooks.get(event) if isinstance(hooks, dict) else None
     entries = []
     for group in groups if isinstance(groups, list) else []:
         members = group.get("hooks") if isinstance(group, dict) else None
@@ -175,6 +175,7 @@ def covers(matcher: str, tool: str) -> bool:
 def check_guard(target: Path) -> list[Line]:
     lines: list[Line] = []
     entries: list[tuple[str, dict]] = []
+    output_entries: list[tuple[str, dict]] = []
     denied: list[object] = []
     disabled_in = None
     for name in SETTINGS_FILES:
@@ -189,6 +190,7 @@ def check_guard(target: Path) -> list[Line]:
             lines.append((ACTION, str(error)))
             continue
         entries.extend(guard_entries(settings))
+        output_entries.extend(guard_entries(settings, "PostToolUse"))
         if isinstance(settings, dict) and "disableAllHooks" in settings:  # the local file, read last, wins
             disabled_in = name if settings["disableAllHooks"] is True else None
         permissions = settings.get("permissions") if isinstance(settings, dict) else None
@@ -218,6 +220,9 @@ def check_guard(target: Path) -> list[Line]:
     if any("${CLAUDE_PROJECT_DIR" in str(hook.get("command")) for _, hook in entries):
         lines.append((NOTE, "The guard hook's command uses ${CLAUDE_PROJECT_DIR}, which PowerShell cannot read. Copilot CLI also runs this hook, "
                       f"and on Windows it blocks nearly every call. If you use both, copy the command from {HOOK_SETTINGS[0]}"))
+    if not output_entries:
+        lines.append((NOTE, "No PostToolUse hook runs the guard, so it does not hide secrets in tool output. "
+                      f"To add it, copy the PostToolUse and PostToolUseFailure blocks from {HOOK_SETTINGS[0]}"))
     missing = [rule for rule in example["permissions"]["deny"] if rule not in denied]
     if missing:
         lines.append((NOTE, f"Deny rules in the example but not in your settings: {', '.join(missing)}"))
