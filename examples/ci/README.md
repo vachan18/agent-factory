@@ -28,7 +28,7 @@ When you update your copies with `update_adopted.py`, change the commit SHA in t
 
 ## Limits
 
-- **Finding deleted and renamed files needs the full git history**, so the workflow sets `fetch-depth: 0`. In a shallow checkout only links are checked, and the output says so.
+- **Finding deleted and renamed files needs the full git history**, so the workflow sets `fetch-depth: 0`. In a shallow checkout only links are checked. The output says so in a `NOTE`, but the job still passes, so do not remove `fetch-depth: 0`.
 - **It checks files, not behavior.** A pass does not mean an agent followed the instructions, or that a requirement is correct or its test exists.
 - **A pull request can change the check itself.** Someone, or an agent, can edit the workflow or remove a rule in the same pull request. Require a review from an owner for `.github/workflows/`, for example with a `CODEOWNERS` file and branch protection.
 - **It sees only committed files.** A guard hook registered in `.claude/settings.local.json`, which is normally not committed, is reported as not registered.

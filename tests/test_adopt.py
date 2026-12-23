@@ -212,7 +212,7 @@ class AdoptCliTests(unittest.TestCase):
                 record["hooks"][".claude/hooks/guard.py"]["source"], "examples/hooks/guard.py"
             )
             self.assertIn(".claude/settings.json", record["hooks"])
-            self.assertNotIn(".claude/hooks/guard.py", record["files"], "update scripts must not track hooks")
+            self.assertNotIn(".claude/hooks/guard.py", record["files"], "the guard is recorded under hooks")
             self.assertIn(".claude/skills/debugging/SKILL.md", record["files"])
 
     def test_hooks_dry_run_copies_nothing(self) -> None:

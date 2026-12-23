@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Update the skills and instructions a project copied from Agent Factory, with a rollback.
+"""Update the skills, instructions and guard hook a project copied from Agent Factory, with a rollback.
 
 Uses the comparison from check_updates.py. Previews by default, showing a diff for each file it
 would replace. With --apply it replaces outdated files and adds files new to adopted skills, after
 backing up every file it replaces to .agent-factory-backup/<time>/, and updates .agent-factory.json.
 Files changed on both sides (or that differ when there is no record) are kept unless
---replace-conflicts is given. Files the project edited, deleted, or that the factory removed are
+--replace-conflicts is given; a guard hook is kept even then, because it can hold the project's own
+rules. The hook's settings file is never changed. Files the project edited, deleted, or that the factory removed are
 left alone. --keep-local marks files as the project's own, so they are no longer compared or
 replaced. --rollback restores the most recent backup, including after an update that failed partway;
 files changed since the update are saved to .agent-factory-backup/changed-<time>/ first.
@@ -22,8 +23,8 @@ import stat
 import sys
 from pathlib import Path
 
-from adopt import FACTORY_ROOT, RECORD_NAME, content_hash, factory_version, load_record, write_record
-from check_updates import compare_known_paths, compare_recorded
+from adopt import FACTORY_ROOT, HOOK_GUARD, RECORD_NAME, content_hash, factory_version, load_record, write_record
+from check_updates import compare, guard_entry
 
 BACKUP_DIR = ".agent-factory-backup"
 BACKUP_INFO = "backup.json"
@@ -36,6 +37,11 @@ def project_path(target: Path, relative: str, parser: argparse.ArgumentParser) -
     if path.is_symlink() or not path.resolve().is_relative_to(target):
         parser.error(f"refusing to touch {relative}: it is a symbolic link or outside the project")
     return path
+
+
+def section(destination: str) -> str:
+    """The part of the record that holds a file."""
+    return "hooks" if destination == HOOK_GUARD[1] else "files"
 
 
 def show_diff(local: Path, factory: Path, relative: str) -> None:
@@ -60,8 +66,11 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
         record = load_record(target)
     except ValueError as error:
         parser.error(str(error))
-    results = compare_known_paths(target) if record is None else compare_recorded(target, record["files"])
-    recorded_files = {} if record is None else record["files"]
+    results = compare(target, record)
+    recorded_files = {} if record is None else dict(record["files"])
+    guard = guard_entry(record)
+    if guard is not None:
+        recorded_files[HOOK_GUARD[1]] = guard
     known = {destination: (status, source) for status, destination, source in results}
     keep_local = list(dict.fromkeys(Path(path).as_posix() for path in args.keep_local or []))
     for destination in keep_local:
@@ -74,7 +83,8 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for status, destination, source in sorted(results):
         if destination in keep_local:
             continue
-        if status == "OUTDATED" or (status in ("CONFLICT", "DIFFERS") and args.replace_conflicts):
+        replace_conflict = args.replace_conflicts and destination != HOOK_GUARD[1]
+        if status == "OUTDATED" or (status in ("CONFLICT", "DIFFERS") and replace_conflict):
             replace.append((destination, source))
         elif status == "NEW IN FACTORY":
             add.append((destination, source))
@@ -92,7 +102,9 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for status, destination in kept:
         reason = "changed in both your project and the factory" if status == "CONFLICT" else (
             "differs from the factory and may hold your changes")
-        print(f"KEPT ({reason}; merge by hand, rerun with --replace-conflicts, or mark it as your own "
+        option = "delete it and run adopt.py --hooks for the factory's" if destination == HOOK_GUARD[1] else (
+            "rerun with --replace-conflicts")
+        print(f"KEPT ({reason}; merge by hand, {option}, or mark it as your own "
               f"with --keep-local): {destination}")
     for destination, _ in mark_local:
         print(f"{'MARKED LOCAL' if args.apply else 'WOULD MARK LOCAL'}: {destination}")
@@ -145,13 +157,17 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     new_record = record or {"files": {}}
     new_record["factory_version"] = factory_version()
     for destination, source in [*replace, *add]:
-        new_record["files"][destination] = {"source": source, "sha256": content_hash(FACTORY_ROOT / source)}
+        new_record.setdefault(section(destination), {})[destination] = {
+            "source": source, "sha256": content_hash(FACTORY_ROOT / source),
+        }
     for destination, source, sha256 in to_record:
-        new_record["files"][destination] = {"source": source, "sha256": sha256}
+        new_record.setdefault(section(destination), {})[destination] = {"source": source, "sha256": sha256}
     for destination, source in mark_local:
-        entry = new_record["files"].get(destination) or {"source": source, "sha256": None}
-        new_record["files"][destination] = {**entry, "local": True}
+        entry = recorded_files.get(destination) or {"source": source, "sha256": None}
+        new_record.setdefault(section(destination), {})[destination] = {**entry, "local": True}
     write_record(target, new_record)
+    if any(destination == HOOK_GUARD[1] for destination, _ in replace):
+        print("The guard hook changed. Run health_check.py to see whether its settings need changes too.")
     print(f"Backup: {backup.relative_to(target).as_posix()}. Undo with --rollback --apply.")
     return 0
 
@@ -183,11 +199,14 @@ def record_after_rollback(target: Path, backup: Path, info: dict) -> dict | None
     current = load_record(target) or {"files": {}}
     undone = {*info.get("recorded", before["files"]), *info["replaced"], *info["added"]}
     since = {destination: entry for destination, entry in current["files"].items() if destination not in undone}
-    if not info["had_record"] and not since and "hooks" not in current:
+    # Updates change only the guard under "hooks", so any other current entry there is right.
+    hooks = {destination: entry for destination, entry in current.get("hooks", {}).items() if destination not in undone}
+    if not info["had_record"] and not since and not hooks:
         return None
     record = {**current, **before, "files": {**before["files"], **since}}
-    if "hooks" in current:  # updates never change hooks, so the current ones are right
-        record["hooks"] = current["hooks"]
+    record.pop("hooks", None)
+    if hooks or "hooks" in before:
+        record["hooks"] = {**before.get("hooks", {}), **hooks}
     record.setdefault("factory_version", factory_version())
     return record
 
@@ -247,7 +266,7 @@ def rollback(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPa
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Update the skills and instructions a project copied from Agent Factory. Previews by "
+            "Update the skills, instructions and guard hook a project copied from Agent Factory. Previews by "
             "default; backs up every replaced file; --rollback undoes the last update."
         ),
         epilog="Example: python scripts/update_adopted.py C:\\work\\my-app --apply",
@@ -257,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--replace-conflicts",
         action="store_true",
-        help="also replace files changed in both the project and the factory (they are backed up)",
+        help="also replace files changed in both the project and the factory, except the guard hook (they are backed up)",
     )
     parser.add_argument(
         "--keep-local",

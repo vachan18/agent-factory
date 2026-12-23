@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Report which skills and instructions a project copied from Agent Factory are out of date.
+"""Report which skills, instructions and guard hook a project copied from Agent Factory are out of date.
 
 With the record adopt.py writes (.agent-factory.json), each file is compared three ways: the
 project's copy, the hash recorded when it was copied, and the factory's current file. Without a
-record, known adoption paths are compared with the factory directly. Reads only.
+record, known adoption paths are compared with the factory directly. The hook's settings file is not compared:
+health_check.py reports what it misses. Reads only.
 Exit code 0 means nothing needs action, 1 means something does, 2 means a usage error.
 """
 
@@ -16,6 +17,7 @@ from pathlib import Path, PurePosixPath
 from adopt import (
     AGENT_INSTRUCTIONS,
     FACTORY_ROOT,
+    HOOK_GUARD,
     INSTRUCTION_BUNDLE,
     RECORD_NAME,
     content_hash,
@@ -105,10 +107,26 @@ def compare_known_paths(target: Path) -> list[Result]:
     return results
 
 
+def guard_entry(record: dict | None) -> dict | None:
+    """The record's entry for the guard hook. load_record() does not check entries under "hooks"."""
+    entry = (record or {}).get("hooks", {}).get(HOOK_GUARD[1])
+    return entry if isinstance(entry, dict) else None
+
+
+def compare(target: Path, record: dict | None) -> list[Result]:
+    """Compare everything the project copied: skills, instructions and the guard hook."""
+    results = compare_known_paths(target) if record is None else compare_recorded(target, record["files"])
+    source, destination = HOOK_GUARD
+    entry = guard_entry(record)
+    if entry is not None or (target / destination).is_file():
+        results += compare_recorded(target, {destination: {**(entry or {}), "source": source}})
+    return results
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Report which skills and instructions a project copied from Agent Factory are out of "
+            "Report which skills, instructions and guard hook a project copied from Agent Factory are out of "
             "date. Reads only; exits 1 when something needs action."
         ),
         epilog="Example: python scripts/check_updates.py C:\\work\\my-app",
@@ -124,15 +142,14 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         parser.error(str(error))
 
+    results = compare(target, record)
     if record is None:
-        results = compare_known_paths(target)
         if results:
             print(
                 f"No {RECORD_NAME}: comparing known Agent Factory paths with the factory "
                 f"({factory_version()}). Files copied with adopt.py from now on are recorded."
             )
     else:
-        results = compare_recorded(target, record["files"])
         print(f"Last recorded with Agent Factory {record.get('factory_version', 'unknown')}; the factory is now {factory_version()}.")
 
     if not results:
