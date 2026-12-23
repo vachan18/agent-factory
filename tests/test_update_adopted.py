@@ -397,6 +397,27 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         self.assertIn("LOCAL: CLAUDE.md", check.stdout)
         self.assertEqual(self.update("--apply").stdout.strip(), "Nothing to update.")
 
+    def test_new_instruction_file_is_added_or_declined_with_keep_local(self) -> None:
+        name = "templates/implementation-plan.md"
+        self.adopt("--agent", "copilot", "--instructions")
+        record = self.record()
+        del record["files"][name]
+        self.save_record(record)
+        (self.target / name).unlink()
+
+        declined = self.update("--keep-local", name, "--apply")
+
+        self.assertEqual(declined.returncode, 0, declined.stderr)
+        self.assertFalse((self.target / name).exists())
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+        self.update("--rollback", "--apply")
+        added = self.update("--apply")
+
+        self.assertIn(f"ADDED: {name}", added.stdout)
+        self.assertTrue((self.target / name).is_file())
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
     def test_keep_local_preview_changes_nothing(self) -> None:
         self.own_claude_md_without_record()
 

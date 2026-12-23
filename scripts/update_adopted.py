@@ -2,7 +2,7 @@
 """Update the skills, instructions and guard hook a project copied from Agent Factory, with a rollback.
 
 Uses the comparison from check_updates.py. Previews by default, showing a diff for each file it
-would replace. With --apply it replaces outdated files and adds files new to adopted skills, after
+would replace. With --apply it replaces outdated files and adds files new to adopted skills and instructions, after
 backing up every file it replaces to .agent-factory-backup/<time>/, and updates .agent-factory.json.
 Files changed on both sides (or that differ when there is no record) are kept unless
 --replace-conflicts is given; guard hook files are kept even then, because they can hold the

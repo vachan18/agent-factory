@@ -113,14 +113,11 @@ class UpgradeTests(unittest.TestCase):
         return result.stdout
 
     def assert_up_to_date(self, tag: str, project: Path) -> None:
-        """Each file matches a fresh adoption, and check_updates.py agrees.
-
-        Files the project lacks are not compared: an update does not add a template that joined the
-        instruction bundle after the project was set up.
-        """
+        """The project has every file a fresh adoption has, with the same content, and check_updates.py agrees."""
         upgraded = snapshot(project)
         for name, content in snapshot(self.workspace / f"{tag}-fresh").items():
-            if name in upgraded and name not in (SETTINGS, RECORD):  # updates never change the settings
+            if name not in (SETTINGS, RECORD):  # updates never change the settings
+                self.assertTrue((project / name).is_file(), f"{name} is missing")
                 self.assertEqual(upgraded[name].replace(b"\r\n", b"\n"), content.replace(b"\r\n", b"\n"), name)
         check = current("check_updates.py", project)
         self.assertEqual((check.returncode, statuses(check.stdout)), (0, set()), check.stdout)

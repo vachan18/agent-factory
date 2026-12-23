@@ -128,6 +128,41 @@ class CheckUpdatesCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"NEW IN FACTORY: {SKILL}", result.stdout)
 
+    def forget(self, relative: str) -> None:
+        """Make the project look as if it was set up before the factory had this file."""
+        record = self.record()
+        del record["files"][relative]
+        self.save_record(record)
+        (self.target / relative).unlink()
+
+    def test_new_file_in_the_instruction_bundle_is_reported(self) -> None:
+        self.adopt("--agent", "copilot", "--instructions")
+        self.forget("templates/implementation-plan.md")
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("NEW IN FACTORY: templates/implementation-plan.md", result.stdout)
+
+    def test_new_instruction_file_does_not_hide_a_file_the_project_has(self) -> None:
+        self.adopt("--agent", "copilot", "--instructions")
+        self.forget("templates/implementation-plan.md")
+        (self.target / "templates/implementation-plan.md").write_text("ours\n", encoding="utf-8")
+
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_instruction_bundle_is_not_offered_to_a_project_that_did_not_adopt_it(self) -> None:
+        (self.target / "AGENTS.md").write_text("our rules\n", encoding="utf-8")
+        self.adopt("--agent", "copilot", "--skills", "debugging")
+        record = self.record()
+        record["files"]["AGENTS.md"] = {"source": "instructions/AGENTS.md", "sha256": None, "local": True}
+        self.save_record(record)
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("NEW IN FACTORY", result.stdout)
+
     def test_project_without_record_compares_known_paths(self) -> None:
         self.adopt("--agent", "claude-code", "--instructions", "--skills", "debugging")
         (self.target / RECORD).unlink()
