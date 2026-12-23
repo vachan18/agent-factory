@@ -202,6 +202,16 @@ class HealthCheckCliTests(unittest.TestCase):
         self.assertIn("NOTE    EDITED: .claude/hooks/guard.py", output)
         self.assertIn("Read(.env)", output)
 
+    def test_hook_command_that_breaks_copilot_on_windows_is_a_note(self) -> None:
+        # The command in versions 0.3.0 to 0.9.2. It still works in Claude Code, so it must not fail a build.
+        old = 'python3 "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/guard.py"'
+        self.adopt("--agent", "claude-code", "--hooks")
+        self.assertNotIn("PowerShell cannot", self.check(0))
+        self.edit_hook(lambda s: s["hooks"]["PreToolUse"][0]["hooks"][0].update(command=old))
+        output = self.check(0)
+        self.assertRegex(output, "NOTE    .*PowerShell cannot")
+        self.assertIn("The guard hook is registered", output)
+
     def test_outdated_guard_needs_action(self) -> None:
         self.adopt("--agent", "claude-code", "--hooks")
         self.write(".claude/hooks/guard.py", "# old guard\n")
