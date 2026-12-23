@@ -21,6 +21,7 @@ import base64
 import faulthandler
 import fnmatch
 import json
+import math
 import os
 import posixpath
 import re
@@ -170,6 +171,112 @@ IFS = re.compile(r"\$(?:IFS\b|\{IFS[^}]{0,20}\})")
 MESSAGE_OPTION = re.compile(r"(-[aeinopqsvz]*m|--message=?)")
 PATH_WORD = re.compile(r"""[^\s'"=<>|;&()`]+""")
 REDIRECT_TARGET = re.compile(r">+\|?\s*['\"]?([^\s'\";&|]+)")
+# Where a secret can start: not in the middle of a word, but after an escape such as \n in JSON or %20 in a URL.
+START = r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2}))"
+# Secrets with a format of their own.
+SECRET_FORMATS = tuple(
+    (kind, re.compile(f"{START}(?:{pattern})"))
+    for kind, pattern in (
+        ("GitHub token", r"gh[pour]_[A-Za-z0-9]{36,}|ghs_[\w.-]{36,}|github_pat_\w{60,}"),
+        ("AWS access key ID", r"A[KS]IA[A-Z2-7]{16}(?![A-Za-z0-9])"),
+        ("Google API key", r"AIza[\w-]{35}"),
+        ("Google OAuth secret", r"GOCSPX-[\w-]{28}"),
+        ("Google access token", r"ya29\.[\w-]{30,}"),
+        ("Azure key", r"(?:(?<=AccountKey=)|(?<=SharedAccessKey=))[A-Za-z0-9+/]{43,86}={1,2}"),
+        ("Azure client secret", r"[\w~.]{3}\dQ~[\w~.-]{31,34}"),
+        ("GitLab token", r"gl(?:pat|dt|ptt|cbt|rt|ft|soat|agent|oas)-[\w.-]{20,}"),
+        ("Slack token", r"xox[abeoprs]-[\w-]{20,}|xapp-\d-[\w-]{20,}"),
+        ("Slack webhook", r"https://hooks\.slack\.com/services/T\w{6,20}/B\w{6,20}/\w{16,}"),
+        ("Stripe key", r"[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"),
+        ("npm token", r"npm_[A-Za-z0-9]{36}"),
+        ("PyPI token", r"pypi-AgE[\w-]{50,}"),
+        ("Anthropic key", r"sk-ant-[a-z0-9]{1,20}-[\w-]{40,}"),
+        ("OpenAI key", r"sk-(?:proj|svcacct|admin)-[\w-]{40,}|sk-[A-Za-z0-9]{40,}"),
+        ("Hugging Face token", r"hf_[A-Za-z0-9]{34}"),
+        ("JSON web token", r"(?<![_-])eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}"),
+    )
+)
+# Up to the last line of the key, or as far as the text goes when the key is cut off.
+PRIVATE_KEY = re.compile(
+    r"-----BEGIN (?:[A-Z0-9]{1,20} ){0,3}PRIVATE KEY(?: BLOCK)?-----((?:[^-]+|-(?!----))*)(-----END [A-Z0-9 ]{0,60}-----)?"
+)
+KEY_LINE = re.compile(r"[A-Za-z0-9+/=]{40}")
+PUTTY_KEY = re.compile(r"Private-Lines: \d+\s+([A-Za-z0-9+/=\s]{40,})")
+URL_PASSWORD = re.compile(r"://[^\s/:@'\"<>]{0,100}:([^\s/@'\"<>]{8,200})@")
+# A value after a name that says it is secret: API_KEY=..., "token": "...", --password ..., Bearer ...
+SECRET_WORD = (
+    r"(?:(?:api|access|secret|private|encryption|signing|auth|account|master)[_-]?key|secret|token|passw(?:or)?d|pwd|passphrase|credential)"
+)
+SECRET_VALUE = r"""(?P<value>[^\s"'`<>;,()\[\]{}\\&|]{16,})"""
+NAMED_SECRETS = tuple(
+    re.compile(pattern + SECRET_VALUE, re.IGNORECASE)
+    for pattern in (
+        # The name can go on, as in SECRET_KEY_BASE, tokenValue or token2, but "tokenizer" is another word.
+        # Then an equals sign or a colon, also with a type, as in password: str = "...".
+        rf"(?P<name>{SECRET_WORD}(?:[_-][\w-]{{0,30}}|(?-i:[A-Z])\w{{0,30}}|s?\d{{0,3}}))[\\\"'\]]{{0,4}}"
+        r"\s{0,5}(?::\s?\w{1,20}\s?=|=>|:=|[:=>])\s{0,5}[\\\"'`]{0,4}(?:(?:Bearer|Basic|token)\s{1,3})?",
+        rf"(?<![\w-])--[\w-]{{0,30}}(?P<name>{SECRET_WORD}[\w-]{{0,30}})\s{{1,3}}[\"']?",
+        r"\b(?P<name>)(?:Bearer|Basic)\s{1,3}",
+    )
+)
+# Names that hold a secret word but no secret, such as token_url, secretName and password_hash.
+HARMLESS_NAME = re.compile(
+    r"(?:hash|sha\d*|digest|checksum|fingerprint|id|ur[il]|name|path|file|type|length|count|max|min|arn)$", re.IGNORECASE
+)
+HARMLESS_PREFIX = re.compile(r"(?:page|continuation|pagination|cancellation|sync|public)[_-]?$", re.IGNORECASE)
+PLACEHOLDER = re.compile(r"example|placeholder|your|change.?me|dummy|redacted|password|x{5}|\*{3}|12345678", re.IGNORECASE)
+UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+
+
+def find_secrets(text: str) -> list[tuple[int, int, str]]:
+    """Where the secrets in a text are, in order: start, end and kind. The end is the first position after it."""
+    found: list[tuple[int, int, str]] = []
+    for key in PRIVATE_KEY.finditer(text):
+        # Text that only mentions the first line of a key has no key after it.
+        body = KEY_LINE.search(text, key.start(1), key.end(1))
+        if body and (key[2] or body.start() < key.start(1) + 300):
+            found.append((key.start(), key.end(), "private key"))
+    found += [(*match.span(1), "private key") for match in PUTTY_KEY.finditer(text)]
+    for kind, pattern in SECRET_FORMATS:
+        found += [(*match.span(), kind) for match in pattern.finditer(text) if not PLACEHOLDER.search(match[0])]
+    for match in URL_PASSWORD.finditer(text):
+        if match[1][0] not in "$%{" and is_mixed(match[1]) and not PLACEHOLDER.search(match[1]):
+            found.append((*match.span(1), "password in a URL"))
+    for pattern in NAMED_SECRETS:
+        for match in pattern.finditer(text):
+            start, end = match.span("value")
+            name = match["name"]
+            harmless = name and (HARMLESS_NAME.search(name) or HARMLESS_PREFIX.search(text, max(0, match.start() - 20), match.start()))
+            # What stands before a bracket is code, such as a function call.
+            if not harmless and text[end : end + 1] not in ("(", "[") and looks_random(match["value"]):
+                found.append((start, end, "secret value"))
+    # The first rule that finds a text names it: the exact formats come before the general rules.
+    result: list[tuple[int, int, str]] = []
+    for start, end, kind in sorted(found, key=lambda item: item[0]):
+        if result and start < result[-1][1]:
+            result[-1] = (result[-1][0], max(end, result[-1][1]), result[-1][2])
+        else:
+            result.append((start, end, kind))
+    return result
+
+
+def is_mixed(text: str) -> bool:
+    return bool(re.search(r"[A-Za-z]", text) and re.search(r"\d", text))
+
+
+def looks_random(value: str) -> bool:
+    """True for a value that a person would not write, such as a generated key. False for names, paths and examples."""
+    if not is_mixed(value) or value[0] in "$%@" or "://" in value or UUID.fullmatch(value) or PLACEHOLDER.search(value):
+        return False
+    counts = [value.count(character) for character in set(value)]
+    if -sum(count / len(value) * math.log2(count / len(value)) for count in counts) < 3:
+        return False
+    for part in re.split(r"[\W_]+", value):
+        letters = sum(map(len, re.findall(r"[A-Z]?[a-z]{3,}|[A-Z]{4,}", part)))
+        # A part of a name is short, a number, or mostly whole words with at most one number.
+        if len(part) > 3 and not part.isdigit() and (len(re.findall(r"\d+", part)) > 1 or letters < len(part) / 2):
+            return True
+    return False
 
 
 def is_secret(name: str) -> bool:
