@@ -29,7 +29,7 @@ A prompt such as "do not push" is a request. These controls are enforced by Clau
 | `permissions.deny` in the project's settings, such as `Bash(git push *)` | Matching calls, in the main conversation and in every subagent | The same action written another way, such as in a script |
 | The [example guard hook](../hooks/README.md) | The destructive commands, secret files and hook changes it lists, in subagents too | What its patterns miss; see its limits |
 | `isolation: worktree` in the agent's file | File edits to your main checkout, and most git commands that point at it | Other shell commands that write outside the worktree, such as `cp` or a redirect. It is not a sandbox |
-| The sandbox | Shell commands, in subagents too, that write outside the working folders or reach hosts you have not allowed | `Read`, `Edit` and `Write`, which it does not cover; use deny rules for those |
+| The sandbox | Shell commands, in subagents too, that write outside the working folders and a few others, such as a temporary folder, or reach hosts you have not allowed | `Read`, `Edit` and `Write`, which it does not cover; use deny rules for those |
 
 For `implementer` and `verifier`, which have `Bash`, use the sandbox and deny rules together. This goes in `.claude/settings.json`; merge it with what is there:
 
@@ -47,7 +47,7 @@ For `implementer` and `verifier`, which have `Bash`, use the sandbox and deny ru
 ```
 
 - `failIfUnavailable` matters: without it, commands run outside the sandbox when it cannot start.
-- The sandbox works on macOS, Linux and WSL2. **It does not work on native Windows**: run Claude Code in WSL2, or in a container or virtual machine. There, without the sandbox, treat an agent with `Bash` as able to do anything you can.
+- The sandbox works on macOS, Linux and WSL2. **It does not work on native Windows**: run Claude Code in WSL2, or in a container or virtual machine. On native Windows, treat an agent with `Bash` as able to do anything you can.
 - These settings also apply to the main conversation. Commands that need the network, such as installing packages, may need their hosts allowed first.
 - `isolation: worktree` is not set in `implementer`, because its worktree starts from the default branch and would miss earlier tasks on your branch. To use it, set `worktree.baseRef` to `"head"` in the settings, and merge the agent's work back yourself.
 

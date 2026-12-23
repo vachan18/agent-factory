@@ -102,7 +102,7 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for status, destination in kept:
         reason = "changed in both your project and the factory" if status == "CONFLICT" else (
             "differs from the factory and may hold your changes")
-        option = "delete it and run adopt.py --hooks for the factory's" if destination == HOOK_GUARD[1] else (
+        option = "delete it and run adopt.py --agent claude-code --hooks --apply for the factory's" if destination == HOOK_GUARD[1] else (
             "rerun with --replace-conflicts")
         print(f"KEPT ({reason}; merge by hand, {option}, or mark it as your own "
               f"with --keep-local): {destination}")
