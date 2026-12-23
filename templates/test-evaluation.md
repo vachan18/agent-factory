@@ -52,6 +52,9 @@ State whether evaluation is deterministic, model-graded, human-reviewed, or mixe
 
 Include normal, boundary, ambiguous, adversarial/prompt-injection, and failure/recovery cases relevant to the system.
 
+- Runs per case, and how many must pass (output can vary between runs):
+- For checks that flag or classify, the limits for misses and for false alarms:
+
 ## 4. Regression and monitoring
 
 - Baseline/model/prompt/tool versions and effort level:
@@ -62,7 +65,7 @@ Include normal, boundary, ambiguous, adversarial/prompt-injection, and failure/r
 
 ## 5. Results record
 
-| Run ID/date | Build/model/prompt/effort | Dataset version | Metrics (include tokens and cost per task) | Failures/limitations | Decision/owner |
+| Run ID/date | Build/model/prompt/effort | Dataset version | Metrics (include runs per case, pass rate, tokens and cost per task) | Failures/limitations | Decision/owner |
 |---|---|---|---|---|---|
 | | | | | | |
 
