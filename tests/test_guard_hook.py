@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 
@@ -815,12 +816,15 @@ class PathTests(unittest.TestCase):
         self.assertIn("hook configuration", guard.check({**call, "tool_input": {"file_path": "../settings/settings.json"}}) or "")
 
     def test_a_link_loop_or_an_odd_path_does_not_break_the_check(self) -> None:
-        for path in ("missing.txt", "a\0b", "a" * 5000, "\\\\server\\share\\a.txt", "//server/share/a.txt", "~/a.txt", "~nobody-here/a.txt", "nul", "", "/"):
+        for path in ("missing.txt", "a\0b", "a" * 5000, "\\\\server\\share\\a.txt", "//server/share/a.txt", "~/a.txt", "~nobody-here/a.txt", "~\0", "~\0/a.txt", "~\ud800/a.txt", "nul", "", "/"):
             with self.subTest(path=path[:30]):
                 self.assertIsNone(self.check("Read", file_path=path))
         for cwd in (None, 5, "", "relative", "/no/such/folder"):
             with self.subTest(cwd=cwd):
                 self.assertIsNone(guard.check({"tool_name": "Read", "cwd": cwd, "tool_input": {"file_path": "a.txt"}}))
+        # On Linux and macOS, looking up the user in ~name fails on a null character.
+        with unittest.mock.patch.object(guard.os.path, "expanduser", side_effect=ValueError("embedded null byte")):
+            self.assertIsNone(self.check("Read", file_path="~\0"))
         self.link("one", "two")
         self.link("two", "one")
         self.assertIsNone(self.check("Read", file_path="one"))

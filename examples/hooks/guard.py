@@ -199,8 +199,8 @@ def link_target(path: str, cwd: str) -> str | None:
         path = re.sub(r"^/([a-zA-Z])(?=/)", r"\1:", path.replace("\\", "/"))  # Git Bash's /c/folder
     if not path or len(path) > MAX_PATH or path.startswith("//"):
         return None
-    path = os.path.expanduser(path)
     try:
+        path = os.path.expanduser(path)
         # Most words of a command are not paths. This finds out quickly.
         if not os.path.isabs(path) and not os.path.lexists(os.path.join(cwd, path.split("/")[0])):
             return None
