@@ -6,7 +6,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Changed
 
-- The example guard hook has been tested in live Copilot CLI sessions on Windows. `docs/COMPATIBILITY-TESTS.md` has the results. `examples/hooks/README.md` now says that Copilot CLI skips the hook in a folder you have not trusted.
+- The example guard hook has been tested in live Copilot CLI sessions on Windows and Linux. `docs/COMPATIBILITY-TESTS.md` has the results. `examples/hooks/README.md` now says that Copilot CLI skips the hook in a folder you have not trusted.
 
 ### Fixed
 
