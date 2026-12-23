@@ -53,8 +53,10 @@ For each endpoint/event, specify method/name, request/schema, response/schema, a
 ## 7. AI/model behavior (if applicable)
 
 - Model/provider and versioning strategy:
+- Effort/reasoning level and output token limit, if the model has them:
 - Inputs, retrieved context, and output schema:
 - Grounding, citations, refusal, and uncertainty behavior:
+- Refused, cut-off, or schema-invalid responses (how each is detected, retry limit, fallback, what the user sees):
 - Tool definitions, permissions, and confirmation requirements:
 - Prompt/configuration versioning and fallback behavior:
 - Data retention and provider data-use assumptions to verify:
