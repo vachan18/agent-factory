@@ -90,7 +90,7 @@ Only `name` and `description` are required. Field names are case-sensitive camel
 | `hooks` | Hook configuration for `PreToolUse`, `PostToolUse` and `Stop` | Runs only while this agent is active. In a project agent, hooks need the folder to be trusted. Ignored for plugin subagents. |
 | `memory` | `user`, `project` or `local` | Gives the agent a memory folder that persists between runs. It also adds `Read`, `Write` and `Edit` to its tools, which can write outside the memory folder. Use `disallowedTools` to remove any of them. |
 | `background` | `true` | Keeps the agent in the background even when Claude asks to wait for it. |
-| `effort` | `low`, `medium`, `high`, `xhigh`, `max` | Overrides the session's effort level. Available levels depend on the model. |
+| `effort` | `low`, `medium`, `high`, `xhigh`, `max` | Overrides the session's effort level, but not the `CLAUDE_CODE_EFFORT_LEVEL` environment variable. Available levels depend on the model. |
 | `isolation` | `worktree` | Runs the agent in a temporary git worktree, by default branched from the default branch, not your current `HEAD`. |
 | `omitClaudeMd` | `true` | Starts the agent without the user, project and local `CLAUDE.md` files. |
 | `autoCompactWindow` | Number of tokens, at least `100000` | Compacts the agent's context earlier than the default. |
