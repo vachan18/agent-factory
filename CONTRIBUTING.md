@@ -48,6 +48,8 @@ mypy
 
 CI runs the same checks on Linux and Windows. Install the `ruff` and `mypy` versions named in [the workflow](.github/workflows/validate.yml).
 
+`tests/test_upgrade.py` upgrades projects set up by every released version. It needs the release tags and is skipped without them; run `git fetch --tags` first.
+
 `scripts/agent_eval.py --run` calls a model and uses your own Claude usage. It is optional; say in the pull request whether you ran it.
 
 ## Open a pull request
