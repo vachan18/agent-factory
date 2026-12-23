@@ -248,7 +248,7 @@ def check_glob(pattern: str) -> str | None:
 def check(call: dict) -> str | None:
     tool = str(call.get("tool_name") or call.get("toolName") or "")
     args = call.get("tool_input", call.get("toolArgs")) or {}
-    # Copilot CLI sends a patch as plain text; Copilot in VS Code sends it as "input".
+    # Copilot sends a patch as plain text. Some tools wrap it in an object, as "input".
     patch = args.get("input") if isinstance(args, dict) else args
     if isinstance(patch, str) and patch.lstrip().startswith("*** Begin Patch"):
         reason = check_patch(patch)
