@@ -91,7 +91,7 @@ Only `name` and `description` are required. Field names are case-sensitive camel
 | `memory` | `user`, `project` or `local` | Gives the agent a memory folder that persists between runs. It also adds `Read`, `Write` and `Edit` to its tools, which can write outside the memory folder. Use `disallowedTools` to remove any of them. |
 | `background` | `true` | Keeps the agent in the background even when Claude asks to wait for it. |
 | `effort` | `low`, `medium`, `high`, `xhigh`, `max` | Overrides the session's effort level, but not the `CLAUDE_CODE_EFFORT_LEVEL` environment variable. Available levels depend on the model. |
-| `isolation` | `worktree` | Runs the agent in a temporary git worktree, by default branched from the default branch, not your current `HEAD`. |
+| `isolation` | `worktree` | Runs the agent in a temporary git worktree, by default branched from the default branch, not your current `HEAD`. It is a separate checkout, not a sandbox: a shell command can still write outside it. |
 | `omitClaudeMd` | `true` | Starts the agent without the user, project and local `CLAUDE.md` files. |
 | `autoCompactWindow` | Number of tokens, at least `100000` | Compacts the agent's context earlier than the default. |
 | `color` | `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan` | Display color only. |
@@ -105,6 +105,7 @@ The tool list in the frontmatter is enforced by Claude Code. The system prompt i
 
 - `permissionMode` is often overridden by the main conversation. If the main conversation is in `bypassPermissions`, `acceptEdits` or `auto`, the agent runs in that mode and its own `permissionMode` is ignored. If the main conversation is in `plan`, the agent stays in plan mode. A subagent runs in `bypassPermissions` only when the main conversation does.
 - Do not use `bypassPermissions` or `auto` as a safety setting. Limit `tools` instead, and rely on project-level deny rules and hooks for anything that must never happen (see the [example guard hooks](https://github.com/vachan18/agent-factory/blob/main/examples/hooks/README.md)).
+- To limit what an agent's shell commands can write and reach, turn on Claude Code's sandbox. It applies to subagents too, but not to the file-editing tools, and not on native Windows. See [enforce the limits](https://github.com/vachan18/agent-factory/blob/main/examples/agents/README.md#enforce-the-limits).
 - Plugin subagents ignore `hooks`, `mcpServers` and `permissionMode`. Copy the file into `.claude/agents/` if you need them.
 - If `tools` is omitted, the agent can use every tool available to subagents. Prefer an explicit list.
 - By default, subagents can start their own subagents, up to three levels below the main conversation, unless `Agent` is left out of `tools` or listed in `disallowedTools`.
