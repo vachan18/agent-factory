@@ -8,12 +8,12 @@ It follows a six-stage AI software development lifecycle (AI-SDLC): AI-assisted 
 
 ## Why use it
 
-AI agents are fast, but they guess requirements, skip tests, and say "done" without checking. Agent Factory asks them to work the way a careful teammate would.
+AI agents are fast, but they can guess requirements, skip tests, or say "done" without checking. Agent Factory asks them to work the way a careful teammate would.
 
-| If you are a... | You get |
+| If you are a... | It asks the agent for |
 |---|---|
 | Developer | Small, focused changes, tests written with the code, and honest reports of what was checked |
-| Tech lead | The same expectations in every session and project, without repeating them in prompts |
+| Tech lead | The same written expectations in every session and project, without repeating them in prompts |
 | Product owner or product engineer | Clear, testable requirements and designs before anyone builds |
 
 ## Quick start
@@ -66,6 +66,7 @@ The stages are not a waterfall: findings from tests, security reviews or product
 
 ## What it does not do
 
+- **It has not been shown to improve an agent's results.** In our small tests, Claude Sonnet 5.6 did just as well without the skills on short, clear tasks. Larger projects, vague requests and other models have not been compared. See the [results](docs/COMPATIBILITY-TESTS.md#skill-vs-baseline-results).
 - **It guides agents; it does not control them.** An agent can miss a skill or ignore an instruction. For hard limits, use CI, required reviews and permissions.
 - **It does not make decisions for you.** Templates are blank forms for your team to complete.
 - **It does not update copied files by itself.** You run the update script and review the changes.
