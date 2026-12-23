@@ -57,11 +57,10 @@ AGENT_INSTRUCTIONS = {
 }
 # Sources that versions before 0.5.0 recorded for AGENTS.md and CLAUDE.md, still valid in a record.
 LEGACY_SOURCES = ("AGENTS.md", "CLAUDE.md")
-# The example guard hook for Claude Code. The Copilot hook in examples/hooks/ is installed
-# by hand. Existing settings are never changed: the block is printed.
+# The example guard hook for Claude Code. Existing settings are never changed: the block is printed.
 HOOK_GUARD = ("examples/hooks/guard.py", ".claude/hooks/guard.py")
 HOOK_SETTINGS = ("examples/hooks/claude-settings.json", ".claude/settings.json")
-# Copied by hand, and then recorded and compared by the update scripts.
+# The example guard hook for Copilot.
 COPILOT_HOOK = (
     ("examples/hooks/guard.py", ".github/hooks/guard.py"),
     ("examples/hooks/copilot-guard.json", ".github/hooks/copilot-guard.json"),
@@ -137,8 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--hooks",
         action="store_true",
         help=(
-            "install the example guard hook for Claude Code (.claude/hooks/guard.py); "
-            "an existing .claude/settings.json is not changed, the block to add is printed"
+            "install the example guard hook for the selected agents (.claude/hooks/ for Claude Code, "
+            ".github/hooks/ for Copilot); an existing .claude/settings.json is not changed, the block "
+            "to add is printed"
         ),
     )
     parser.add_argument(
@@ -188,8 +188,9 @@ def build_artifacts(args: argparse.Namespace) -> list[Artifact]:
             artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination), recorded=False))
 
     if args.hooks:
-        for source, destination in (HOOK_GUARD, HOOK_SETTINGS):
-            artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination), record_section="hooks"))
+        for agent in agents:
+            for source, destination in COPILOT_HOOK if agent == "copilot" else (HOOK_GUARD, HOOK_SETTINGS):
+                artifacts.append(Artifact(FACTORY_ROOT / source, Path(destination), record_section="hooks"))
 
     if args.rules:
         for name in args.rules:
@@ -313,11 +314,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--skills requires at least one --agent")
     if args.agent and not (args.skills or args.instructions or args.hooks):
         parser.error("--agent requires --skills, --instructions, or --hooks")
-    if args.hooks and set(args.agent or []) != {"claude-code"}:
-        parser.error(
-            "--hooks supports only --agent claude-code; install the Copilot hook by hand "
-            "(see examples/hooks/README.md)"
-        )
+    if args.hooks and not args.agent:
+        parser.error("--hooks requires at least one --agent")
 
     target = args.target.expanduser().resolve()
     if not target.is_dir():
@@ -405,10 +403,16 @@ def main(argv: list[str] | None = None) -> int:
             "Change each rule's paths to match the project; see examples/rules/README.md in "
             "Agent Factory."
         )
-    if args.hooks:
+    if args.hooks and "claude-code" in args.agent:
         print(
             "Before relying on the hook, check that python3 runs in Claude Code's hook shell and "
             "run /hooks; see examples/hooks/README.md in Agent Factory."
+        )
+    if args.hooks and "copilot" in args.agent:
+        print(
+            "Before relying on the Copilot hook, check that python3 runs (python on Windows) and trust "
+            "the project folder in Copilot CLI, which skips the hook in a folder that is not trusted; "
+            "see examples/hooks/README.md in Agent Factory."
         )
     return 0
 

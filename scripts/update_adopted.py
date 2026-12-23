@@ -99,10 +99,9 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for status, destination in kept:
         reason = "changed in both your project and the factory" if status == "CONFLICT" else (
             "differs from the factory and may hold your changes")
-        if destination == HOOK_GUARD[1]:
-            option = "delete it and run adopt.py --agent claude-code --hooks --apply for the factory's"
-        elif destination in HOOK_SOURCES:  # adopt.py does not install the Copilot hook
-            option = f"copy the factory's {HOOK_SOURCES[destination]} over it"
+        if destination in HOOK_SOURCES:
+            agent = "claude-code" if destination == HOOK_GUARD[1] else "copilot"
+            option = f"delete it and run adopt.py --agent {agent} --hooks --apply for the factory's"
         else:
             option = "rerun with --replace-conflicts"
         print(f"KEPT ({reason}; merge by hand, {option}, or mark it as your own "

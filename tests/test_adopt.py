@@ -224,19 +224,47 @@ class AdoptCliTests(unittest.TestCase):
             self.assertIn("WOULD COPY", result.stdout)
             self.assertFalse((target / ".claude").exists())
 
-    def test_hooks_require_claude_code_and_refuse_copilot(self) -> None:
+    def test_hooks_install_for_copilot_and_for_both_agents(self) -> None:
+        copilot = {".github/hooks/guard.py", ".github/hooks/copilot-guard.json"}
+        claude = {".claude/hooks/guard.py", ".claude/settings.json"}
+        for agents, expected in ((("copilot",), copilot), (("claude-code", "copilot"), claude | copilot)):
+            with self.subTest(agents=agents), tempfile.TemporaryDirectory() as temporary:
+                target = Path(temporary)
+                arguments = [part for agent in agents for part in ("--agent", agent)]
+                result = self.run_adopt(target, *arguments, "--hooks", "--apply")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                files = {path.relative_to(target).as_posix() for path in target.rglob("*") if path.is_file()}
+                self.assertEqual(files, expected | {".agent-factory.json"})
+                record = json.loads((target / ".agent-factory.json").read_text(encoding="utf-8"))
+                self.assertEqual(set(record["hooks"]), expected)
+                self.assertIn("trust the project folder", result.stdout)
+                self.assertEqual("run /hooks" in result.stdout, "claude-code" in agents)
+                check = subprocess.run(
+                    [sys.executable, str(ROOT / "scripts" / "check_updates.py"), str(target)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_existing_copilot_hook_files_are_kept(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary)
-            for arguments in (
-                ("--hooks",),
-                ("--agent", "copilot", "--hooks"),
-                ("--agent", "claude-code", "--agent", "copilot", "--hooks"),
-            ):
-                with self.subTest(arguments=arguments):
-                    result = self.run_adopt(target, *arguments, "--apply")
+            config = target / ".github" / "hooks" / "copilot-guard.json"
+            config.parent.mkdir(parents=True)
+            config.write_text("{}\n", encoding="utf-8")
+            result = self.run_adopt(target, "--agent", "copilot", "--hooks", "--apply")
 
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("--hooks", result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(config.read_text(encoding="utf-8"), "{}\n")
+            self.assertIn("SKIP (already exists): .github/hooks/copilot-guard.json", result.stdout.replace("\\", "/"))
+
+    def test_hooks_require_an_agent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            result = self.run_adopt(target, "--hooks", "--apply")
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("--hooks requires at least one --agent", result.stderr)
             self.assertEqual(list(target.iterdir()), [])
 
     def test_rules_copy_to_claude_rules_without_a_record(self) -> None:
