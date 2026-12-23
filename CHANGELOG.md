@@ -11,6 +11,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The `specification-design` skill and the `specification` template now ask what an AI feature does when a model response is refused, cut off or does not match its schema, and which effort level and output limit it uses.
 - The `testing-evaluation` skill says how to evaluate a model change: run the current prompt unchanged, compare effort levels, then fix only the failures you see, one at a time. The skill and the `test-evaluation` template record effort level, tokens and cost per task.
 - The `verification-before-completion` skill and the example `verifier` subagent run slow checks at the same time when they do not depend on each other, and still run every check.
+- The example `researcher` subagent includes every finding that could change the answer, since the caller sees only its report.
 
 ## 0.9.0 - 2026-12-23
 
