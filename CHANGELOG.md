@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.9.1 - 2026-12-23
+
 ### Added
 
 - `examples/agents/README.md` has an "Enforce the limits" section: what the tool list, deny rules, the guard hook, a worktree and Claude Code's sandbox each stop and do not stop, with sandbox settings to copy. The `subagent` template links to it and says that a worktree is not a sandbox.
