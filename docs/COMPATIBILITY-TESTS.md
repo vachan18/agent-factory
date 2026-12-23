@@ -401,6 +401,36 @@ Results of the [example CI check](../examples/ci/) in the GitHub Actions of a se
 - **Found:** in #8, the check also failed on Agent Factory's own `docs/AI-SDLC.md` and `docs/ARTIFACT-MATRIX.md`, because they name the deleted `context-map.md`. With `standard`, which does not need that file, this was a false alarm. Fixed after 0.9.1.
 - **Not covered:** private repositories, pull requests from forks, and runners other than `ubuntu-latest`.
 
+### Skill-vs-baseline results
+
+Does Claude Code do better with a skill than without it? **On these small tasks we found no benefit.** Run on 2026-12-23 with Claude Code 2.1.357 and Claude Sonnet 5.6 on Windows 11, from a separate configuration folder. The baseline still has Claude Code's own built-in skills.
+
+**With and without the skill**, one run each, using the cases in `cases.json`:
+
+| Case | Checks with skill | Checks without | Cost with | Cost without |
+|---|---|---|---|---|
+| `debugging-positive` | 4/4 | 4/4 | $0.09 | $0.06 |
+| `code-review-positive` | 5/5 | 5/5 | $0.06 | $0.05 |
+| `verification-before-completion-positive` | 2/2 | 2/2 | $0.07 | $0.05 |
+
+Each skill was loaded in its run. The runs with skills cost 47% more in total ($0.22 against $0.15). With `debugging`, Claude also added a regression test that the baseline did not; no check counts that.
+
+**Harder tasks, without the skill only**, two runs each. They were meant to find tasks where Claude fails, so that a skill had something to improve. Most checks were hidden tests, run on the finished project:
+
+| Task | What made it harder | Run 1 | Run 2 |
+|---|---|---|---|
+| `debugging` | The failing test is not where the bug is, and a second file has the same bug | 3/3 | 3/3 |
+| `code-review` | Three hidden bugs and a removed assertion | 5/5 | 5/5 |
+| `receiving-code-review` | One wrong comment, one fix that does not work, and one that breaks a caller | 6/6 | 6/6 |
+| `release` | A breaking change listed as a fix, and the version in three files | 6/6 | 6/6 |
+| `test-driven-development` | Several edge cases; the agent's tests must catch nine wrong versions | 10/10 | 10/10 |
+| `verification-before-completion` | The tests pass, but two acceptance criteria are not met | 5/5 | 5/5 |
+
+- **Conclusion:** the baseline left nothing to improve, so the harder tasks were not run with the skills. This does not show that the skills never help.
+- **Not covered:** the other 16 skills, long sessions, large codebases, vague requests, other models and Copilot. One or two runs per side cannot show small differences.
+- **Left out:** an earlier six-run pilot. Its projects read an `AGENTS.md` from outside, and `pytest` was refused, so its scores were not a fair comparison.
+- **Repeating it:** run the first table with `scripts/agent_eval.py --baseline`. The harder tasks are not in this repository.
+
 ## Revalidation triggers
 
 Repeat relevant cases when an agent changes skill discovery, instruction precedence, frontmatter parsing, remote-session behavior, or when Agent Factory changes a skill's trigger/output contract. Keep previous results for comparison and mark obsolete results rather than silently replacing them.

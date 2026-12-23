@@ -6,6 +6,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Changed
 
+- The README and `docs/GETTING-STARTED.md` no longer suggest that the skills are proven to improve an agent's work. In a first small comparison with Claude Sonnet 5.6 we found no benefit on short, clear tasks; `docs/COMPATIBILITY-TESTS.md` has the results and what was not covered.
 - The example CI check has been tested in the GitHub Actions of a separate project, with each profile. `docs/COMPATIBILITY-TESTS.md` has the results.
 
 ### Fixed

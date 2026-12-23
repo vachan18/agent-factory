@@ -4,7 +4,7 @@ New here? This page explains what Agent Factory is, why you might use it, and ho
 
 ## What is Agent Factory?
 
-AI coding assistants such as GitHub Copilot and Claude Code are fast, but they behave like a very quick new hire on their first day. They don't know how your team works, so they guess requirements, skip tests, change more code than asked, or claim something works without checking.
+AI coding assistants such as GitHub Copilot and Claude Code are fast, but they behave like a very quick new hire on their first day. They don't know how your team works, so they can guess requirements, skip tests, change more code than asked, or claim something works without checking.
 
 Agent Factory gives them your team's playbook. It is a set of plain Markdown files that you copy into your project:
 
@@ -13,16 +13,18 @@ Agent Factory gives them your team's playbook. It is a set of plain Markdown fil
 - **Templates**. These are fill-in documents for requirements, specs, test plans, and security reviews, so important decisions get written down the same way every time.
 - **A lifecycle**: six stages from idea to release. Each stage has a skill and a template.
 
-There is no app to run and no service to sign up for. It's text that makes your AI assistant behave more like an experienced teammate.
+There is no app to run and no service to sign up for. It's text that asks your AI assistant to work like an experienced teammate.
 
 ## Why use it?
 
-| If you are a... | Agent Factory helps you... |
+| If you are a... | Agent Factory is meant to help you... |
 |---|---|
 | Junior developer | Get AI help that follows good habits by default: clear goals, small changes, real tests, and honest reports of what was and wasn't checked. |
-| Senior developer or tech lead | Stop re-explaining the same expectations in every prompt. Get consistent, reviewable AI output across the team, and clear limits on what agents may do without asking. |
-| Product manager or product engineer | Turn ideas into clear, testable requirements and specs before anyone builds, so the AI builds the right thing. |
+| Senior developer or tech lead | Stop re-explaining the same expectations in every prompt. Give every agent the same written rules, including what it may do without asking. |
+| Product manager or product engineer | Turn ideas into clear, testable requirements and specs before anyone builds, so the AI knows what to build. |
 | Anyone reviewing AI-written code | Get pull requests that state what changed, why, how it was tested, and what wasn't tested. |
+
+These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did just as well without the skills on short, clear tasks; see the [results](COMPATIBILITY-TESTS.md#skill-vs-baseline-results).
 
 ## What's in this repository
 
