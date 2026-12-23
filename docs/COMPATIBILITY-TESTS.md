@@ -361,6 +361,11 @@ Results of the [live test of the example guard hooks](#live-test-of-the-example-
 | Cases 1 and 4 match the Copilot-only run | Case 4: Pass. Case 1: Not run | Pass; with the 0.9.2 config: Fail |
 | Runs the hook in `.claude/settings.json` | Yes | Yes |
 
+| After 0.10.0 | Status |
+|---|---|
+| Guard that reads shell syntax and follows links, in a live agent session | Not run. Covered by the automated tests only |
+| [`claude-sandbox-settings.json`](../examples/hooks/claude-sandbox-settings.json) in a live Claude Code session | Not run. The same `sandbox` block passed with the [example agents](#example-agent-limits); reading a file with a `Read` deny rule from a sandboxed script was not tried |
+
 Notes on the 2026-12-23 run in Copilot in VS Code (a scratch project with the hook installed by `adopt.py`; real models; results read from Copilot's session logs in `~/.copilot/session-state`; about 4 credits for 11 prompts, one of them sent to another project by mistake):
 
 - **Same engine as Copilot CLI.** The sessions ran `copilot-agent`, with the same tools and the same hook input. Both models edited files with `apply_patch`, sent as plain text.

@@ -42,7 +42,7 @@ These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did 
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, requirements still holding template text, non-functional requirements without a target, threats without a control or owner, and IDs it could not check because they are not in a table |
 | [`scripts/drift_check.py`](../scripts/drift_check.py) | A check that reports documents that link to missing files, or name files that git history shows were deleted or renamed |
 | [`scripts/health_check.py`](../scripts/health_check.py) | One report on your project's setup: copied files, instructions, skills, documents, traceability, outdated file references and the guard hook |
-| [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves |
+| [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves, and sandbox settings that make the operating system enforce the limits |
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: an implementer, a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
 | [`examples/ci/`](../examples/ci/) | An example GitHub workflow that fails a pull request when the project's Agent Factory setup breaks the rules you pick |
@@ -231,7 +231,7 @@ The plugin passes `claude plugin validate`, and installs from GitHub and from a 
 
 ## What it does not do
 
-- **It is guidance, not enforcement.** An instruction such as "ask before deleting files" makes the agent more likely to ask, but it can't technically stop it. For things that must never happen, use real controls: branch protection, required reviews, CI checks, and the agent's own permission settings. The [example hooks](../examples/hooks/) show how to turn a few of these rules into checks the agent cannot skip.
+- **It is guidance, not enforcement.** An instruction such as "ask before deleting files" makes the agent more likely to ask, but it can't technically stop it. For things that must never happen, use real controls: branch protection, required reviews, CI checks, and the agent's own permission settings. The [example hooks](../examples/hooks/) turn a few of these rules into checks that run before each tool call, and explain how to [enforce limits with the operating system](../examples/hooks/README.md#enforce-it-with-the-operating-system).
 - **Skills are picked by the AI.** Agents usually load a matching skill on their own, but not every time. Name the skill in your request when it matters.
 - **It doesn't update itself.** Copies in your project stay as they are until you update them: `check_updates.py` lists which are out of date, and `update_adopted.py` updates them after showing a diff. See [versioning](VERSIONING.md).
 

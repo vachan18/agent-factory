@@ -4,6 +4,16 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- `examples/hooks/claude-sandbox-settings.json` turns on Claude Code's sandbox with the same deny rules as the guard hook, so that the operating system enforces them for shell commands on Linux, macOS and WSL2. You merge it by hand; `adopt.py` does not install it. "Enforce it with the operating system" in `examples/hooks/README.md` says what each control stops, and what to do on Windows and with Copilot.
+- `tests/test_guard_fuzz.py` checks the example guard with thousands of random spellings of dangerous and harmless commands, and compares how it splits words with real Bash, PowerShell and cmd.
+
+### Fixed
+
+- The example guard hook, `guard.py`, now reads a command as its shell does. Before, quotes, escapes, a PowerShell `-EncodedCommand`, a shortened option such as `git reset --har`, or another spelling of a path such as `.env/.` or `.env::$DATA` could get a blocked command or file past it. It also follows links, so a link to `.env` is blocked. **If you use the guard, update it.** Some harmless commands that write a protected name in one of these ways are now blocked too.
+- The example guard hook blocks the call when it crashes or needs more than 5 seconds. Before, a crash exited with a code that Claude Code allows unless `onFailure` is set, and Copilot allows a call when its hook times out.
+
 ### Changed
 
 - The example guard hook's `git push` and `git reset --hard` rules have been tested in live Claude Code and Copilot CLI sessions. `docs/COMPATIBILITY-TESTS.md` has the results.
