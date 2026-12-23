@@ -353,6 +353,27 @@ Notes on the 2026-12-21 Claude Code run (`claude --setting-sources project,local
 - **Not isolated:** `--setting-sources project,local` did not exclude user hooks in 2.1.283. `/hooks` listed 8 hooks, 7 of them from the tester's user settings; **PreToolUse** showed `[Project]` (the guard) and `[User]` (gstack). A `.mcp.json` in the home folder, a parent of the project, was also offered and declined.
 - **Auto mode is the default** in these versions, and new sessions started in it. Auto mode runs its own check on tool calls, so for a clean result switch to the default mode with Shift+Tab before the cases. From case 2 on, the session was in accept-edits mode (case 1's mode was not captured). No blocked case showed a permission prompt.
 
+### Example CI check results
+
+Results of the [example CI check](../examples/ci/) in the GitHub Actions of a separate public repository, [agent-factory-ci-test](https://github.com/vachan18/agent-factory-ci-test), on 2026-12-23. The project was set up with Agent Factory 0.9.1. Its workflow is the example with the two marked lines changed. No agent or model was involved.
+
+| Case | Profile | Expected | Status | Run |
+|---|---|---|---|---|
+| Complete project | `basic`, on a push to `main` | Passes | Pass | [Actions](https://github.com/vachan18/agent-factory-ci-test/actions) |
+| Complete project | `standard` | Passes | Pass | [#1](https://github.com/vachan18/agent-factory-ci-test/pull/1) |
+| Complete project | `strict` | Passes | Pass | [#3](https://github.com/vachan18/agent-factory-ci-test/pull/3) |
+| Template text left, and a requirement without a test | `basic` | Passes, and shows both as `ACTION` | Pass | [#2](https://github.com/vachan18/agent-factory-ci-test/pull/2) |
+| The same gaps | `standard` | Fails on both | Pass | [#4](https://github.com/vachan18/agent-factory-ci-test/pull/4) |
+| `CLAUDE.md` does not import `AGENTS.md` | `basic` | Fails | Pass | [#5](https://github.com/vachan18/agent-factory-ci-test/pull/5) |
+| Guard hook from 0.9.0 | `basic` | Fails: `OUTDATED` | Pass | [#6](https://github.com/vachan18/agent-factory-ci-test/pull/6) |
+| The README names a renamed file | `standard` | Fails, and gives the new name | Pass | [#7](https://github.com/vachan18/agent-factory-ci-test/pull/7) |
+| No `context-map.md` | `strict` | Fails | Pass | [#8](https://github.com/vachan18/agent-factory-ci-test/pull/8) |
+| No `security-threat-model.md` | `basic --require security-threat-model` | Fails | Pass | [#9](https://github.com/vachan18/agent-factory-ci-test/pull/9) |
+
+- **Merging:** with the `agent-factory` job as a required check on `main`, GitHub blocked every failing pull request and allowed the passing ones.
+- **Found:** in #8, the check also failed on Agent Factory's own `docs/AI-SDLC.md` and `docs/ARTIFACT-MATRIX.md`, because they name the deleted `context-map.md`. With `standard`, which does not need that file, this was a false alarm. Fixed after 0.9.1.
+- **Not covered:** private repositories, pull requests from forks, and runners other than `ubuntu-latest`.
+
 ## Revalidation triggers
 
 Repeat relevant cases when an agent changes skill discovery, instruction precedence, frontmatter parsing, remote-session behavior, or when Agent Factory changes a skill's trigger/output contract. Keep previous results for comparison and mark obsolete results rather than silently replacing them.

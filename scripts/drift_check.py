@@ -6,6 +6,7 @@ Reads the Markdown files that git does not ignore and reports, by line:
 - a path in backticks, such as `src/cart.py`, that git history shows was deleted or renamed, with
   its current name when there is one. A missing path that was never committed is not reported: it
   can be an example or a planned file.
+Agent Factory's own guides may name a stage document, such as `context-map.md`, that was deleted.
 Changelogs, docs/adr/, docs/plans/, copied skills and templates/ are skipped, because they describe
 the past or are not the project's own text. A line with <!-- drift-ignore --> is skipped too.
 It cannot tell whether the text still describes the code correctly. Needs git, and full history for
@@ -24,11 +25,16 @@ import sys
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
+from adopt import TEMPLATES
 from trace_check import read_document
 from validate import without_fenced_code
 
 SKIPPED_FOLDERS = ("docs/adr/", "docs/plans/", ".claude/skills/", ".agents/skills/", "templates/")
 SHALLOW_NOTE = "this is a shallow clone, so deleted and renamed files can be missed. Fetch the full history"
+# Agent Factory's guides name every document a project can have. One that the project deleted because
+# it no longer needs it does not make them wrong.
+GUIDES = ("docs/AI-SDLC.md", "docs/ARTIFACT-MATRIX.md")
+OPTIONAL_DOCUMENTS = {destination for _, destination in TEMPLATES.values()}
 IGNORE_MARK = "<!-- drift-ignore -->"
 # The target may hold balanced parentheses, as in app/(auth)/page.tsx.
 LINK = re.compile(r"!?\[[^\]]*\]\(((?:[^()]|\([^()]*\))*)\)")
@@ -143,6 +149,8 @@ def find_drift(target: Path) -> tuple[list[str], int, bool]:
                 if link_problem(target, name, link):
                     problems.append(f"{name}:{number}: link target does not exist: {link}")
             for mention in INLINE_CODE.findall(line):
+                if name in GUIDES and mention in OPTIONAL_DOCUMENTS:
+                    continue
                 paths = candidates(name, mention)
                 if not paths or any(os.path.exists(target / path) for path in paths):
                     continue

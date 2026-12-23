@@ -182,6 +182,25 @@ class DriftCheckCliTests(unittest.TestCase):
         self.commit()
         self.check(0)
 
+    def test_deleted_stage_document_is_not_reported_for_the_guides_that_offer_it(self) -> None:
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "adopt.py"), str(self.target), "--agent", "claude-code", "--instructions", "--apply"],
+            check=True, capture_output=True,
+        )
+        self.write("context-map.md", "# Map\n")
+        self.write("src/cart.py", CODE)
+        self.write("README.md", "# App\n\nStart with `context-map.md`.\n")
+        with (self.target / "docs/AI-SDLC.md").open("a", encoding="utf-8") as file:
+            file.write("\nOur own note on `src/cart.py`.\n")
+        self.commit()
+        (self.target / "context-map.md").unlink()
+        (self.target / "src/cart.py").unlink()
+        self.commit()
+        output = self.check(1)
+        self.assertIn("README.md:3: `context-map.md` was deleted", output)
+        self.assertIn("`src/cart.py` was deleted", output)
+        self.assertIn("2 problem(s)", output)
+
     def test_folder_outside_git_is_a_usage_error(self) -> None:
         outside = self.target.parent / "plain"
         outside.mkdir()
