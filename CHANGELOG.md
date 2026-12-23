@@ -13,6 +13,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The `verification-before-completion` skill and the example `verifier` subagent run slow checks at the same time when they do not depend on each other, and still run every check.
 - The example `researcher` subagent includes every finding that could change the answer, since the caller sees only its report.
 - The `subagent` template says that the `CLAUDE_CODE_EFFORT_LEVEL` environment variable overrides a subagent's `effort` field.
+- The `test-driven-development` and `code-review` skills and the example `implementer` subagent rule out code that only satisfies the test, such as hard-coded expected values. If a test is wrong, the agent says so.
 
 ## 0.9.0 - 2026-12-23
 
