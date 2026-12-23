@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Example pre-tool-use guard for Claude Code and GitHub Copilot.
 
-Reads one tool call as JSON on stdin and exits 2 (block) with a reason on stderr when the call:
+Reads one tool call as JSON on stdin and exits 2 (block), with a reason on stderr and as JSON on stdout, when the call:
 - runs a destructive shell command (recursive delete, including PowerShell's and cmd's; force push,
   including a +refspec; deleting remote branches; hard reset; forced clean; forced branch delete; deleting Docker Compose
   volumes);
@@ -10,7 +10,8 @@ Reads one tool call as JSON on stdin and exits 2 (block) with a reason on stderr
 - changes the hook configuration that runs this guard, with a file tool or a shell command.
 Exits 0 to let the call continue. Input it cannot parse is blocked.
 
-Both agents treat exit code 2 from a pre-tool-use hook as "deny" and show the reason to the model.
+Both agents treat exit code 2 from a pre-tool-use hook as "deny". Claude Code shows the model the reason
+on stderr, Copilot the one in the JSON.
 This is an example: review the rules, adjust them for your project, and test them in your agent.
 """
 
@@ -91,7 +92,9 @@ GLOB_LIST_ITEM = re.compile(r"(?:\{[^}]*\}|[^\s,{])+")
 HOOK_CONFIG = ("/.claude/settings.json", "/.claude/settings.local.json", "/.claude/hooks/", "/.github/hooks/")
 HOOK_CONFIG_PATHS = tuple(part.strip("/") for part in HOOK_CONFIG)
 HOOK_CONFIG_PATH = re.compile("|".join(re.escape(path) for path in HOOK_CONFIG_PATHS))
-READ_ONLY_TOOLS = {"read", "view"}
+READ_ONLY_TOOLS = {"read", "view", "grep", "rg", "glob"}
+# A line of an apply_patch patch that names a file.
+PATCH_FILE = re.compile(r"\*\*\* (?:(?:Add|Update|Delete) File|Move to):(.+)")
 # Shell commands that can change a file they name. Reading the hook config in the shell is allowed.
 SHELL_WRITE = re.compile(
     r"(^|[\s;&|(])(cp|mv|rm|tee|touch|truncate|ln|install|dd|chmod|copy|move|del|erase|ren|Copy-Item|Move-Item|"
@@ -208,6 +211,16 @@ def changes_hook_config(command: str) -> bool:
     return any(runs(normalized, words, options) for words, options in SHELL_WRITE_FORMS)
 
 
+def check_patch(patch: str) -> str | None:
+    """Check the files a patch changes, not the text it writes."""
+    # Copilot CLI accepts spaces before these lines, and a carriage return alone as a line end.
+    matches = [PATCH_FILE.match(line.strip()) for line in patch.splitlines()]
+    paths = [match[1].strip() for match in matches if match]
+    if not paths:
+        return "the patch names no file"
+    return next((reason for path in paths if (reason := check_path(path, read_only=False))), None)
+
+
 def check_path(path: str, read_only: bool) -> str | None:
     if is_secret_path(path):
         return blocked_file_message(path)
@@ -235,6 +248,12 @@ def check_glob(pattern: str) -> str | None:
 def check(call: dict) -> str | None:
     tool = str(call.get("tool_name") or call.get("toolName") or "")
     args = call.get("tool_input", call.get("toolArgs")) or {}
+    # Copilot CLI sends a patch as plain text; Copilot in VS Code sends it as "input".
+    patch = args.get("input") if isinstance(args, dict) else args
+    if isinstance(patch, str) and patch.lstrip().startswith("*** Begin Patch"):
+        reason = check_patch(patch)
+        if reason or isinstance(args, str):
+            return reason
     if isinstance(args, str):
         args = json.loads(args)
     if not isinstance(args, dict):
@@ -255,6 +274,12 @@ def check(call: dict) -> str | None:
             reason = check_path(args[key], read_only)
             if reason:
                 return reason
+    # Copilot CLI's search tools take one path or a list, and a path can hold wildcards.
+    paths = args.get("paths") or []
+    for path in [paths] if isinstance(paths, str) else paths:
+        reason = check_path(str(path), read_only) or (check_glob(str(path)) if GLOB_CHARACTERS.search(str(path)) else None)
+        if reason:
+            return reason
     if isinstance(args.get("glob"), str):
         for pattern in GLOB_LIST_ITEM.findall(args["glob"]):
             reason = check_glob(pattern)
@@ -274,6 +299,7 @@ def main() -> int:
         if not reason.startswith("Blocked"):
             reason = f"Blocked because {reason}."
         sys.stderr.buffer.write(f"{reason}\n".encode("utf-8", "replace"))
+        print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": reason}))
         return 2
     return 0
 

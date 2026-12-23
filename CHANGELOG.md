@@ -4,6 +4,16 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Changed
+
+- The example guard hook has been tested in live Copilot CLI sessions on Windows. `docs/COMPATIBILITY-TESTS.md` has the results. `examples/hooks/README.md` now says that Copilot CLI skips the hook in a folder you have not trusted.
+
+### Fixed
+
+- The example guard hook, `guard.py`, now works with all of Copilot CLI's file tools. A search on a secret file through `paths` is blocked; before, it showed the file's contents. Edits made with `apply_patch`, which GPT-5 models use, are checked by the files they change; before, every such edit was blocked. Copilot now also gets the guard's reason. **If you use the guard with Copilot, update it.**
+- The hook command in `examples/hooks/claude-settings.json` works in PowerShell too. Copilot CLI also runs this hook, and on Windows the old command made it block nearly every call. **If you use both agents on Windows, copy the new `command` into your `.claude/settings.json`;** the update scripts never change that file.
+- The guard no longer blocks a search in the hook config, which only reads it.
+
 ## 0.9.2 - 2026-12-23
 
 ### Changed

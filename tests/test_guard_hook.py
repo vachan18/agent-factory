@@ -385,6 +385,59 @@ class GuardHookTests(unittest.TestCase):
         self.assert_blocked(copilot_payload("bash", {"command": "git reset --hard"}, as_string=True), "destructive")
         self.assert_allowed(copilot_payload("bash", {"command": "ls"}))
 
+    def test_copilot_search_paths_are_checked(self) -> None:
+        # Copilot CLI's grep, rg and glob take "paths": one path or a list.
+        for tool in ("grep", "rg"):
+            with self.subTest(tool=tool):
+                self.assert_blocked(copilot_payload(tool, {"pattern": "KEY", "paths": "C:\\repo\\.env"}), "secret")
+                self.assert_blocked(copilot_payload(tool, {"pattern": "KEY", "paths": ["src", "/repo/.env"]}), "secret")
+                self.assert_blocked(copilot_payload(tool, {"pattern": "KEY", "paths": [".env*"]}), "secret")
+                self.assert_allowed(copilot_payload(tool, {"pattern": "KEY", "paths": ["src", "a.txt"]}))
+                self.assert_allowed(copilot_payload(tool, {"pattern": "timeout", "paths": ".github/hooks/"}))
+        self.assert_allowed(claude_payload("Grep", {"pattern": "deny", "path": ".claude/settings.json"}))
+
+    def test_patches_are_checked_by_the_files_they_change(self) -> None:
+        # Copilot CLI's apply_patch sends the patch as plain text, not as a JSON object.
+        def patch(*lines: str) -> str:
+            return "\n".join(("*** Begin Patch", *lines, "*** End Patch", ""))
+
+        update = ("@@", "-old", "+new")
+        blocked = (
+            (patch("*** Update File: .github/hooks/copilot-guard.json", *update), "hook configuration"),
+            (patch("*** Delete File: C:\\repo\\.github\\hooks\\guard.py"), "hook configuration"),
+            (patch("*** Add File: .env.local", "+KEY=1"), "secret"),
+            (patch("*** Update File: a.txt", *update, "*** Update File: .env", *update), "secret"),
+            (patch("*** Update File: a.txt", "*** Move to: .claude/hooks/x.py", *update), "hook configuration"),
+            (patch("*** Update File: .env", *update).replace("\n", "\r\n"), "secret"),
+            # Copilot CLI accepts spaces, or only a carriage return, before the line that names a file.
+            (patch("*** Add File: a.txt", "+x\r*** Add File: .env.local", "+KEY=1"), "secret"),
+            (patch("*** Add File: a.txt", "+x", "  *** Add File: .env.local", "+KEY=1"), "secret"),
+            (patch("+no file is named"), "names no file"),
+        )
+        for text, reason in blocked:
+            with self.subTest(blocked=text):
+                self.assert_blocked(json.dumps({"toolName": "apply_patch", "toolArgs": text}), reason)
+                self.assert_blocked(json.dumps({"tool_name": "Edit", "tool_input": text}), reason)
+                self.assert_blocked(copilot_payload("apply_patch", {"input": text}), reason)  # VS Code
+        for text in (
+            patch("*** Add File: src/app.py", "+x = 1"),
+            patch("*** Update File: README.md", "@@", "-old", "+Never read .env or run rm -rf"),
+        ):
+            with self.subTest(allowed=text):
+                self.assert_allowed(json.dumps({"toolName": "apply_patch", "toolArgs": text}))
+                self.assert_allowed(copilot_payload("apply_patch", {"input": text}))
+        self.assert_blocked(json.dumps({"toolName": "apply_patch", "toolArgs": "not a patch"}), "could not read")
+        both = {"input": patch("*** Add File: a.txt", "+x"), "command": "rm -rf build"}
+        self.assert_blocked(copilot_payload("other", both), "destructive")
+
+    def test_the_reason_is_also_printed_as_json_for_copilot(self) -> None:
+        # Copilot shows the model only this JSON, not stderr. Claude Code ignores it when the exit code is 2.
+        result = self.run_guard(copilot_payload("view", {"path": ".env"}))
+        decision = json.loads(result.stdout)
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertEqual(decision["permissionDecisionReason"], result.stderr.strip())
+        self.assertEqual(self.run_guard(copilot_payload("view", {"path": "a.txt"})).stdout, "")
+
     def test_ordinary_file_edits_are_allowed(self) -> None:
         self.assert_allowed(claude_payload("Write", {"file_path": "/repo/src/app.py", "content": "x"}))
         self.assert_allowed(copilot_payload("edit", {"path": "/repo/README.md"}))
