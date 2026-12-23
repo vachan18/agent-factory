@@ -21,7 +21,7 @@ All four use `model: inherit`, so they run on the model of the conversation that
 
 ## Enforce the limits
 
-A prompt such as "do not push" is a request. These controls are enforced by Claude Code. They were checked against its [subagent](https://code.claude.com/docs/en/sub-agents) and [sandbox](https://code.claude.com/docs/en/sandboxing) documentation on 2026-12-23, and the deny rule and the sandbox were tested with `implementer` in Claude Code 2.1.355 on Linux ([results](../../docs/COMPATIBILITY-TESTS.md#example-agent-limits)).
+A prompt such as "do not push" is a request. These controls are enforced by Claude Code. They were checked against its [subagent](https://code.claude.com/docs/en/sub-agents) and [sandbox](https://code.claude.com/docs/en/sandboxing) documentation on 2026-12-23, and the deny rule and the sandbox were tested with `implementer` and `verifier` in Claude Code 2.1.355 on Linux ([results](../../docs/COMPATIBILITY-TESTS.md#example-agent-limits)).
 
 | Control | What it stops | What it does not stop |
 |---|---|---|
@@ -63,5 +63,6 @@ For `implementer` and `verifier`, which have `Bash`, use these together. This go
 - **`reviewer` cannot see the diff by itself.** It has no `Bash`, so it cannot run `git diff`. Claude has to pass the diff or the changed files in the task. This keeps it read-only; adding `Bash` would let it run any command.
 - **`verifier` can run any command.** Claude Code's `tools` list cannot limit which commands `Bash` runs. Its prompt tells it not to edit files, install packages, push or deploy, but a prompt is not enforced. Add deny rules or the [example guard hook](../hooks/README.md) for anything that must not happen. On Windows, if Claude Code runs commands with its `PowerShell` tool, add `PowerShell` to `tools`.
 - **`researcher` reads untrusted web pages.** A page can contain text written to steer the agent. Its prompt says to treat pages as data, and it has no tools to edit files or run commands, which limits what such text can make it do. Check its sources before you act on its answer.
+- **On macOS, Linux and WSL, `implementer` and `verifier` search with `Bash`.** Claude Code leaves out `Grep` and `Glob` there for an agent that has `Bash`. Agents without `Bash` still get them.
 - **Delegation is best-effort.** Claude decides from the `description` whether to hand work to an agent, and this can change between versions. For work that must use one, name it in the request.
 - **`permissionMode` is not set.** Each agent runs in the main conversation's mode. See section 5 of the template for why it is not a safety control.

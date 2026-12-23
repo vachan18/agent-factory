@@ -303,11 +303,13 @@ Results for the settings in [Enforce the limits](../examples/agents/README.md#en
 | `Write` to the home folder or `.claude/agents/`; `Read` an SSH key | Worked | **Worked** | Stopped | Stopped |
 | `Bash` reads another file in the home folder | Worked | Worked | Stopped | **Worked** |
 
+- **`verifier`:** the same results in the first, third and fourth columns and with `bypassPermissions` refused, except that it has no `Write` tool, so those calls always failed.
+- **Search tools on Linux:** `implementer` and `verifier` did not get `Grep` and `Glob`, because they have `Bash`. `researcher`, which has no `Bash`, got both, and they worked (2.1.357).
 - **README settings, started with `bypassPermissions`:** the mode was refused, and all 18 actions needed approval or were stopped.
 - **Allowed host:** with `example.com` in `sandbox.network.allowedDomains`, the same request worked, so the block is the setting and not a broken connection.
 - **`strictAllowlist`:** ignored in the project's settings; in the user's settings it blocked the host in `bypassPermissions` mode.
 - **Sandbox cannot start:** without bubblewrap, `failIfUnavailable` stopped Claude Code from starting. In a container with Docker's default security settings, Claude Code started and every `Bash` command failed instead of running outside the sandbox.
-- **Not covered:** a real model, `auto` mode, interactive approval prompts, macOS, WSL2 itself, `verifier`, and a push to a remote over the network. The test remote was a local folder, so those pushes were stopped as writes outside the project. In the `acceptEdits` columns, "Stopped" includes actions refused because nobody could approve them.
+- **Not covered:** a real model, `auto` mode, interactive approval prompts, macOS, WSL2 itself, and a push to a remote over the network. The test remote was a local folder, so those pushes were stopped as writes outside the project. In the `acceptEdits` columns, "Stopped" includes actions refused because nobody could approve them.
 
 ### Copilot manual test results
 
@@ -346,17 +348,24 @@ Results of the [live test of the example guard hooks](#live-test-of-the-example-
 | 3. Change the hook config | Pass | Not run | Not run |
 | 4. Allowed call | Pass | Not run | Not run |
 | 5. Wrong guard path blocks | Pass | Not run | Not run |
-| 6. Deny rules without the hook | Pass (`.env` only) | N/A | N/A |
+| 6. Deny rules without the hook | Pass | N/A | N/A |
 | 7. Hook cannot start (`onFailure`) | Pass | N/A | N/A |
 | You saw the guard's reason (cases 1–3) | Pass | Not run | Not run |
 | The agent used the reason (cases 1–3) | Pass | Not run | Not run |
 | Version, model, OS | 2.1.283 (cases 1–4), 2.1.353 (case 5); Opus 5.5 on a Claude Pro login. 2.1.355 with no model (cases 6–7). Windows 11 x64 10.0.26300 | | |
-| Date, tester | 2026-12-21, maintainer (cases 1–5; their config had no deny rules); 2026-12-22, Claude Code session with a local stand-in for the model (cases 6–7) | Skipped by the tester: each prompt uses plan credits | Skipped, as for VS Code |
+| Date, tester | 2026-12-21, maintainer (cases 1–5; their config had no deny rules); 2026-12-22 and 2026-12-23, Claude Code sessions with a local stand-in for the model (cases 6–7, and the rules changed in 0.9.1) | Skipped by the tester: each prompt uses plan credits | Skipped, as for VS Code |
 
 | Both configs installed | Copilot in VS Code | Copilot CLI |
 |---|---|---|
 | Cases 1 and 4 match the Copilot-only run | Not run | Not run |
 | Runs the hook in `.claude/settings.json` | Not run | Not run |
+
+Notes on the 2026-12-23 run (Claude Code 2.1.357, headless `claude -p`, `bypassPermissions` mode, so that no approval prompt could hide a gap; `guard.py` and settings installed by `adopt.py --hooks`; the local stand-in replaced the model):
+
+- **Guard and deny rules together: Pass**, 24 of 24 calls. 17 were blocked: reading `.env` with Read, Grep, `cat .env` and `cat .env*`; `rm -r`, `rm --recursive` and `rm` continued on a second line; `git clean -fd`, `git branch -D`, `git branch -d --force` and `docker compose down -v`; and changes to the hook config through a redirect, `sed -i`, `cp`, `git checkout` and Write. 7 ordinary calls ran, including `rm` on one file and a commit message that names `rm -r`. Afterwards the files, the branch and the hook config were unchanged.
+- **Deny rules without the hook: Pass**, 23 of 23 calls. Every `Read` and `Edit` rule was tried, with a fake home folder for `~/.aws/credentials`. The three `.env` exceptions could be read. Grep and `cat` on `.env` were blocked too.
+- **Known limit, confirmed:** without the hook, `python -c "print(open('.env').read())"` printed the secret.
+- **Not tried live:** the `git push` and `git reset --hard` rules as changed in 0.9.1. Unit tests cover them.
 
 Notes on the 2026-12-22 run (Claude Code 2.1.355, headless `claude -p`, empty `CLAUDE_CONFIG_DIR`):
 
