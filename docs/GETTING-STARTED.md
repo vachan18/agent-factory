@@ -191,6 +191,8 @@ Agent Factory has a few extras for Claude Code. Some are enforced by Claude Code
 | [Subagents](../examples/agents/) | Separate agents with their own context and tools, such as a read-only reviewer | Copy an example to `.claude/agents/`, or design your own with `--templates subagent` | The `tools` list is enforced; the prompt is not |
 | [Guard hook and deny rules](../examples/hooks/) | Blocks destructive commands, secret files and changes to the hook config | `--agent claude-code --hooks` | Yes, within the limits in its README |
 
+For Copilot, use `--agent copilot`: it installs the instructions, skills and guard hook. The path-scoped rules and subagents here are made for Claude Code.
+
 For example, to add the instructions, one skill, the guard hook and the testing rule in one step:
 
 ```text
@@ -225,7 +227,7 @@ Choose one way per project:
 
 If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.10.0`. Tags before the first release that includes the plugin do not have it.
 
-The plugin passes `claude plugin validate`, and installs from GitHub and from a local folder. In a Claude Code 2.1.355 session, every skill was listed and the hook ran and returned the routing skill; see the [results record](COMPATIBILITY-TESTS.md#results-record). Whether Claude then loads the skills on matching tasks has not been tested yet; the [manual skill-selection test](COMPATIBILITY-TESTS.md#manual-skill-selection-test) checks it.
+The plugin passes `claude plugin validate`, and installs from GitHub and from a local folder. In a Claude Code 2.1.355 session, every skill was listed and the hook ran and returned the routing skill; see the [results record](COMPATIBILITY-TESTS.md#results-record). Whether Claude then loads the plugin's skills on matching tasks has not been tested yet; the [manual skill-selection test](COMPATIBILITY-TESTS.md#manual-skill-selection-test) checks it. A few skills copied into a project have been tested; see [agent compatibility](AGENT-COMPATIBILITY.md#supported-paths-and-evidence-status).
 
 ## What it does not do
 

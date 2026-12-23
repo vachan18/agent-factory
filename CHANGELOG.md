@@ -8,6 +8,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - The example guard hook's `git push` and `git reset --hard` rules have been tested in live Claude Code and Copilot CLI sessions. `docs/COMPATIBILITY-TESTS.md` has the results.
 - The example guard hook has been tested in Copilot in VS Code on Windows, with real models. It blocked and allowed every call as intended. `docs/COMPATIBILITY-TESTS.md` has the results.
+- The README and the guides in `docs/` match the latest Copilot test results. `docs/AGENT-COMPATIBILITY.md` no longer says that Copilot CLI has not been tested.
 
 ## 0.10.0 - 2026-12-23
 
