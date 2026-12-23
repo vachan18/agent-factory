@@ -75,8 +75,8 @@ class Artifact:
     # Skills and instructions are recorded so check_updates.py can compare them with the factory
     # later. Templates copied with --templates are not: they become the project's own documents.
     recorded: bool = True
-    # Hooks are recorded under "hooks", which check_updates.py and update_adopted.py do not read:
-    # projects are expected to adjust their guard rules, so updates must not replace them.
+    # Hooks are recorded under "hooks". check_updates.py and update_adopted.py read only the guard
+    # from there: the settings file is the project's, so updates never change it.
     record_section: str = "files"
 
 

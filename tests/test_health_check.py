@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -15,6 +16,13 @@ ROOT = Path(__file__).resolve().parents[1]
 ADOPT = ROOT / "scripts" / "adopt.py"
 HEALTH = ROOT / "scripts" / "health_check.py"
 SETTINGS = ".claude/settings.json"
+
+
+def make_writable(folder: Path) -> None:
+    """Git marks its object files read-only, which stops rmtree on Windows."""
+    for file in folder.rglob("*"):
+        if file.is_file():
+            file.chmod(stat.S_IWRITE | stat.S_IREAD)
 
 
 class HealthCheckCliTests(unittest.TestCase):
@@ -191,8 +199,32 @@ class HealthCheckCliTests(unittest.TestCase):
         self.edit_hook(lambda s: s["permissions"]["deny"].remove("Read(.env)"))
         self.write(".claude/hooks/guard.py", self.read(".claude/hooks/guard.py") + "# ours\n")
         output = self.check(0)
-        self.assertIn("NOTE    .claude/hooks/guard.py differs", output)
+        self.assertIn("NOTE    EDITED: .claude/hooks/guard.py", output)
         self.assertIn("Read(.env)", output)
+
+    def test_outdated_guard_needs_action(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        self.write(".claude/hooks/guard.py", "# old guard\n")
+        record = json.loads(self.read(".agent-factory.json"))
+        record["hooks"][".claude/hooks/guard.py"]["sha256"] = hashlib.sha256(b"# old guard\n").hexdigest()
+        self.write(".agent-factory.json", json.dumps(record))
+        self.assert_action(self.check(1), "OUTDATED: .claude/hooks/guard.py")
+
+    def test_shallow_clone_does_not_claim_that_names_were_checked(self) -> None:
+        self.addCleanup(make_writable, self.target)
+        source = self.target / "source"
+        self.write("source/README.md", "# App\n")
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        for arguments in (("init", "-q"), ("add", "-A"), (*identity, "commit", "-qm", "1"),
+                          (*identity, "commit", "-qm", "2", "--allow-empty")):
+            subprocess.run(["git", "-C", str(source), *arguments], check=True)
+        self.target = self.target / "clone"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", source.as_uri(), str(self.target)], check=True)
+        self.write("AGENTS.md", "# Agents\n")
+        output = self.check(0)
+        self.assertIn("Partly checked: this is a shallow clone", output)
+        self.assertIn("2 document(s) checked, none links to a missing file", output)
+        self.assertNotIn("names a missing file", output)
 
     def test_it_changes_nothing(self) -> None:
         self.adopt("--agent", "claude-code", "--instructions", "--skills", "debugging", "--hooks", "--templates", "requirements")

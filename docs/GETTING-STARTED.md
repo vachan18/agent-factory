@@ -34,7 +34,7 @@ There is no app to run and no service to sign up for. It's text that makes your 
 | [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md) | Instructions for agents working on Agent Factory itself; not copied into projects |
 | [`docs/AI-SDLC.md`](AI-SDLC.md) | The six-stage lifecycle explained |
 | [`scripts/adopt.py`](../scripts/adopt.py) | A tool that copies what you pick into your project |
-| [`scripts/check_updates.py`](../scripts/check_updates.py) | A check that tells you which copied skills and instructions are out of date |
+| [`scripts/check_updates.py`](../scripts/check_updates.py) | A check that tells you which copied skills and instructions, and the guard hook, are out of date |
 | [`scripts/update_adopted.py`](../scripts/update_adopted.py) | A tool that updates those copies after showing a diff, backs up what it replaces, and can roll back. `--keep-local` marks a file as your own so it is left alone |
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, requirements still holding template text, non-functional requirements without a target, threats without a control or owner, and IDs it could not check because they are not in a table |
@@ -88,9 +88,9 @@ What lands in your project:
 - The skills you chose. Claude Code skills go to `.claude/skills/`, and Copilot skills go to `.agents/skills/`.
 - `docs/` and `templates/` reference copies that the instructions point to.
 - `requirements.md` at the project root, ready to fill in.
-- With `--hooks` (Claude Code only), the [example guard hook](../examples/hooks/) in `.claude/hooks/guard.py` and its config in `.claude/settings.json`, which also has deny rules for secret files and the hook config. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it.
+- With `--hooks` (Claude Code only), the [example guard hook](../examples/hooks/) in `.claude/hooks/guard.py` and its config in `.claude/settings.json`, which also has deny rules for secret files and the hook config. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it. `check_updates.py` reports when a newer `guard.py` is available.
 - With `--rules` and rule names, such as `--rules testing ci-workflows`, the [example path-scoped rules](../examples/rules/) in `.claude/rules/`. Claude Code loads each one only when it works on a matching file. Change their `paths` to match your project. They are not recorded in `.agent-factory.json`.
-- `.agent-factory.json`, a record of the skills and instructions copied and the factory version. Commit it: `check_updates.py` uses it later to tell you which copies are out of date.
+- `.agent-factory.json`, a record of the skills, instructions and hook files copied and the factory version. Commit it: `check_updates.py` uses it later to tell you which copies are out of date.
 
 ### 5. Review and commit
 
@@ -117,7 +117,7 @@ Each line is `OK`, `NOTE` (worth knowing) or `ACTION` (needs a change). It repor
 
 A copied file that differs from Agent Factory when there is no `.agent-factory.json` is a `NOTE` here, because it may be your own file. `check_updates.py` counts it as needing action.
 
-To check only for outdated references, run `python scripts/drift_check.py C:\path\to\your-project`. It needs a git repository. It skips changelogs, `docs/adr/`, `docs/plans/`, copied skills and `templates/`, because they describe the past or are not your own text. To keep a line that names a removed file on purpose, add `<!-- drift-ignore -->` to it. It checks that files exist, not that the text still describes them correctly.
+To check only for outdated references, run `python scripts/drift_check.py C:\path\to\your-project`. It needs a git repository. It finds deleted and renamed files in the git history. In a shallow clone (`git clone --depth`, or the default checkout in GitHub Actions) that history is missing, so it checks links but can miss a document that names a deleted or renamed file. It says so with a `NOTE`, which does not change the exit code. Run `git fetch --unshallow` first, or set `fetch-depth: 0` in CI. It skips changelogs, `docs/adr/`, `docs/plans/`, copied skills and `templates/`, because they describe the past or are not your own text. To keep a line that names a removed file on purpose, add `<!-- drift-ignore -->` to it. It checks that files exist, not that the text still describes them correctly.
 
 ## Which skill do I need?
 

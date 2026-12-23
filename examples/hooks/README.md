@@ -25,7 +25,7 @@ These rules match the guard's rules, but they don't replace it. Claude Code's do
 
 ## Install for Claude Code
 
-From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the deny rules and `hooks` block to merge by hand. `check_updates.py` and `update_adopted.py` do not check or replace the hook, so compare your copy with this folder after a factory update. Then do steps 3 and 4.
+From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the deny rules and `hooks` block to merge by hand. Later, `check_updates.py` reports when your `guard.py` is out of date, and `update_adopted.py` replaces it if you have not edited it. If you have, it is kept and you merge by hand. Neither changes `.claude/settings.json`; `health_check.py` reports tools and deny rules it misses. A Copilot copy in `.github/hooks/` is not checked. Then do steps 3 and 4.
 
 By hand:
 

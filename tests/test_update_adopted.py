@@ -17,6 +17,7 @@ UPDATE = ROOT / "scripts" / "update_adopted.py"
 CHECK = ROOT / "scripts" / "check_updates.py"
 SKILL = ".agents/skills/debugging/SKILL.md"
 FACTORY_SKILL = ROOT / ".agents" / "skills" / "debugging" / "SKILL.md"
+GUARD = ".claude/hooks/guard.py"
 RECORD = ".agent-factory.json"
 BACKUPS = ".agent-factory-backup"
 
@@ -68,18 +69,104 @@ class UpdateAdoptedCliTests(unittest.TestCase):
     def read(self, relative: str) -> str:
         return (self.target / relative).read_text(encoding="utf-8")
 
-    def test_hooks_are_neither_updated_nor_dropped_from_the_record(self) -> None:
+    def make_guard_outdated(self) -> None:
+        """Pretend the guard was copied from an older factory."""
         self.adopt("--agent", "claude-code", "--hooks")
-        guard = self.target / ".claude" / "hooks" / "guard.py"
-        guard.write_text("# project rules\n", encoding="utf-8")
+        (self.target / GUARD).write_text("# old guard\n", encoding="utf-8")
+        record = self.record()
+        record["hooks"][GUARD]["sha256"] = digest("# old guard\n")
+        self.save_record(record)
+
+    def factory_guard(self) -> str:
+        return (ROOT / "examples" / "hooks" / "guard.py").read_text(encoding="utf-8")
+
+    def test_edited_guard_is_neither_updated_nor_dropped_from_the_record(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        (self.target / GUARD).write_text("# project rules\n", encoding="utf-8")
         self.make_outdated()
 
         result = self.update("--apply")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.read(".claude/hooks/guard.py"), "# project rules\n")
-        self.assertIn(".claude/hooks/guard.py", self.record()["hooks"])
-        self.assertNotIn(".claude/hooks/guard.py", result.stdout.replace("\\", "/"))
+        self.assertEqual(self.read(GUARD), "# project rules\n")
+        self.assertIn(GUARD, self.record()["hooks"])
+        self.assertNotIn(GUARD, result.stdout)
+
+    def test_outdated_guard_is_replaced_and_rolled_back(self) -> None:
+        self.make_guard_outdated()
+        settings = self.read(".claude/settings.json")
+        record_before = self.record()
+        check = self.run_script(CHECK)
+        self.assertEqual(check.returncode, 1)
+        self.assertIn(f"OUTDATED: {GUARD}", check.stdout)
+        self.assertIn("-# old guard", self.update().stdout)
+        self.assertEqual(self.read(GUARD), "# old guard\n")
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"REPLACED: {GUARD}", result.stdout)
+        self.assertIn("health_check.py", result.stdout)
+        self.assertEqual(self.read(GUARD), self.factory_guard())
+        self.assertEqual(self.read(".claude/settings.json"), settings)
+        self.assertEqual(self.record()["hooks"][GUARD]["sha256"], digest(self.factory_guard()))
+        self.assertNotIn(GUARD, self.record()["files"])
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+        rolled_back = self.update("--rollback", "--apply")
+
+        self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+        self.assertEqual(self.read(GUARD), "# old guard\n")
+        self.assertEqual(self.record(), record_before)
+
+    def test_guard_changed_on_both_sides_is_kept_even_with_replace_conflicts(self) -> None:
+        self.make_guard_outdated()
+        (self.target / GUARD).write_text("# our rules\n", encoding="utf-8")
+        self.assertIn(f"CONFLICT: {GUARD}", self.run_script(CHECK).stdout)
+
+        result = self.update("--apply", "--replace-conflicts")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("KEPT", result.stdout)
+        self.assertIn(GUARD, result.stdout)
+        self.assertEqual(self.read(GUARD), "# our rules\n")
+
+        self.update("--keep-local", GUARD, "--apply")
+
+        self.assertTrue(self.record()["hooks"][GUARD]["local"])
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+    def test_guard_copied_by_hand_is_compared_without_a_record(self) -> None:
+        guard = self.target / GUARD
+        guard.parent.mkdir(parents=True)
+        guard.write_text("# old guard\n", encoding="utf-8")
+
+        check = self.run_script(CHECK)
+
+        self.assertEqual(check.returncode, 1)
+        self.assertIn(f"DIFFERS: {GUARD}", check.stdout)
+        self.update("--apply")
+        self.assertEqual(self.read(GUARD), "# old guard\n")
+        self.assertIsNone(self.record()["hooks"][GUARD]["sha256"])
+
+        self.update("--rollback", "--apply")
+
+        self.assertFalse((self.target / RECORD).exists())
+
+    def test_guard_record_cannot_name_another_source(self) -> None:
+        self.make_guard_outdated()
+        record = self.record()
+        record["hooks"][GUARD]["source"] = "../private.txt"
+        self.save_record(record)
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read(GUARD), self.factory_guard())
+
+        record["hooks"][GUARD] = "not an object"
+        self.save_record(record)
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
 
     def test_preview_shows_diff_and_changes_nothing(self) -> None:
         self.make_outdated()

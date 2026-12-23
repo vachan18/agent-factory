@@ -19,6 +19,38 @@ All four use `model: inherit`, so they run on the model of the conversation that
 2. `reviewer` loads the code-review skill and `implementer` loads the test-driven-development skill. The Agent Factory plugin provides both. Without the plugin, install the ones you need in `.claude/skills/`, for example with `python scripts/adopt.py <project> --agent claude-code --skills code-review test-driven-development --apply`. Each file lists its skill twice, because a plugin skill needs its full name, such as `agent-factory:code-review`. Claude Code skips a name it cannot find and shows no error, so a missing skill is easy to overlook. If you don't want them, delete the `skills` field.
 3. Ask Claude to use the agent by name, for example "use the reviewer agent on my last commit", and confirm it starts. Claude Code picks up new files in these folders within a few seconds; if it does not find the agent, restart Claude Code.
 
+## Enforce the limits
+
+A prompt such as "do not push" is a request. These controls are enforced by Claude Code. They were checked against its [subagent](https://code.claude.com/docs/en/sub-agents) and [sandbox](https://code.claude.com/docs/en/sandboxing) documentation on 2026-12-23, but have not been tested with these agents.
+
+| Control | What it stops | What it does not stop |
+|---|---|---|
+| The `tools` list | Every tool that is not listed | Anything a listed tool can do. It cannot allow only some `Bash` commands |
+| `permissions.deny` in the project's settings, such as `Bash(git push *)` | Matching calls, in the main conversation and in every subagent | The same action written another way, such as in a script |
+| The [example guard hook](../hooks/README.md) | The destructive commands, secret files and hook changes it lists, in subagents too | What its patterns miss; see its limits |
+| `isolation: worktree` in the agent's file | File edits to your main checkout, and most git commands that point at it | Other shell commands that write outside the worktree, such as `cp` or a redirect. It is not a sandbox |
+| The sandbox | Shell commands, in subagents too, that write outside the working folders and a few others, such as a temporary folder, or reach hosts you have not allowed | `Read`, `Edit` and `Write`, which it does not cover; use deny rules for those |
+
+For `implementer` and `verifier`, which have `Bash`, use the sandbox and deny rules together. This goes in `.claude/settings.json`; merge it with what is there:
+
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false
+  },
+  "permissions": {
+    "deny": ["Bash(git push *)"]
+  }
+}
+```
+
+- `failIfUnavailable` matters: without it, commands run outside the sandbox when it cannot start.
+- The sandbox works on macOS, Linux and WSL2. **It does not work on native Windows**: run Claude Code in WSL2, or in a container or virtual machine. On native Windows, treat an agent with `Bash` as able to do anything you can.
+- These settings also apply to the main conversation. Commands that need the network, such as installing packages, may need their hosts allowed first.
+- `isolation: worktree` is not set in `implementer`, because its worktree starts from the default branch and would miss earlier tasks on your branch. To use it, set `worktree.baseRef` to `"head"` in the settings, and merge the agent's work back yourself.
+
 ## Limits
 
 - **`implementer` can change any file and run any command.** Its prompt limits it to the files in its task and tells it not to push, install or deploy, but a prompt is not enforced. Run it on a branch, read its diff, and add deny rules or the [example guard hook](../hooks/README.md) for anything that must not happen. The `subagent-driven-development` skill describes how to brief it and check its work. On Windows, if Claude Code runs commands with its `PowerShell` tool, add `PowerShell` to `tools`.

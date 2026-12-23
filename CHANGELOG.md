@@ -4,8 +4,13 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- `examples/agents/README.md` has an "Enforce the limits" section: what the tool list, deny rules, the guard hook, a worktree and Claude Code's sandbox each stop and do not stop, with sandbox settings to copy. The `subagent` template links to it and says that a worktree is not a sandbox.
+
 ### Changed
 
+- `check_updates.py`, `update_adopted.py` and `health_check.py` now compare the guard hook in `.claude/hooks/guard.py`. An outdated guard you have not edited is reported and can be updated, with a backup and rollback; the `basic` and stricter CI profiles fail on it. A guard you edited is always kept, even with `--replace-conflicts`. `.claude/settings.json` is never changed.
 - The README names the six lifecycle stages in full, such as "Agentic development and harness engineering", and links each one to its section in the lifecycle guide.
 - The `harness-engineering` skill and the `agent-execution` template now list the routine steps an agent may take without asking, next to the ones that need approval. They also say to wait while an approval is pending, and to check another agent's warning instead of treating it as a rule.
 - The `specification-design` skill and the `specification` template now ask what an AI feature does when a model response is refused, cut off or does not match its schema, and which effort level and output limit it uses.
@@ -20,6 +25,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The `specification-design` skill and the `specification` template now say what an AI feature's prompt should contain: the goal, a result that can be checked, the reason behind each rule, and varied examples when format or tone matters.
 - The `testing-evaluation` skill and the `test-evaluation` template run each case more than once when the output can vary, report how often it passes, and count false alarms as well as misses.
 - The example `implementer` subagent removes the temporary files it created before it reports.
+
+### Fixed
+
+- In a shallow clone, `health_check.py` no longer says that no document names a missing file, since it cannot know. `docs/GETTING-STARTED.md` and the example CI check explain the limit.
 
 ## 0.9.0 - 2026-12-23
 

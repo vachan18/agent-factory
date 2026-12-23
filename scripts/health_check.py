@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 from adopt import FACTORY_ROOT, HOOK_GUARD, HOOK_SETTINGS, RECORD_NAME, TEMPLATES, content_hash, factory_version, load_record
-from check_updates import EXPLANATIONS, NEEDS_ACTION, compare_known_paths, compare_recorded
+from check_updates import EXPLANATIONS, NEEDS_ACTION, compare
 from drift_check import SHALLOW_NOTE, find_drift
 from trace_check import REQUIREMENTS, SPEC, TEMPLATE_TEXT, THREAT_MODEL, check_requirements, check_threats, read_document
 
@@ -44,7 +44,7 @@ def check_copies(target: Path) -> list[Line]:
         record = load_record(target)
     except ValueError as error:
         return [(ACTION, str(error))]
-    results = compare_known_paths(target) if record is None else compare_recorded(target, record["files"])
+    results = compare(target, record)
     lines: list[Line] = []
     if record is None and results:
         lines.append((NOTE, f"No {RECORD_NAME}, so an edited copy cannot be told from an outdated one"))
@@ -145,7 +145,8 @@ def check_references(target: Path) -> list[Line]:
     if shallow:
         lines.append((NOTE, f"Partly checked: {SHALLOW_NOTE}"))
     if count and not problems:
-        lines.append((OK, f"{count} document(s) checked, none links to or names a missing file"))
+        found = "links to" if shallow else "links to or names"  # names need the full history
+        lines.append((OK, f"{count} document(s) checked, none {found} a missing file"))
     return lines
 
 
@@ -214,8 +215,6 @@ def check_guard(target: Path) -> list[Line]:
         lines.append((ACTION, 'The guard hook has no "onFailure": "block", so a call is allowed when the hook cannot run'))
     if not lines:
         lines.append((OK, "The guard hook is registered, covers the example's tools and blocks when it cannot run"))
-    if content_hash(guard) != content_hash(FACTORY_ROOT / HOOK_GUARD[0]):
-        lines.append((NOTE, f"{HOOK_GUARD[1]} differs from Agent Factory's: your edits or an older version. Compare them by hand"))
     missing = [rule for rule in example["permissions"]["deny"] if rule not in denied]
     if missing:
         lines.append((NOTE, f"Deny rules in the example but not in your settings: {', '.join(missing)}"))
@@ -223,7 +222,7 @@ def check_guard(target: Path) -> list[Line]:
 
 
 SECTIONS = (
-    ("Copied files", check_copies, "no skills or instructions copied from Agent Factory"),
+    ("Copied files", check_copies, "no skills, instructions or guard hook copied from Agent Factory"),
     ("Instructions", check_instructions, "no AGENTS.md"),
     ("Skills", check_skills, "no project skills"),
     ("Documents", check_documents, ""),
