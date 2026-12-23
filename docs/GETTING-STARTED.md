@@ -94,7 +94,7 @@ What lands in your project:
 
 ### 5. Review and commit
 
-Open the new files and read them, especially `AGENTS.md`. Edit anything that doesn't fit your team, then commit them like any other change.
+Open the new files and read them, especially `AGENTS.md`. Fill in its "Project facts" section with your test and build commands; see [what to put in `AGENTS.md`](ADOPTION.md#what-to-put-in-agentsmd). Edit anything that doesn't fit your team, then commit them like any other change.
 
 ### 6. Try it
 
