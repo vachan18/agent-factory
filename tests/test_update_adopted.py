@@ -18,6 +18,8 @@ CHECK = ROOT / "scripts" / "check_updates.py"
 SKILL = ".agents/skills/debugging/SKILL.md"
 FACTORY_SKILL = ROOT / ".agents" / "skills" / "debugging" / "SKILL.md"
 GUARD = ".claude/hooks/guard.py"
+COPILOT_GUARD = ".github/hooks/guard.py"
+COPILOT_CONFIG = ".github/hooks/copilot-guard.json"
 RECORD = ".agent-factory.json"
 BACKUPS = ".agent-factory-backup"
 
@@ -167,6 +169,93 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         record["hooks"][GUARD] = "not an object"
         self.save_record(record)
         self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+    def install_copilot_hook(self) -> None:
+        """Copy the Copilot hook by hand, as examples/hooks/README.md says, then record it."""
+        (self.target / COPILOT_GUARD).parent.mkdir(parents=True)
+        for name in ("guard.py", "copilot-guard.json"):
+            shutil.copy2(ROOT / "examples" / "hooks" / name, self.target / ".github" / "hooks" / name)
+        result = self.update("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def make_copilot_hook_outdated(self) -> None:
+        self.install_copilot_hook()
+        record = self.record()
+        for destination in (COPILOT_GUARD, COPILOT_CONFIG):
+            (self.target / destination).write_text("old\n", encoding="utf-8")
+            record["hooks"][destination]["sha256"] = digest("old\n")
+        self.save_record(record)
+
+    def test_copilot_hook_copied_by_hand_is_recorded(self) -> None:
+        self.install_copilot_hook()
+
+        self.assertEqual(set(self.record()["hooks"]), {COPILOT_GUARD, COPILOT_CONFIG})
+        self.assertEqual(self.record()["files"], {})
+        check = self.run_script(CHECK)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertIn("2 up to date", check.stdout)
+
+    def test_outdated_copilot_hook_is_replaced_and_rolled_back(self) -> None:
+        self.make_copilot_hook_outdated()
+        record_before = self.record()
+        check = self.run_script(CHECK)
+        self.assertEqual(check.returncode, 1)
+        for destination in (COPILOT_GUARD, COPILOT_CONFIG):
+            self.assertIn(f"OUTDATED: {destination}", check.stdout)
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read(COPILOT_GUARD), self.factory_guard())
+        self.assertEqual(
+            self.read(COPILOT_CONFIG), (ROOT / "examples" / "hooks" / "copilot-guard.json").read_text(encoding="utf-8")
+        )
+        self.assertNotIn("health_check.py", result.stdout, "health_check.py does not check Copilot's config")
+        self.assertEqual(self.run_script(CHECK).returncode, 0)
+
+        rolled_back = self.update("--rollback", "--apply")
+
+        self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+        self.assertEqual(self.read(COPILOT_GUARD), "old\n")
+        self.assertEqual(self.read(COPILOT_CONFIG), "old\n")
+        self.assertEqual(self.record(), record_before)
+
+    def test_edited_copilot_hook_is_kept_even_with_replace_conflicts(self) -> None:
+        self.make_copilot_hook_outdated()
+        for destination in (COPILOT_GUARD, COPILOT_CONFIG):
+            (self.target / destination).write_text("ours\n", encoding="utf-8")
+
+        result = self.update("--apply", "--replace-conflicts")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for destination, source in ((COPILOT_GUARD, "guard.py"), (COPILOT_CONFIG, "copilot-guard.json")):
+            self.assertEqual(self.read(destination), "ours\n")
+            kept = next(line for line in result.stdout.splitlines() if line.startswith("KEPT") and destination in line)
+            self.assertIn(f"examples/hooks/{source}", kept)
+            self.assertNotIn("adopt.py", kept, "adopt.py does not install the Copilot hook")
+
+    def test_updating_one_agents_guard_leaves_the_other_alone(self) -> None:
+        self.make_copilot_hook_outdated()
+        self.adopt("--agent", "claude-code", "--hooks")
+        (self.target / GUARD).write_text("# our rules\n", encoding="utf-8")
+
+        result = self.update("--apply")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read(COPILOT_GUARD), self.factory_guard())
+        self.assertEqual(self.read(GUARD), "# our rules\n")
+        self.assertIn(GUARD, self.record()["hooks"])
+        self.assertIn(".claude/settings.json", self.record()["hooks"])
+
+    def test_copilot_hook_record_cannot_name_another_source(self) -> None:
+        self.make_copilot_hook_outdated()
+        record = self.record()
+        record["hooks"][COPILOT_GUARD]["source"] = "../private.txt"
+        self.save_record(record)
+
+        self.update("--apply")
+
+        self.assertEqual(self.read(COPILOT_GUARD), self.factory_guard())
 
     def test_preview_shows_diff_and_changes_nothing(self) -> None:
         self.make_outdated()

@@ -5,8 +5,8 @@ Uses the comparison from check_updates.py. Previews by default, showing a diff f
 would replace. With --apply it replaces outdated files and adds files new to adopted skills, after
 backing up every file it replaces to .agent-factory-backup/<time>/, and updates .agent-factory.json.
 Files changed on both sides (or that differ when there is no record) are kept unless
---replace-conflicts is given; a guard hook is kept even then, because it can hold the project's own
-rules. The hook's settings file is never changed. Files the project edited, deleted, or that the factory removed are
+--replace-conflicts is given; guard hook files are kept even then, because they can hold the
+project's own rules. .claude/settings.json is never changed. Files the project edited, deleted, or that the factory removed are
 left alone. --keep-local marks files as the project's own, so they are no longer compared or
 replaced. --rollback restores the most recent backup, including after an update that failed partway;
 files changed since the update are saved to .agent-factory-backup/changed-<time>/ first.
@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 from adopt import FACTORY_ROOT, HOOK_GUARD, RECORD_NAME, content_hash, factory_version, load_record, write_record
-from check_updates import compare, guard_entry
+from check_updates import HOOK_SOURCES, compare, hook_entries
 
 BACKUP_DIR = ".agent-factory-backup"
 BACKUP_INFO = "backup.json"
@@ -41,7 +41,7 @@ def project_path(target: Path, relative: str, parser: argparse.ArgumentParser) -
 
 def section(destination: str) -> str:
     """The part of the record that holds a file."""
-    return "hooks" if destination == HOOK_GUARD[1] else "files"
+    return "hooks" if destination in HOOK_SOURCES else "files"
 
 
 def show_diff(local: Path, factory: Path, relative: str) -> None:
@@ -67,10 +67,7 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     except ValueError as error:
         parser.error(str(error))
     results = compare(target, record)
-    recorded_files = {} if record is None else dict(record["files"])
-    guard = guard_entry(record)
-    if guard is not None:
-        recorded_files[HOOK_GUARD[1]] = guard
+    recorded_files = {**({} if record is None else record["files"]), **hook_entries(record)}
     known = {destination: (status, source) for status, destination, source in results}
     keep_local = list(dict.fromkeys(Path(path).as_posix() for path in args.keep_local or []))
     for destination in keep_local:
@@ -83,7 +80,7 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for status, destination, source in sorted(results):
         if destination in keep_local:
             continue
-        replace_conflict = args.replace_conflicts and destination != HOOK_GUARD[1]
+        replace_conflict = args.replace_conflicts and destination not in HOOK_SOURCES
         if status == "OUTDATED" or (status in ("CONFLICT", "DIFFERS") and replace_conflict):
             replace.append((destination, source))
         elif status == "NEW IN FACTORY":
@@ -102,8 +99,12 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for status, destination in kept:
         reason = "changed in both your project and the factory" if status == "CONFLICT" else (
             "differs from the factory and may hold your changes")
-        option = "delete it and run adopt.py --agent claude-code --hooks --apply for the factory's" if destination == HOOK_GUARD[1] else (
-            "rerun with --replace-conflicts")
+        if destination == HOOK_GUARD[1]:
+            option = "delete it and run adopt.py --agent claude-code --hooks --apply for the factory's"
+        elif destination in HOOK_SOURCES:  # adopt.py does not install the Copilot hook
+            option = f"copy the factory's {HOOK_SOURCES[destination]} over it"
+        else:
+            option = "rerun with --replace-conflicts"
         print(f"KEPT ({reason}; merge by hand, {option}, or mark it as your own "
               f"with --keep-local): {destination}")
     for destination, _ in mark_local:
@@ -199,7 +200,7 @@ def record_after_rollback(target: Path, backup: Path, info: dict) -> dict | None
     current = load_record(target) or {"files": {}}
     undone = {*info.get("recorded", before["files"]), *info["replaced"], *info["added"]}
     since = {destination: entry for destination, entry in current["files"].items() if destination not in undone}
-    # Updates change only the guard under "hooks", so any other current entry there is right.
+    # Updates change only HOOK_SOURCES under "hooks", so any other current entry there is right.
     hooks = {destination: entry for destination, entry in current.get("hooks", {}).items() if destination not in undone}
     if not info["had_record"] and not since and not hooks:
         return None
@@ -276,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--replace-conflicts",
         action="store_true",
-        help="also replace files changed in both the project and the factory, except the guard hook (they are backed up)",
+        help="also replace files changed in both the project and the factory, except guard hook files (they are backed up)",
     )
     parser.add_argument(
         "--keep-local",

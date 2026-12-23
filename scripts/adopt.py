@@ -61,6 +61,11 @@ LEGACY_SOURCES = ("AGENTS.md", "CLAUDE.md")
 # until it has passed a live test. Existing settings are never changed: the block is printed.
 HOOK_GUARD = ("examples/hooks/guard.py", ".claude/hooks/guard.py")
 HOOK_SETTINGS = ("examples/hooks/claude-settings.json", ".claude/settings.json")
+# Copied by hand, and then recorded and compared by the update scripts.
+COPILOT_HOOK = (
+    ("examples/hooks/guard.py", ".github/hooks/guard.py"),
+    ("examples/hooks/copilot-guard.json", ".github/hooks/copilot-guard.json"),
+)
 # Example path-scoped rules for Claude Code. Like templates they are not recorded: projects are
 # expected to change their paths, so updates must not replace them.
 RULES_DIR = "examples/rules"
@@ -75,8 +80,8 @@ class Artifact:
     # Skills and instructions are recorded so check_updates.py can compare them with the factory
     # later. Templates copied with --templates are not: they become the project's own documents.
     recorded: bool = True
-    # Hooks are recorded under "hooks". check_updates.py and update_adopted.py read only the guard
-    # from there: the settings file is the project's, so updates never change it.
+    # Hooks are recorded under "hooks". check_updates.py and update_adopted.py do not read
+    # .claude/settings.json from there: that file is the project's, so updates never change it.
     record_section: str = "files"
 
 

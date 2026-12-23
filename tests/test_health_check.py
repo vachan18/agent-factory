@@ -210,6 +210,15 @@ class HealthCheckCliTests(unittest.TestCase):
         self.write(".agent-factory.json", json.dumps(record))
         self.assert_action(self.check(1), "OUTDATED: .claude/hooks/guard.py")
 
+    def test_outdated_copilot_guard_needs_action(self) -> None:
+        self.write(".github/hooks/guard.py", "# old guard\n")
+        entry = {"source": "examples/hooks/guard.py", "sha256": hashlib.sha256(b"# old guard\n").hexdigest()}
+        record = {"factory_version": "0.9.0", "files": {}, "hooks": {".github/hooks/guard.py": entry}}
+        self.write(".agent-factory.json", json.dumps(record))
+        output = self.check(1)
+        self.assert_action(output, "OUTDATED: .github/hooks/guard.py")
+        self.assertIn("not installed for Claude Code", output)
+
     def test_shallow_clone_does_not_claim_that_names_were_checked(self) -> None:
         self.addCleanup(make_writable, self.target)
         source = self.target / "source"
