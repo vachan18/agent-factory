@@ -126,6 +126,41 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(allowed=command):
                 self.assert_allowed(claude_payload("Bash", {"command": command}))
 
+    def test_options_followed_by_a_separator_are_blocked(self) -> None:
+        commands = (
+            "git push -f;",
+            "git push -f&&ls",
+            "(git push --force)",
+            "git push origin main --force>log",
+            "git push --mirror;",
+            "git push origin --delete;",
+            "git branch -d old --force;",
+            "docker compose down -v;",
+            "echo `git push -f`",
+            'bash -c "git push -f"',
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+
+    def test_quoted_refspec_and_cmd_switches_without_a_space_are_blocked(self) -> None:
+        for command in ("git push origin '+main'", 'git push origin "+main:main"', "git push origin +$BRANCH", "rd/s/q build", "rmdir/S build", "del/q/s *.log"):
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "destructive")
+        for command in ("git push origin 'main'", "ls src/del/s", "git fetch origin +a:b"):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+
+    def test_long_commands_are_checked_within_the_hook_timeout(self) -> None:
+        # Copilot lets a call through when its hook times out, after 10 seconds in the example config.
+        for text in ("git push ", "git branch ", "git reset ", "git clean ", "docker compose down ", "rm a ", "del a ", "sed a "):
+            with self.subTest(text=text):
+                payload = claude_payload("Bash", {"command": text * 20000 + "; rm -rf build"})
+                result = subprocess.run(
+                    [sys.executable, str(GUARD)], input=payload, capture_output=True, text=True, check=False, timeout=8
+                )
+                self.assertEqual(result.returncode, 2)
+
     def test_commit_message_text_is_not_read_as_a_command(self) -> None:
         for command in (
             'git commit -m "Stop using rm -r here"',
@@ -234,6 +269,22 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(allowed=command):
                 self.assert_allowed(claude_payload("Bash", {"command": command}))
 
+    def test_secret_files_next_to_shell_punctuation_are_blocked(self) -> None:
+        for command in ("echo `cat .env`", "Get-Content .env,app.log", "cat ~/.aws/cred*", "cat ~/.aws/c?edentials"):
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "secret")
+        for command in ("cat ~/.aws/conf*", "cat credentials*", "echo a,b", "cat {a,b}.txt"):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+
+    def test_search_with_several_file_patterns_checks_each(self) -> None:
+        for glob in ("*.py,.env", "*.py .env", "*.{py,js},*.pem", "**/.aws/credentials", "!dist .env"):
+            with self.subTest(blocked=glob):
+                self.assert_blocked(claude_payload("Grep", {"pattern": "KEY", "glob": glob}), "secret")
+        for glob in ("*.py,*.js", "*.{py,js}", "!.env", "*.py !.env"):
+            with self.subTest(allowed=glob):
+                self.assert_allowed(claude_payload("Grep", {"pattern": "KEY", "glob": glob}))
+
     def test_code_that_reads_environment_variables_is_allowed(self) -> None:
         commands = (
             "grep -rn process.env src/",
@@ -299,6 +350,32 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_blocked(claude_payload("Bash", {"command": command}), "hook configuration")
 
+    def test_more_shell_changes_to_hook_configuration_are_blocked(self) -> None:
+        commands = (
+            "sed -Ei s/10/20/ .claude/settings.json",
+            "sed --in-place s/10/20/ .claude/settings.json",
+            "echo {} >| .claude/settings.json",
+            "echo {} >|.claude/settings.json",
+            "git restore .claude/settings.json",
+            "git checkout HEAD~3 -- .claude/hooks/guard.py",
+            "unlink .claude/hooks/guard.py",
+            "rsync off.py .claude/hooks/guard.py",
+            "ri .claude/hooks/guard.py",
+            "sc .claude/settings.json '{}'",
+            "cpi off.py .claude/hooks/guard.py",
+        )
+        for command in commands:
+            with self.subTest(blocked=command):
+                self.assert_blocked(claude_payload("Bash", {"command": command}), "hook configuration")
+        for command in (
+            "sed -n 1,5p .claude/settings.json",
+            "git log .claude/settings.json",
+            "git show HEAD:.claude/settings.json",
+            "git checkout main && cat .claude/settings.json",
+        ):
+            with self.subTest(allowed=command):
+                self.assert_allowed(claude_payload("Bash", {"command": command}))
+
     def test_reading_hook_configuration_is_allowed(self) -> None:
         self.assert_allowed(claude_payload("Read", {"file_path": "/repo/.claude/settings.json"}))
         self.assert_allowed(copilot_payload("view", {"path": "/repo/.github/hooks/guard.json"}))
@@ -314,6 +391,20 @@ class GuardHookTests(unittest.TestCase):
 
     def test_unreadable_input_is_blocked(self) -> None:
         self.assert_blocked("not json", "could not read")
+        self.assert_blocked(json.dumps({"tool_name": "Bash", "tool_input": ["ls"]}), "not a JSON object")
+        self.assert_blocked(claude_payload("Bash", {"command": {"run": "ls"}}), "not text")
+
+    def test_command_given_as_a_list_is_checked(self) -> None:
+        self.assert_blocked(claude_payload("run", {"command": ["rm", "-rf", "build"]}), "destructive")
+        self.assert_allowed(claude_payload("run", {"command": ["ls", "-l"]}))
+
+    def test_every_path_in_a_call_is_checked(self) -> None:
+        self.assert_blocked(claude_payload("Read", {"file_path": "a.txt", "path": ".env"}), "secret")
+        # Some editor tools name their action in "command" and the file in "path".
+        self.assert_blocked(copilot_payload("editor", {"command": "view", "path": "/repo/.env"}), "secret")
+        self.assert_blocked(copilot_payload("editor", {"command": "create", "path": ".github/hooks/x.json"}), "hook configuration")
+        self.assert_allowed(copilot_payload("editor", {"command": "view", "path": ".github/hooks/x.json"}))
+        self.assert_allowed(copilot_payload("editor", {"command": "create", "path": "src/app.py"}))
 
     def test_example_configs_are_valid_and_point_at_the_guard(self) -> None:
         claude = json.loads((HOOKS / "claude-settings.json").read_text(encoding="utf-8"))

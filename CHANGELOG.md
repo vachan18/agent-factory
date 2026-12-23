@@ -29,6 +29,12 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Fixed
 
+- The example guard hook no longer takes minutes on a long command that repeats words such as `git push`. Copilot allows a call when its hook times out, so such a command could get through. Update your copy with `update_adopted.py`.
+- The guard hook now blocks spellings it missed:
+  - an option directly followed by `;`, `&`, `|`, `)`, a redirect or a quote, such as `git push -f;`, a quoted `'+main'`, and `rd/s`;
+  - a secret file in backticks or a PowerShell list, `~/.aws/cred*`, and a Grep `glob` with several patterns;
+  - changes to the hook config with `sed -Ei`, `sed --in-place`, `>|`, `git restore`, `git checkout`, `rsync`, `unlink` or PowerShell aliases;
+  - a secret file in `path` when the call also has a `command`, and a `command` given as a list. A `command` that is neither text nor a list is blocked.
 - `check_updates.py` now reports a file added to the instructions since your project adopted them, as `NEW IN FACTORY`, and `update_adopted.py` adds it. Before, a project that adopted the instructions with an earlier version, such as 0.6.0, did not get `templates/implementation-plan.md`, although the updated `docs/AI-SDLC.md` refers to it. To leave such a file out, mark it with `--keep-local`.
 - In a shallow clone, `health_check.py` no longer says that no document names a missing file, since it cannot know. `docs/GETTING-STARTED.md` and the example CI check explain the limit.
 

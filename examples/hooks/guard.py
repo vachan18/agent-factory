@@ -22,36 +22,59 @@ import posixpath
 import re
 import sys
 
-SEGMENT = r"[^;&|\n]*"
+# The parts of a command that are checked on their own.
+SEPARATOR = re.compile(r"[;&|\n]+")
+# An option ends at a space, a redirect, a bracket, a quote or a backtick, or with the command.
+END = r"(?=[\s<>()`'\"]|$)"
+GIT = re.compile(r"\bgit\b")
+PUSH = re.compile(r"\bpush\b")
+BRANCH = re.compile(r"\bbranch\b")
+# Each rule: words that must follow each other in one part of a command, options that must all come
+# after them, and the reason. Looking for one after the other keeps the time in line with the length
+# of the command; one pattern for a whole rule can take minutes on a long line.
 DESTRUCTIVE = (
     # A bundle of rm's own short options (-f -i -I -r -R -d -v) with -r or -R in it, such as -rf. PowerShell
     # parameters such as -Force are not rm options; its rm -Recurse is caught by the Remove-Item rule below.
-    (re.compile(rf"\brm\b{SEGMENT}\s(-[fiIdv]*[rR][fiIrRdv]*|--recursive)\b"), "recursive delete (rm -r)"),
-    (re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s(--force|-[a-zA-Z]*f[a-zA-Z]*)(\s|$)"), "force push (git push --force)"),
-    (re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s\+\S"), "force push (git push +refspec)"),
+    ((re.compile(r"\brm\b"),), (re.compile(r"\s(-[fiIdv]*[rR][fiIrRdv]*|--recursive)\b"),), "recursive delete (rm -r)"),
+    ((GIT, PUSH), (re.compile(rf"\s(--force|-[a-zA-Z]*f[a-zA-Z]*){END}"),), "force push (git push --force)"),
+    ((GIT, PUSH), (re.compile(r"\s['\"]?\+\S"),), "force push (git push +refspec)"),
     (
-        re.compile(rf"\bgit\b{SEGMENT}\bpush\b{SEGMENT}\s((--mirror|--delete|-[a-zA-Z]*d[a-zA-Z]*)(\s|$)|['\"]?:\w)"),
+        (GIT, PUSH),
+        (re.compile(rf"\s((--mirror|--delete|-[a-zA-Z]*d[a-zA-Z]*){END}|['\"]?:\w)"),),
         "remote branch delete (git push --delete, --mirror or :branch)",
     ),
-    (re.compile(rf"\bgit\b{SEGMENT}\breset\b{SEGMENT}\s--hard\b"), "hard reset (git reset --hard)"),
-    (re.compile(rf"\bgit\b{SEGMENT}\bclean\b{SEGMENT}\s(-[a-zA-Z]*f|--force\b)"), "forced clean (git clean -f)"),
+    ((GIT, re.compile(r"\breset\b")), (re.compile(r"\s--hard\b"),), "hard reset (git reset --hard)"),
+    ((GIT, re.compile(r"\bclean\b")), (re.compile(r"\s(-[a-zA-Z]*f|--force\b)"),), "forced clean (git clean -f)"),
     # PowerShell accepts any prefix of a parameter name (-r, -rec) and has aliases for Remove-Item.
     (
-        re.compile(rf"\b(Remove-Item|ri|rm|del|erase|rd|rmdir)\b{SEGMENT}\s-r(e(c(u(r(se?)?)?)?)?)?\b", re.IGNORECASE),
+        (re.compile(r"\b(Remove-Item|ri|rm|del|erase|rd|rmdir)\b", re.IGNORECASE),),
+        (re.compile(r"\s-r(e(c(u(r(se?)?)?)?)?)?\b", re.IGNORECASE),),
         "recursive delete (Remove-Item -Recurse)",
     ),
-    (re.compile(rf"\b(rmdir|rd|del|erase)\b{SEGMENT}\s/s\b", re.IGNORECASE), "recursive delete (rmdir /s, del /s)"),
-    # -D, alone or in a bundle such as -Dr, deletes a branch even if it is not merged; so do -d and --force together.
-    (re.compile(rf"\bgit\b{SEGMENT}\bbranch\b{SEGMENT}\s-[a-zA-Z]*D"), "forced branch delete (git branch -D)"),
     (
-        re.compile(
-            rf"\bgit\b{SEGMENT}\bbranch\b(?={SEGMENT}\s(-[a-zA-Z]*d[a-zA-Z]*|--delete)(\s|$))"
-            rf"(?={SEGMENT}\s(-[a-zA-Z]*f[a-zA-Z]*|--force)(\s|$))"
+        (re.compile(r"\b(rmdir|rd|del|erase)\b", re.IGNORECASE),),
+        (re.compile(r"\s/s\b", re.IGNORECASE),),
+        "recursive delete (rmdir /s, del /s)",
+    ),
+    # cmd needs no space before a switch. After a slash or a dot, the word is part of a path.
+    (
+        (re.compile(r"(?<![\w./\\-])(rmdir|rd|del|erase)(/[a-z])?/s\b", re.IGNORECASE),),
+        (),
+        "recursive delete (rmdir /s, del /s)",
+    ),
+    # -D, alone or in a bundle such as -Dr, deletes a branch even if it is not merged; so do -d and --force together.
+    ((GIT, BRANCH), (re.compile(r"\s-[a-zA-Z]*D"),), "forced branch delete (git branch -D)"),
+    (
+        (GIT, BRANCH),
+        (
+            re.compile(rf"\s(-[a-zA-Z]*d[a-zA-Z]*|--delete){END}"),
+            re.compile(rf"\s(-[a-zA-Z]*f[a-zA-Z]*|--force){END}"),
         ),
         "forced branch delete (git branch --delete --force)",
     ),
     (
-        re.compile(rf"\bdocker(-compose|\s+compose)\b{SEGMENT}\bdown\b{SEGMENT}\s(-[a-zA-Z]*v[a-zA-Z]*|--volumes)(\s|$)"),
+        (re.compile(r"\bdocker(-compose|\s+compose)\b"), re.compile(r"\bdown\b")),
+        (re.compile(rf"\s(-[a-zA-Z]*v[a-zA-Z]*|--volumes){END}"),),
         "volume delete (docker compose down -v)",
     ),
 )
@@ -63,14 +86,23 @@ SECRET_PATH_SUFFIXES = ("/.aws/credentials",)
 # Deno.env and Bun.env. A real file with one of these names would not be blocked in the shell.
 ENV_CODE = re.compile(r"([\w$]+\.)*(process|import\.meta|Deno|Bun)\.env")
 GLOB_CHARACTERS = re.compile(r"[*?\[{]")
+# Claude Code's Grep takes several patterns in one glob, separated by spaces or commas outside {}.
+GLOB_LIST_ITEM = re.compile(r"(?:\{[^}]*\}|[^\s,{])+")
 HOOK_CONFIG = ("/.claude/settings.json", "/.claude/settings.local.json", "/.claude/hooks/", "/.github/hooks/")
 HOOK_CONFIG_PATHS = tuple(part.strip("/") for part in HOOK_CONFIG)
+HOOK_CONFIG_PATH = re.compile("|".join(re.escape(path) for path in HOOK_CONFIG_PATHS))
 READ_ONLY_TOOLS = {"read", "view"}
 # Shell commands that can change a file they name. Reading the hook config in the shell is allowed.
 SHELL_WRITE = re.compile(
     r"(^|[\s;&|(])(cp|mv|rm|tee|touch|truncate|ln|install|dd|chmod|copy|move|del|erase|ren|Copy-Item|Move-Item|"
-    r"Remove-Item|Rename-Item|Set-Content|Add-Content|Clear-Content|Out-File|New-Item)\b|\bsed\b[^;&|\n]*\s-i",
+    r"Remove-Item|Rename-Item|Set-Content|Add-Content|Clear-Content|Out-File|New-Item|"
+    r"unlink|rsync|cpi|mi|ri|rni|sc|ac|clc|ni)\b",  # the last eight are PowerShell aliases
     re.IGNORECASE,
+)
+# Commands that change a file only in some forms, as (words, options) like DESTRUCTIVE.
+SHELL_WRITE_FORMS = (
+    ((re.compile(r"\bsed\b"),), (re.compile(r"\s(-[a-z]*i|--in-place\b)"), HOOK_CONFIG_PATH)),
+    ((GIT, re.compile(r"\b(checkout|restore)\b")), (HOOK_CONFIG_PATH,)),
 )
 # A backslash (sh) or backtick (PowerShell) at the end of a line continues the command on the next one.
 LINE_CONTINUATION = re.compile(r"[\\`]\r?\n")
@@ -80,7 +112,7 @@ QUOTED_OPTION = re.compile(r"(?<=\s)(['\"])(-[\w-]+)\1(?=\s|$)")
 COMMIT_MESSAGE = re.compile(
     r"""(\bcommit\b[^;&|\n'"]{0,500}\s(?:-[a-zA-Z]*m|--message)[ =]?)\s*('[^']*'|"[^"`$\\]*")"""
 )
-REDIRECT_TARGET = re.compile(r">+\s*['\"]?([^\s'\";&|]+)")
+REDIRECT_TARGET = re.compile(r">+\|?\s*['\"]?([^\s'\";&|]+)")
 
 
 def is_secret(name: str) -> bool:
@@ -105,18 +137,33 @@ def basename(path: str) -> str:
     return re.split(r"[\\/]", path)[-1]
 
 
+def runs(command: str, words: tuple[re.Pattern[str], ...], options: tuple[re.Pattern[str], ...]) -> bool:
+    """True when one part of the command has the words in this order, and every option after them."""
+    for part in SEPARATOR.split(command):
+        position = 0
+        for word in words:
+            match = word.search(part, position)
+            if not match:
+                break
+            position = match.end()
+        else:
+            if all(option.search(part, position) for option in options):
+                return True
+    return False
+
+
 def check_command(command: str) -> str | None:
     command = LINE_CONTINUATION.sub(" ", command)
     replaced = 1
     while replaced:  # once per -m
         command, replaced = COMMIT_MESSAGE.subn(r"\1 MESSAGE", command)
     command = QUOTED_OPTION.sub(r"\2", command)
-    for pattern, label in DESTRUCTIVE:
-        if pattern.search(command):
+    for words, options, label in DESTRUCTIVE:
+        if runs(command, words, options):
             return f"Blocked a destructive command: {label}. Ask the user to run it themselves if it is intended."
     if changes_hook_config(command):
         return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
-    for token in re.split(r"[\s'\"=<>|;&()]+", without_jq_filters(command)):
+    for token in shell_words(without_jq_filters(command)):
         if not token or ENV_CODE.fullmatch(token):
             continue
         if is_secret_path(token):
@@ -126,6 +173,12 @@ def check_command(command: str) -> str | None:
         if GLOB_CHARACTERS.search(token) and re.search(r"[a-zA-Z0-9]", basename(token)) and check_glob(token):
             return f"Blocked a file pattern that can match a secret file ({token}). Ask the user for the value you need instead."
     return None
+
+
+def shell_words(command: str) -> list[str]:
+    """The words that can be file names. PowerShell lists files with commas; in a glob's {a,b} they stay."""
+    words = re.split(r"[\s'\"=<>|;&()`]+", command)
+    return [name for word in words for name in ([word] if "{" in word else word.split(","))]
 
 
 def without_jq_filters(command: str) -> str:
@@ -150,14 +203,16 @@ def changes_hook_config(command: str) -> bool:
     normalized = re.sub(r"/(\.?/)+", "/", command.replace("\\", "/")).lower()
     if any(path in target for target in REDIRECT_TARGET.findall(normalized) for path in HOOK_CONFIG_PATHS):
         return True
-    return bool(SHELL_WRITE.search(normalized)) and any(path in normalized for path in HOOK_CONFIG_PATHS)
+    if SHELL_WRITE.search(normalized) and HOOK_CONFIG_PATH.search(normalized):
+        return True
+    return any(runs(normalized, words, options) for words, options in SHELL_WRITE_FORMS)
 
 
-def check_path(tool: str, path: str) -> str | None:
+def check_path(path: str, read_only: bool) -> str | None:
     if is_secret_path(path):
         return blocked_file_message(path)
     normalized = normalize_path(path)
-    if tool.lower() not in READ_ONLY_TOOLS and any(part in normalized for part in HOOK_CONFIG):
+    if not read_only and any(part in normalized for part in HOOK_CONFIG):
         return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
     return None
 
@@ -170,7 +225,9 @@ def check_glob(pattern: str) -> str | None:
     if brace and "}" in rest:
         inner, _, tail = rest.partition("}")
         options = [head + part + tail for part in inner.split(",")]
-    if any(fnmatch.fnmatchcase(example, option) for option in options for example in SECRET_EXAMPLES):
+    in_aws_folder = posixpath.dirname(normalize_path(pattern)).endswith("/.aws")
+    examples = (*SECRET_EXAMPLES, "credentials") if in_aws_folder else SECRET_EXAMPLES
+    if any(fnmatch.fnmatchcase(example, option) for option in options for example in examples):
         return f"Blocked a search whose file pattern can match a secret file ({pattern}). Ask the user for the value you need instead."
     return None
 
@@ -181,17 +238,28 @@ def check(call: dict) -> str | None:
     if isinstance(args, str):
         args = json.loads(args)
     if not isinstance(args, dict):
-        return None
-    if isinstance(args.get("command"), str):
-        return check_command(args["command"])
+        return "the tool input was not a JSON object"
+    command = args.get("command")
+    if isinstance(command, list):
+        command = " ".join(str(part) for part in command)
+    if command is not None:
+        if not isinstance(command, str):
+            return "the command was not text"
+        reason = check_command(command)
+        if reason:
+            return reason
+    # Some editor tools name their action in "command", such as "view", and the file in "path".
+    read_only = tool.lower() in READ_ONLY_TOOLS or command in READ_ONLY_TOOLS
     for key in ("file_path", "path", "filePath", "notebook_path"):
         if isinstance(args.get(key), str):
-            reason = check_path(tool, args[key])
+            reason = check_path(args[key], read_only)
             if reason:
                 return reason
-            break
     if isinstance(args.get("glob"), str):
-        return check_glob(args["glob"])
+        for pattern in GLOB_LIST_ITEM.findall(args["glob"]):
+            reason = check_glob(pattern)
+            if reason:
+                return reason
     return None
 
 
