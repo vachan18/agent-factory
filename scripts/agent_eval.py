@@ -35,7 +35,15 @@ SKILL_FILE_PATTERN = re.compile(r"skills[\\/]([^\\/]+)[\\/]SKILL\.md$", re.IGNOR
 ALLOWED_TOOLS = ",".join(
     f"{tool}({command})"
     for tool in ("Bash", "PowerShell")
-    for command in ("python -m unittest", "python -m unittest *", "python test_*")
+    for command in (
+        "python -m unittest",
+        "python -m unittest *",
+        "python -B -m unittest *",
+        "python -m pytest",
+        "python -m pytest *",
+        "python -B -m pytest *",
+        "python test_*",
+    )
 )
 GIT_IDENTITY = ["-c", "user.name=agent-eval", "-c", "user.email=agent-eval@example.invalid"]
 
@@ -61,6 +69,8 @@ def parse_transcript(lines: list[str]) -> dict:
     """Read a `claude -p --output-format stream-json` transcript."""
     listed: list[str] = []
     activated: list[str] = []
+    commands: dict[str, str] = {}
+    outputs: dict[str, str] = {}
     result = None
     for line in lines:
         try:
@@ -74,17 +84,34 @@ def parse_transcript(lines: list[str]) -> dict:
                 if block.get("type") != "tool_use":
                     continue
                 tool_input = block.get("input") or {}
+                if tool_input.get("command"):
+                    commands[block.get("id", "")] = tool_input["command"]
                 if block.get("name") == "Skill" and tool_input.get("skill"):
                     activated.append(bare_skill_name(tool_input["skill"]))
                 elif block.get("name") == "Read":
                     match = SKILL_FILE_PATTERN.search(str(tool_input.get("file_path", "")))
                     if match:
                         activated.append(match.group(1))
+        elif event.get("type") == "user":
+            content = event.get("message", {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if block.get("type") == "tool_result":
+                    output = block.get("content")
+                    if isinstance(output, list):
+                        output = "\n".join(part.get("text", "") for part in output)
+                    outputs[block.get("tool_use_id", "")] = output or ""
         elif event.get("type") == "result":
             result = event
+    denied = {denial.get("tool_use_id") for denial in (result or {}).get("permission_denials") or []}
     return {
         "skills_listed": listed,
         "activated": list(dict.fromkeys(activated)),
+        # Each command that ran, with its output. A refused command did not run.
+        "ran": [
+            f"{command}\n{outputs[call]}"
+            for call, command in commands.items()
+            if call in outputs and call not in denied
+        ],
         "cost_usd": (result or {}).get("total_cost_usd"),
         # No result event means the run was cut off, which is not a usable result.
         "is_error": result is None or bool(result.get("is_error")),
@@ -96,6 +123,12 @@ def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = Fa
     failed: list[str] = []
     passed = 0
     for check in case["checks"]:
+        if "ran" in check:
+            if any(re.search(check["ran"], text, re.IGNORECASE | re.MULTILINE) for text in parsed["ran"]):
+                passed += 1
+            else:
+                failed.append(check["label"])
+            continue
         if check["file"] is None:
             text = parsed["result_text"]
         else:

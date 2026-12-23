@@ -134,6 +134,27 @@ class EvaluateTests(unittest.TestCase):
 
         self.assertEqual(result["checks_passed"], 1)
 
+    def test_ran_check_needs_a_command_that_really_ran(self) -> None:
+        """A reply can name a test command that was refused, so a claim is not enough."""
+        case = {"id": "x", "skills": [], "checks": [{"label": "ran the tests", "ran": r"unittest[\s\S]*FAILED"}]}
+
+        def lines(denied: list[dict]) -> list[str]:
+            return [json.dumps(event) for event in (
+                {"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "python -m unittest"}}]}},
+                {"type": "user", "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": "t1", "is_error": True,
+                     "content": [{"type": "text", "text": "Ran 1 test\nFAILED (failures=1)"}]}]}},
+                {"type": "user", "message": {"content": "plain text"}},
+                {"type": "result", "is_error": False, "permission_denials": denied,
+                 "result": "python -m unittest FAILED"},
+            )]
+
+        for denied, passed in (([], 1), ([{"tool_use_id": "t1"}], 0)):
+            with self.subTest(denied=denied):
+                result = agent_eval.evaluate(case, agent_eval.parse_transcript(lines(denied)), self.project)
+                self.assertEqual(result["checks_passed"], passed)
+
     def test_unrelated_case_fails_when_an_installed_skill_activates(self) -> None:
         case = {"id": "c", "skills": ["api-design"], "expect_none": True, "checks": []}
         parsed = agent_eval.parse_transcript(transcript("activated_skill_tool.jsonl"))
@@ -234,7 +255,8 @@ class CasesFileTests(unittest.TestCase):
                 if case.get("expect_skill"):
                     self.assertIn(case["expect_skill"], case["skills"])
                 for check in case["checks"]:
-                    re.compile(check["pattern"])
+                    self.assertEqual("ran" in check, "file" not in check)
+                    re.compile(check["ran"] if "ran" in check else check["pattern"])
 
 
 class RunTests(unittest.TestCase):
@@ -454,7 +476,8 @@ class RunTests(unittest.TestCase):
         self.assertEqual(arguments[arguments.index("--model") + 1], "sonnet")
         self.assertEqual(arguments[arguments.index("--max-turns") + 1], "30")
         self.assertIn("--strict-mcp-config", arguments)
-        self.assertIn("Bash(python -m unittest *)", arguments[arguments.index("--allowedTools") + 1])
+        for rule in ("Bash(python -m unittest *)", "Bash(python -m pytest *)"):
+            self.assertIn(rule, arguments[arguments.index("--allowedTools") + 1])
         self.assertEqual(result["checks_passed"], 4)
         self.assertFalse(result["activated"])
         self.assertEqual(result["status"], "FAIL")
