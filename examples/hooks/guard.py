@@ -152,13 +152,15 @@ MAX_PATH = 4096
 SINGLE_QUOTES = {"bash": "'", "powershell": "'\u2018\u2019\u201a\u201b", "cmd": ""}
 DOUBLE_QUOTES = {"bash": '"', "powershell": '"\u201c\u201d\u201e', "cmd": '"'}
 ESCAPE = {"bash": "\\", "powershell": "`", "cmd": "^"}
-BLANKS = {"bash": " \t\r", "powershell": " \t\r", "cmd": " \t\r;,="}
+BLANKS = {"bash": " \t\r", "powershell": " \t\r\v\f\x85\xa0", "cmd": " \t\r;,="}
 SEPARATORS = {"bash": ";&|", "powershell": ";&|", "cmd": "&|"}
 OPENING = {"bash": "(", "powershell": "({", "cmd": "("}
 CLOSING = {"bash": ")", "powershell": ")}", "cmd": ")"}
 DASHES = "\u2013\u2014\u2015"  # PowerShell reads these as "-" at the start of a parameter.
 # Characters with no special meaning in any shell, read in one step for speed.
 PLAIN = re.compile(r"[\w./:@%+-]+")
+# Stands for such a character. To the rules it is a letter, so the text 'do rm' does not hold the word rm.
+GAP = "\u02cd"
 REDIRECTS = ("<", "<<", "<<-", "<<<", ">", ">>")
 # Characters that would split a word again when the rules read the parsed command.
 WORD_BREAKERS = re.compile(r"""[\s\x00-\x1f;&|<>()'"`]""")
@@ -171,7 +173,7 @@ REDIRECT_TARGET = re.compile(r">+\|?\s*['\"]?([^\s'\";&|]+)")
 
 
 def is_secret(name: str) -> bool:
-    return bool(SECRET_NAME.match(name)) and not SAFE_ENV.match(name)
+    return bool(SECRET_NAME.match(name)) and not SAFE_ENV.match(name.partition(GAP)[0])
 
 
 def is_secret_path(path: str) -> bool:
@@ -231,7 +233,8 @@ def follow_links(commands: list[list[str]], cwd: str) -> list[list[str]]:
 
 
 def blocked_file_message(path: str) -> str:
-    return f"Blocked access to a secret file ({basename(path)}). Ask the user for the value you need instead."
+    name = basename(posixpath.normpath(path.replace("\\", "/")))
+    return f"Blocked access to a secret file ({name}). Ask the user for the value you need instead."
 
 
 def basename(path: str) -> str:
@@ -433,7 +436,8 @@ class Parser:
             self.end_word()
         else:
             # PowerShell's ${name}: these brackets do not start a block.
-            end = text.find("}", self.position, self.position + 200) if following == "{" else -1
+            name = self.shell == "powershell" and following == "{"
+            end = text.find("}", self.position, self.position + 200) if name else -1
             self.add(text[self.position : max(end, self.position) + 1])
             self.position = max(end, self.position) + 1
 
@@ -520,7 +524,7 @@ def plain_commands(command: str, shell: str, depth: int = 0) -> list[list[str]]:
 def as_text(commands: list[list[str]]) -> str:
     """Plain text for the rules, one simple command on each line."""
     return "\n".join(
-        " ".join(word if word in REDIRECTS else WORD_BREAKERS.sub("_", word) for word in words) for words in commands
+        " ".join(word if word in REDIRECTS else WORD_BREAKERS.sub(GAP, word) for word in words) for words in commands
     )
 
 
@@ -562,8 +566,8 @@ def encoded_command(words: list[str]) -> str | None:
     """The script after PowerShell's -EncodedCommand, which it accepts as -enc, -e and so on."""
     for option, value in zip(words, words[1:]):
         name = option[1:].lower() if option[:1] in ("-", "/", *DASHES) else ""
-        if name and ("file".startswith(name) or "command".startswith(name)):
-            return None
+        if name and ("file".startswith(name) or "command".startswith(name)) or option.lower().endswith(".ps1"):
+            return None  # the rest belongs to the script
         if name and ("encodedcommand".startswith(name) or name == "ec"):
             try:
                 return base64.b64decode(value, validate=True).decode("utf-16-le")
@@ -591,22 +595,27 @@ def check_command(command: str, shells: tuple[str, ...], cwd: str) -> str | None
     reason = check_text(command)
     for shell in shells:
         if reason:
-            return reason
+            break
         try:
-            commands = plain_commands(command, shell)
+            # cmd does not know single quotes, but the shell of an unknown tool may.
+            commands = plain_commands(without_commit_messages(command) if shell == "cmd" else command, shell)
             reason = check_text(as_text(commands))
             if not reason and (followed := follow_links(commands, cwd)) != commands:
                 reason = check_text(as_text(followed))
         except Unreadable as error:
             reason = str(error)
-    return reason
+    return reason and reason.replace(GAP, " ")
 
 
-def check_text(command: str) -> str | None:
-    command = LINE_CONTINUATION.sub(" ", command)
+def without_commit_messages(command: str) -> str:
     replaced = 1
     while replaced:  # once per -m
         command, replaced = COMMIT_MESSAGE.subn(r"\1 MESSAGE", command)
+    return command
+
+
+def check_text(command: str) -> str | None:
+    command = without_commit_messages(LINE_CONTINUATION.sub(" ", command))
     command = QUOTED_OPTION.sub(r"\2", command)
     for words, options, label in DESTRUCTIVE:
         if runs(command, words, options):
@@ -614,7 +623,7 @@ def check_text(command: str) -> str | None:
     if changes_hook_config(command):
         return "Blocked a change to the hook configuration that runs this guard. Ask the user to make it."
     for token in shell_words(without_jq_filters(command)):
-        if not token or ENV_CODE.fullmatch(token):
+        if not token or ENV_CODE.fullmatch(token.rpartition(GAP)[2].rstrip(".")):
             continue
         if is_secret_path(token):
             return blocked_file_message(token)

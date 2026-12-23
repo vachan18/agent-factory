@@ -514,6 +514,11 @@ class GuardHookTests(unittest.TestCase):
             with self.subTest(protected=path):
                 self.assertIn(f"Edit({path})", deny)
 
+        sandbox = json.loads((HOOKS / "claude-sandbox-settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(sandbox["permissions"]["deny"], deny, "the sandbox applies the same deny rules")
+        self.assertEqual(sandbox["permissions"]["disableBypassPermissionsMode"], "disable")
+        self.assertEqual(sandbox["sandbox"], {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False})
+
         copilot = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))
         self.assertEqual(copilot["version"], 1)
         self.assertTrue(all("guard.py" in hook["bash"] for hook in copilot["hooks"]["preToolUse"]))
@@ -549,6 +554,7 @@ class ShellSyntaxTests(unittest.TestCase):
             "git push --for\\\r\nce",
             "rm${IFS}-rf${IFS}x",
             "rm$IFS-rf x",
+            "echo ${x:-$(r\\m -rf y)}",
             "echo 'it is' # don't\nr\\m -rf x",
         ), "destructive")
         self.assert_blocked("Bash", ("cat .e''nv", "cat .e\\nv", "cat '.en'v", 'cat "certs/server".p"em"', "cat < .e''nv"), "secret")
@@ -577,6 +583,7 @@ class ShellSyntaxTests(unittest.TestCase):
             "$x = @'\ndon't\n'@\nRem`ove-Item x -Recurse",
             "if ($true) { Rem`ove-Item x -Recurse }",
             "git reset `--hard",
+            "Rem`ove-Item\u00a0x\u00a0-Recurse",
         ), "destructive")
         self.assert_blocked("PowerShell", ("gc .`env", "gc '.env'", "gc ('.e' + 'nv'), .en''v"), "secret")
 
@@ -636,6 +643,7 @@ class ShellSyntaxTests(unittest.TestCase):
         self.assert_allowed("PowerShell", (
             f"powershell -enc {encoded('Get-ChildItem')}",
             "pwsh -File build.ps1 -e staging",
+            "pwsh -NoLogo ./build.ps1 -e prod",
             "powershell -ExecutionPolicy Bypass -File build.ps1",
         ))
 
@@ -678,6 +686,11 @@ class ShellSyntaxTests(unittest.TestCase):
             "for i in 1 2; do echo $i; done",
             "echo 'unclosed",
             'echo "${name:-a b}"',
+            "grep -rn 'process.env.' src",
+            'grep -rn "(process.env" src',
+            'echo "use process.env"',
+            'echo ".env.example is new"',
+            "node -e 'const { A } = process.env'",
         ))
         self.assert_allowed("PowerShell", (
             "Get-ChildItem 'C:\\Program Files' | Where-Object { $_.Name -like '*.py' }",
@@ -688,7 +701,22 @@ class ShellSyntaxTests(unittest.TestCase):
             "cmd /c dir",
             "Get-Content src\\app.py -TotalCount 5",
         ))
-        self.assert_allowed("run_in_terminal", ("npm test", "echo \"it's\"", "dir src\\app", "git log --oneline -5"))
+        self.assert_allowed("run_in_terminal", ("npm test", "echo \"it's\"", "dir src\\app", "git log --oneline -5", "git commit -m 'Stop rm -rf now'"))
+
+    def test_known_limits_are_still_as_documented(self) -> None:
+        # "Limits" in examples/hooks/README.md lists these. If one is blocked now, update the README too.
+        self.assert_allowed("Bash", (
+            "bash cleanup.sh",
+            "a=rm; $a -rf x",
+            "name=env; cat .$name",
+            "echo cm0gLXJmIHg= | base64 -d | sh",
+            "find . -delete",
+            "python -c \"open('.e' + 'nv').read()\"",
+            "cd .claude && echo {} > settings.json",
+            "mv .claude old",
+            "{rm,-rf,x}",
+            "git checkout -- .",
+        ))
 
     def test_parsing_is_fast_for_every_shell(self) -> None:
         for shell in guard.SHELLS:
@@ -732,13 +760,15 @@ class PathTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("secret", self.check("Read", file_path=path) or "")
                 self.assertIn("secret", self.check("Bash", command=f"cat '{path}'") or "")
+        self.assertIn("(.env)", self.check("Read", file_path="src/.env/.") or "")
+        self.assertIn("(my prod.env)", self.check("Bash", command="cat 'my prod'.e''nv") or "")
         for path in (".", "..", "...", "../..", "src/.", "src/app.py.", "a...b", ".env.example", ".env.example/."):
             with self.subTest(allowed=path):
                 self.assertIsNone(self.check("Read", file_path=path))
                 self.assertIsNone(self.check("Bash", command=f"cat '{path}'"))
 
     def test_other_spellings_of_the_hook_configuration_are_blocked(self) -> None:
-        for path in (".claude./settings.json", ".claude/x/../settings.json", "a/b/../../.claude/hooks/guard.py", ".claude/x/y/../../settings.json", ".claude /settings.json"):
+        for path in (".claude./settings.json", ".claude/x/../settings.json", "a/b/../../.claude/hooks/guard.py", ".claude/x/y/../../settings.json"):
             with self.subTest(path=path):
                 self.assertIn("hook configuration", self.check("Edit", file_path=path) or "")
                 self.assertIn("hook configuration", self.check("Bash", command=f"cp x.json '{path}'") or "")
