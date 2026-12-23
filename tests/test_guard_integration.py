@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -140,6 +141,65 @@ class HookCommandTests(unittest.TestCase):
         missing = [*shell[:-1], shell[-1].replace("python ", "python-that-does-not-exist ")]
         code, _ = self.run_hook(missing, self.project, copilot("powershell", {"command": "ls"}))
         self.assertNotEqual(code, 0)
+
+    def replace_check(self, body: str) -> None:
+        """Give the installed guards a check() that misbehaves, and a shorter time limit to keep the test fast."""
+        for folder in (".claude/hooks", ".github/hooks"):
+            guard = self.project / folder / "guard.py"
+            text = guard.read_text(encoding="utf-8")
+            for old, new in (
+                ("\nTIME_LIMIT = 5\n", "\nTIME_LIMIT = 1\n"),
+                ('\nif __name__ == "__main__":', f'\ndef check(call):\n    {body}\n\n\nif __name__ == "__main__":'),
+            ):
+                self.assertIn(old, text)
+                text = text.replace(old, new)
+            guard.write_text(text, encoding="utf-8")
+
+    def hook_commands(self) -> list[tuple[str, list[str], dict[str, str]]]:
+        """Every example hook command that runs on this system: its name, shell command and environment."""
+        commands: list[tuple[str, list[str], dict[str, str]]] = []
+        if SH:
+            commands.append(("claude", [SH, "-c", self.claude_command], {"CLAUDE_PROJECT_DIR": str(self.project)}))
+            commands.append(("copilot bash", [SH, "-c", self.copilot_hook["bash"]], {}))
+        if ON_WINDOWS:
+            shell = ["powershell", "-NoProfile", "-Command", self.copilot_hook["powershell"]]
+            commands.append(("copilot powershell", shell, {}))
+        return commands
+
+    def test_a_guard_that_is_slow_or_crashes_blocks_the_call(self) -> None:
+        # Copilot lets a call through when its hook times out, so the guard must answer before that.
+        cases = (
+            ("import time; time.sleep(60)", "did not finish"),
+            ("raise RuntimeError('broken rule')", "broken rule"),
+            # This regular expression holds Python's lock, so no Python thread can stop it. Only the exit code is sure.
+            ("import re; re.match('(a+)+$', 'a' * 60 + 'b')", ""),
+        )
+        for body, reason in cases:
+            self.replace_check(body)
+            for name, shell, env in self.hook_commands():
+                with self.subTest(hook=name, body=body):
+                    started = time.monotonic()
+                    code, stderr = self.run_hook(shell, self.project, claude("Bash", {"command": "ls"}), **env)
+                    self.assertNotEqual(code, 0, stderr)
+                    self.assertLess(time.monotonic() - started, 9)
+                    self.assertIn(reason, stderr)
+            for folder in (".claude/hooks", ".github/hooks"):
+                shutil.copy2(HOOKS / "guard.py", self.project / folder / "guard.py")
+
+    def test_input_that_never_ends_is_blocked_before_the_hook_times_out(self) -> None:
+        with subprocess.Popen(
+            [sys.executable, str(HOOKS / "guard.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as process:
+            assert process.stdin and process.stdout and process.stderr
+            process.stdin.write(b'{"tool_name": "Bash"')
+            process.stdin.flush()
+            try:
+                code = process.wait(timeout=9)
+            finally:
+                process.kill()
+            self.assertEqual(code, 2)
+            self.assertIn(b"did not finish", process.stderr.read())
+            self.assertEqual(json.loads(process.stdout.read())["permissionDecision"], "deny")
 
     def test_input_is_read_as_utf8_whatever_the_console_encoding(self) -> None:
         guard = [sys.executable, str(HOOKS / "guard.py")]

@@ -447,6 +447,15 @@ class GuardHookTests(unittest.TestCase):
         self.assert_blocked(json.dumps({"tool_name": "Bash", "tool_input": ["ls"]}), "not a JSON object")
         self.assert_blocked(claude_payload("Bash", {"command": {"run": "ls"}}), "not text")
 
+    def test_input_that_breaks_the_guard_is_blocked(self) -> None:
+        for name, payload in (
+            ("nested too deeply for the JSON parser", '{"tool_input": ' + "[" * 200000),
+            ("arguments as deeply nested text", json.dumps({"toolName": "bash", "toolArgs": "[" * 200000})),
+            ("search paths that are not a list", copilot_payload("rg", {"paths": 5})),
+        ):
+            with self.subTest(name):
+                self.assert_blocked(payload, "could not read")
+
     def test_command_given_as_a_list_is_checked(self) -> None:
         self.assert_blocked(claude_payload("run", {"command": ["rm", "-rf", "build"]}), "destructive")
         self.assert_allowed(claude_payload("run", {"command": ["ls", "-l"]}))

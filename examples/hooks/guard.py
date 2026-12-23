@@ -8,7 +8,7 @@ Reads one tool call as JSON on stdin and exits 2 (block), with a reason on stder
 - reads, writes or names a secret file (.env, *.env, *.pem, *.key, SSH private keys, AWS
   credentials), or names a file pattern (glob) that can match one;
 - changes the hook configuration that runs this guard, with a file tool or a shell command.
-Exits 0 to let the call continue. Input it cannot parse is blocked.
+Exits 0 to let the call continue. A call it cannot parse, or cannot check in time, is blocked.
 
 Both agents treat exit code 2 from a pre-tool-use hook as "deny". Claude Code shows the model the reason
 on stderr, Copilot the one in the JSON.
@@ -17,12 +17,17 @@ This is an example: review the rules, adjust them for your project, and test the
 
 from __future__ import annotations
 
+import faulthandler
 import fnmatch
 import json
+import os
 import posixpath
 import re
 import sys
+import threading
 
+# Seconds. Copilot lets a call through when its hook times out, after 10 seconds in the example config.
+TIME_LIMIT = 5
 # The parts of a command that are checked on their own.
 SEPARATOR = re.compile(r"[;&|\n]+")
 # An option ends at a space, a redirect, a bracket, a quote or a backtick, or with the command.
@@ -288,18 +293,34 @@ def check(call: dict) -> str | None:
     return None
 
 
+def deny(reason: str) -> None:
+    if not reason.startswith("Blocked"):
+        reason = f"Blocked because {reason}."
+    sys.stderr.buffer.write(f"{reason}\n".encode("utf-8", "replace"))
+    sys.stderr.flush()
+    print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": reason}), flush=True)
+
+
+def out_of_time() -> None:
+    deny(f"the guard did not finish within {TIME_LIMIT} seconds")
+    os._exit(2)
+
+
 def main() -> int:
+    timer = threading.Timer(TIME_LIMIT, out_of_time)
+    timer.daemon = True
+    timer.start()
+    # The timer cannot run while one long regular expression does. This can, and exits with 1.
+    faulthandler.dump_traceback_later(TIME_LIMIT + 2, exit=True)
     try:
         # Bytes, not text: agents send UTF-8, and Python may read text as another encoding.
         call = json.loads(sys.stdin.buffer.read())
         reason = check(call) if isinstance(call, dict) else "the input was not a JSON object"
-    except (ValueError, TypeError) as error:
+    except Exception as error:  # Any other exit code than 2 can let the call through.
         reason = f"the guard could not read the tool call ({error})"
+    timer.cancel()
     if reason:
-        if not reason.startswith("Blocked"):
-            reason = f"Blocked because {reason}."
-        sys.stderr.buffer.write(f"{reason}\n".encode("utf-8", "replace"))
-        print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": reason}))
+        deny(reason)
         return 2
     return 0
 
