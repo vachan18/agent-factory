@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -57,6 +58,19 @@ class ExampleAgentTests(unittest.TestCase):
         readme = (AGENTS / "README.md").read_text(encoding="utf-8")
         listed = set(re.findall(r"^\| \[`([^`]+)`\]\(([^)]+)\)", readme, flags=re.MULTILINE))
         self.assertEqual(listed, {(path.stem, path.name) for path in self.agent_files()})
+
+    def test_readme_settings_keep_the_tested_limits(self) -> None:
+        # Each of these closed a gap in a live test; see docs/COMPATIBILITY-TESTS.md.
+        readme = (AGENTS / "README.md").read_text(encoding="utf-8")
+        block = re.search(r"```json\n(.*?)```", readme, flags=re.DOTALL)
+        assert block is not None
+        settings = json.loads(block.group(1))
+        self.assertEqual(
+            settings["sandbox"],
+            {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False},
+        )
+        self.assertEqual(settings["permissions"]["disableBypassPermissionsMode"], "disable")
+        self.assertIn("Bash(git push *)", settings["permissions"]["deny"])
 
 
 if __name__ == "__main__":

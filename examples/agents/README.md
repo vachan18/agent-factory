@@ -21,7 +21,7 @@ All four use `model: inherit`, so they run on the model of the conversation that
 
 ## Enforce the limits
 
-A prompt such as "do not push" is a request. These controls are enforced by Claude Code. They were checked against its [subagent](https://code.claude.com/docs/en/sub-agents) and [sandbox](https://code.claude.com/docs/en/sandboxing) documentation on 2026-12-23, but have not been tested with these agents.
+A prompt such as "do not push" is a request. These controls are enforced by Claude Code. They were checked against its [subagent](https://code.claude.com/docs/en/sub-agents) and [sandbox](https://code.claude.com/docs/en/sandboxing) documentation on 2026-12-23, and the deny rule and the sandbox were tested with `implementer` in Claude Code 2.1.355 on Linux ([results](../../docs/COMPATIBILITY-TESTS.md#example-agent-limits)).
 
 | Control | What it stops | What it does not stop |
 |---|---|---|
@@ -29,9 +29,10 @@ A prompt such as "do not push" is a request. These controls are enforced by Clau
 | `permissions.deny` in the project's settings, such as `Bash(git push *)` | Matching calls, in the main conversation and in every subagent | The same action written another way, such as in a script |
 | The [example guard hook](../hooks/README.md) | The destructive commands, secret files and hook changes it lists, in subagents too | What its patterns miss; see its limits |
 | `isolation: worktree` in the agent's file | File edits to your main checkout, and most git commands that point at it | Other shell commands that write outside the worktree, such as `cp` or a redirect. It is not a sandbox |
-| The sandbox | Shell commands, in subagents too, that write outside the working folders and a few others, such as a temporary folder, or reach hosts you have not allowed | `Read`, `Edit` and `Write`, which it does not cover; use deny rules for those |
+| The sandbox | Shell commands, in subagents too, that write outside the working folders and a few others, such as a temporary folder, or reach hosts you have not allowed | `Read`, `Edit` and `Write`, which it does not cover. Shell commands can still read most files, but not SSH keys. In `bypassPermissions` mode, commands reach any host |
+| `disableBypassPermissionsMode` | `bypassPermissions` mode, in which `Write` and `Read` work anywhere on the computer and the network is open | Anything you approve when Claude Code asks |
 
-For `implementer` and `verifier`, which have `Bash`, use the sandbox and deny rules together. This goes in `.claude/settings.json`; merge it with what is there:
+For `implementer` and `verifier`, which have `Bash`, use these together. This goes in `.claude/settings.json`; merge it with what is there:
 
 ```json
 {
@@ -41,13 +42,18 @@ For `implementer` and `verifier`, which have `Bash`, use the sandbox and deny ru
     "allowUnsandboxedCommands": false
   },
   "permissions": {
-    "deny": ["Bash(git push *)"]
+    "deny": ["Bash(git push *)"],
+    "disableBypassPermissionsMode": "disable"
   }
 }
 ```
 
 - `failIfUnavailable` matters: without it, commands run outside the sandbox when it cannot start.
-- The sandbox works on macOS, Linux and WSL2. **It does not work on native Windows**: run Claude Code in WSL2, or in a container or virtual machine. On native Windows, treat an agent with `Bash` as able to do anything you can.
+- `disableBypassPermissionsMode` matters: without it, someone who starts Claude Code in `bypassPermissions` mode gets an agent that can write to your home folder, read your SSH keys with `Read`, and reach any host.
+- To block other hosts without being asked, even in `bypassPermissions` mode, also set `sandbox.network.strictAllowlist` to `true` in your own `~/.claude/settings.json`. Claude Code ignores it in the project's file.
+- To let the agent run tests and commit without asking each time, add `"autoAllowBashIfSandboxed": true` to `sandbox`. The sandbox still applies.
+- If you allow the host of your git remote, a push from inside a script can work: the deny rule only sees the command itself. Protect the branch on the server too.
+- The sandbox works on macOS, Linux and WSL2. **It does not work on native Windows**: run Claude Code in WSL2, or in a container or virtual machine. A container with Docker's default settings does not let the sandbox start its commands, so they all fail; it must allow unprivileged user namespaces. On native Windows, treat an agent with `Bash` as able to do anything you can.
 - These settings also apply to the main conversation. Commands that need the network, such as installing packages, may need their hosts allowed first.
 - `isolation: worktree` is not set in `implementer`, because its worktree starts from the default branch and would miss earlier tasks on your branch. To use it, set `worktree.baseRef` to `"head"` in the settings, and merge the agent's work back yourself.
 
