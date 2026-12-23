@@ -215,6 +215,9 @@ def check_guard(target: Path) -> list[Line]:
         lines.append((ACTION, 'The guard hook has no "onFailure": "block", so a call is allowed when the hook cannot run'))
     if not lines:
         lines.append((OK, "The guard hook is registered, covers the example's tools and blocks when it cannot run"))
+    if any("${CLAUDE_PROJECT_DIR" in str(hook.get("command")) for _, hook in entries):
+        lines.append((NOTE, "The guard hook's command uses ${CLAUDE_PROJECT_DIR}, which PowerShell cannot read. Copilot CLI also runs this hook, "
+                      f"and on Windows it blocks nearly every call. If you use both, copy the command from {HOOK_SETTINGS[0]}"))
     missing = [rule for rule in example["permissions"]["deny"] if rule not in denied]
     if missing:
         lines.append((NOTE, f"Deny rules in the example but not in your settings: {', '.join(missing)}"))
