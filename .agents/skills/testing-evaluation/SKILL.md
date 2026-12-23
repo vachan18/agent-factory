@@ -22,7 +22,8 @@ Do not use it to debug one known failing test; use `debugging` to find and fix t
 5. Run checks in an appropriate environment, record exact commands and configuration and outcomes, and preserve failures for regression.
 6. For model-graded evaluation, calibrate the rubric and review a sample with humans.
 7. Compare with a baseline, report variance and uncertainty, and avoid claiming statistical significance without an adequate method.
-8. Feed production incidents and user feedback into test cases and requirements.
+8. For a model change, run the current prompt unchanged first. If the model has effort levels, test several; the same level name can mean a different amount of thinking on another model. Compare quality, tokens, and cost per task. Then change the prompt only for failures you saw, one change at a time, and rerun the evaluation after each.
+9. Feed production incidents and user feedback into test cases and requirements.
 
 ## Example
 
@@ -53,7 +54,7 @@ If the template is unavailable, produce a plan or results report containing:
 - Software test layers, commands, environments, CI gates, and evidence locations.
 - AI evaluation data provenance and version, representativeness, privacy handling, rubric, thresholds, and grader method.
 - Normal, boundary, ambiguous, adversarial, and failure and recovery cases where relevant.
-- Baselines, model, prompt, and tool versions, regression policy, and monitoring signals.
+- Baselines, model, prompt, and tool versions, effort level, tokens and cost per task, regression policy, and monitoring signals.
 - Run results with exact checks, failures, limitations, decision, and follow-up owner.
 
 Report unknown or unrun checks explicitly.

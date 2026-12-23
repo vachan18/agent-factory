@@ -54,7 +54,7 @@ Include normal, boundary, ambiguous, adversarial/prompt-injection, and failure/r
 
 ## 4. Regression and monitoring
 
-- Baseline/model/prompt/tool versions:
+- Baseline/model/prompt/tool versions and effort level:
 - Regression policy and acceptable variance:
 - Production quality, safety, reliability, and cost signals:
 - Privacy-preserving telemetry and retention:
@@ -62,7 +62,7 @@ Include normal, boundary, ambiguous, adversarial/prompt-injection, and failure/r
 
 ## 5. Results record
 
-| Run ID/date | Build/model/prompt | Dataset version | Metrics | Failures/limitations | Decision/owner |
+| Run ID/date | Build/model/prompt/effort | Dataset version | Metrics (include tokens and cost per task) | Failures/limitations | Decision/owner |
 |---|---|---|---|---|---|
 | | | | | | |
 
