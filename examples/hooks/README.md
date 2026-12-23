@@ -21,7 +21,7 @@ When it blocks, it prints the reason on stderr and tells the agent to ask the us
 - `Read(...)` rules block the secret files, including `~/.aws/credentials`, with `!` exceptions for `.env.example`, `.env.sample` and `.env.template`. Claude Code applies a `Read` deny rule to Edit and Write too, and makes a best-effort attempt to apply it to Grep and Glob. A bare file name such as `Read(.env)` matches at any depth under the folder Claude Code starts in.
 - `Edit(...)` rules block changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/` and `.github/hooks/` by every built-in file-editing tool.
 
-These rules match the guard's rules, but they don't replace it. Claude Code's documentation says that in Bash, a command that reads files without naming them, such as `grep -r pattern .`, or a script that opens files itself, can still read a denied file. Unlike the guard, the patterns are case-sensitive. In Claude Code 2.1.355, the deny rules blocked a Read of `.env` without the hook; the other rules have not been tested in a live session yet. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
+These rules match the guard's rules, but they don't replace it. Claude Code's documentation says that in Bash, a command that reads files without naming them, such as `grep -r pattern .`, or a script that opens files itself, can still read a denied file. Unlike the guard, the patterns are case-sensitive. In Claude Code 2.1.357, every rule worked without the hook ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)), but a Python one-liner could still read `.env`. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
 
 ## Install for Claude Code
 
