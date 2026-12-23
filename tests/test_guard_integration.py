@@ -105,6 +105,27 @@ class HookCommandTests(unittest.TestCase):
         code, stderr = self.run_claude(claude("Bash", {"command": "ls"}))
         self.assertEqual(code, 2, stderr)
 
+    @unittest.skipUnless(SH, "needs a POSIX shell")
+    def test_claude_command_blocks_only_a_settings_change_that_weakens_the_guard(self) -> None:
+        assert SH is not None
+        hooks = json.loads((HOOKS / "claude-settings.json").read_text(encoding="utf-8"))["hooks"]
+        command = hooks["ConfigChange"][0]["hooks"][0]["command"]
+        settings = self.project / ".claude" / "settings.json"
+        stdin = json.dumps({"hook_event_name": "ConfigChange", "source": "project_settings", "cwd": str(self.project)}).encode()
+
+        def reload() -> tuple[int, str]:
+            return self.run_hook([SH, "-c", command], self.project / "src", stdin, CLAUDE_PROJECT_DIR=str(self.project))
+
+        config = json.loads((HOOKS / "claude-settings.json").read_text(encoding="utf-8"))
+        settings.write_text(json.dumps({**config, "env": {"EXAMPLE": "1"}}), encoding="utf-8")
+        self.assertEqual(reload(), (0, ""))
+        for weaker in (json.dumps({**config, "disableAllHooks": True}), json.dumps({**config, "hooks": {}}), "{"):
+            with self.subTest(settings=weaker[:60]):
+                settings.write_text(weaker, encoding="utf-8")
+                self.assertEqual(reload()[0], 2)
+        settings.unlink()
+        self.assertEqual(reload()[0], 2)
+
     @unittest.skipUnless(ON_WINDOWS, "Copilot CLI runs the Claude Code hook in PowerShell only on Windows")
     def test_claude_command_works_in_powershell(self) -> None:
         # Copilot CLI also runs the hook in .claude/settings.json. ${NAME:-.} is empty in PowerShell, so

@@ -210,7 +210,7 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         self.assertEqual(
             self.read(COPILOT_CONFIG), (ROOT / "examples" / "hooks" / "copilot-guard.json").read_text(encoding="utf-8")
         )
-        self.assertNotIn("health_check.py", result.stdout, "health_check.py does not check Copilot's config")
+        self.assertNotIn("health_check.py", result.stdout, "Copilot's config is replaced too, so nothing is left to merge")
         self.assertEqual(self.run_script(CHECK).returncode, 0)
 
         rolled_back = self.update("--rollback", "--apply")

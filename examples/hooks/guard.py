@@ -28,6 +28,7 @@ from __future__ import annotations
 import base64
 import faulthandler
 import fnmatch
+import functools
 import itertools
 import json
 import math
@@ -258,7 +259,7 @@ MAX_DEPTH = 8
 # Limits on following links, which takes time: words in one command, and characters in one path.
 MAX_LINK_CHECKS = 1000
 MAX_PATH = 4096
-MAX_FOLDER = 1000
+MAX_FOLDER = 400
 SINGLE_QUOTES = {"bash": "'", "powershell": "'\u2018\u2019\u201a\u201b", "cmd": ""}
 DOUBLE_QUOTES = {"bash": '"', "powershell": '"\u201c\u201d\u201e', "cmd": '"'}
 ESCAPE = {"bash": "\\", "powershell": "`", "cmd": "^"}
@@ -850,7 +851,9 @@ def inner_commands(words: list[str], shell: str, depth: int) -> list[list[str]]:
         if inner == "cmd":
             # In Git Bash, //s stands for /s. The command can follow /c without a space.
             rest = [re.sub(r"^//(?=\w)", "/", part) for part in rest]
-            rest = [re.sub(r"^/[ck]", "", part, flags=re.IGNORECASE) for part in rest]
+            option = next((i for i, part in enumerate(rest) if re.match(r"/[ck]", part, re.IGNORECASE)), None)
+            if option is not None:  # the first one only: a later one belongs to a cmd that this one starts
+                rest[option] = rest[option][2:]
         commands = plain_commands(" ".join(rest), inner or shell, depth)
         if inner == "powershell" and (script := encoded_command(rest)) is not None:
             commands += plain_commands(script, inner, depth)
@@ -1046,6 +1049,7 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
     named = False  # an earlier command showed names of hook files, which a pipe can hand to the next one
     heredocs: list[str] = []
 
+    @functools.lru_cache(maxsize=1000)
     def names(word: str, folder: str) -> tuple[bool, bool]:
         """Whether a word names a hook file, and whether it names a folder that holds one."""
         if HOOK_CONFIG_PATH.search(re.sub(r"/(\.?/)+", "/", word.replace("\\", "/")).lower()):
@@ -1099,7 +1103,7 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
             target = next((word for word in operands if word.lower() != "/d"), "~")
             if "$" not in target and target != "_":
                 folder = paths.full(target, folder)
-                folder = folder if len(folder) < MAX_FOLDER else paths.cwd  # no real folder is that deep
+                folder = folder if len(folder) < MAX_FOLDER else paths.cwd  # almost no real folder is that deep
             continue
         if name in ("popd", "pop-location"):
             folder = paths.cwd

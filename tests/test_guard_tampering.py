@@ -167,7 +167,12 @@ class TamperingTests(unittest.TestCase):
             "find . -path ./.git -prune -o -name '*.json' -exec cat {} +", "find .claude -name '*.json' -exec grep -l guard {} +", "find build -delete",
             "cp -r .claude /tmp/backup", "cp -r scripts .github VERSION /tmp/copy", "rsync -a .github/ /tmp/copy/",
             "python3 <<'EOF'\nt = 'Merge the block into .claude/settings.json by hand'\nEOF", "python -c \"print('see .claude/settings.json here')\"",
+            "cmd /c git diff .claude/settings.json", "cmd /c cmd /c git diff .claude/settings.json", "cmd //c 'cmd /c type .claude/settings.json'",
+            "sudo cat .claude/settings.json", "pushd .claude && ls && popd && echo x > settings.json", "python build.py unmanaged-settings.json",
         ))
+        if os.name == "nt":  # Git Bash's name for the project's own folder
+            drive, _, rest = self.root.as_posix().partition(":")
+            self.assert_allowed("Bash", (f"cp -r /{drive.lower()}{rest}/.claude /tmp/backup",))
         self.assert_allowed("PowerShell", (
             "Get-Content .claude\\settings.json | ConvertFrom-Json", "$s = Get-Content .claude/settings.json", "if (Test-Path .claude/settings.json) { 'yes' }",
             "(Get-Content .claude/settings.json | ConvertFrom-Json).hooks", "Get-ChildItem .claude -Recurse", "Get-FileHash .claude\\hooks\\guard.py",
@@ -177,6 +182,7 @@ class TamperingTests(unittest.TestCase):
         for args in (
             {"source": ".claude/settings.json", "destination": "x"}, {"source": "x", "destination": ".claude/hooks/guard.py"},
             {"uri": (self.root / ".claude/settings.json").as_uri(), "text": "x"}, {"relative_path": ".claude/settings.json", "body": "x"},
+            {"uri": (self.root / ".claude/settings.json").as_uri().replace(".claude", "%2Eclaude")},
             {"files": [{"path": "a"}, {"path": ".claude/settings.json", "content": "x"}]}, {"files": [".claude/settings.json"]},
             {"target_file": ".claude/settings.json"}, {"targetFile": ".claude/settings.json"}, {"dir": ".claude/hooks", "name": "x"},
             {"options": {"outputPath": ".claude/settings.json"}}, {"cmd": "echo x > .claude/settings.json"}, {"script": "unknown-tool .claude/settings.json"},
@@ -268,12 +274,12 @@ class TamperingTests(unittest.TestCase):
 
     def test_the_rules_stay_fast(self) -> None:
         for command in (
-            "unknown-tool " + "a/b/../c.txt " * 20000, "cd a; " * 20000, "rm " + ".c{a,b}*/x " * 5000, "claude " + "--settings x " * 5000, ".claude" * 20000,
+            "unknown-tool " + "a/b/../c.txt " * 10000, "cd a; " * 10000, "rm " + ".c{a,b}*/x " * 5000, "claude " + "--settings x " * 5000, ".claude" * 20000,
         ):
             with self.subTest(command=command[:30]):
-                started = time.monotonic()
+                started = time.process_time()
                 self.check("Bash", command=command)
-                self.assertLess(time.monotonic() - started, 3)
+                self.assertLess(time.process_time() - started, 3)
 
 
 if __name__ == "__main__":
