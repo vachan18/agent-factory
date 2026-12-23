@@ -47,7 +47,7 @@ Interface: MAX_UPLOAD_BYTES = 5 * 1024 * 1024 in src/uploads/limits.py (fixed, D
 - [ ] Write test_rejects_file_over_limit: a 5 MB + 1 byte upload returns 413
 - [ ] Run pytest tests/uploads/test_handler.py -k over_limit; expect FAIL (returns 201)
 - [ ] Check the size before reading the body; return 413 with error code UPLOAD_TOO_LARGE
-- [ ] Run the same test; expect PASS. Run pytest and ruff check .; expect PASS
+- [ ] Run the same test; expect PASS. Run pytest tests/uploads and ruff check .; expect PASS
 - [ ] Commit: "Reject resume uploads over 5 MB"
 Done when: an oversize upload returns 413 and nothing is stored.
 ```

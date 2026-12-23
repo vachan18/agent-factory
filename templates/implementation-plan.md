@@ -50,7 +50,7 @@ Steps:
 - [ ] Run `[test command]`. Expect it to fail because [reason].
 - [ ] Implement: [the smallest change that makes the test pass]
 - [ ] Run `[test command]`. Expect it to pass.
-- [ ] Run `[wider checks, such as the full suite and the linter]`. Expect them to pass.
+- [ ] Run `[tests for the area this task touches, and the linter]`. Expect them to pass. Run the full suite here only if the task could break code outside that area; otherwise it runs once, in section 5.
 - [ ] Commit: `[commit message]`
 
 Done when: [observable result, such as "uploading a 6 MB file returns 413 and the test proves it"]
