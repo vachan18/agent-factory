@@ -17,6 +17,7 @@ This is an example: review the rules, adjust them for your project, and test the
 
 from __future__ import annotations
 
+import base64
 import faulthandler
 import fnmatch
 import json
@@ -32,6 +33,16 @@ TIME_LIMIT = 5
 SEPARATOR = re.compile(r"[;&|\n]+")
 # An option ends at a space, a redirect, a bracket, a quote or a backtick, or with the command.
 END = r"(?=[\s<>()`'\"]|$)"
+
+
+def long_option(name: str, shortest: str) -> str:
+    """A pattern for a long option and its shortened forms, which rm and git accept: --hard, --har, --ha."""
+    pattern = ""
+    for character in reversed(name[len(shortest) :]):
+        pattern = f"(?:{character}{pattern})?"
+    return shortest + pattern
+
+
 GIT = re.compile(r"\bgit\b")
 PUSH = re.compile(r"\bpush\b")
 BRANCH = re.compile(r"\bbranch\b")
@@ -41,16 +52,20 @@ BRANCH = re.compile(r"\bbranch\b")
 DESTRUCTIVE = (
     # A bundle of rm's own short options (-f -i -I -r -R -d -v) with -r or -R in it, such as -rf. PowerShell
     # parameters such as -Force are not rm options; its rm -Recurse is caught by the Remove-Item rule below.
-    ((re.compile(r"\brm\b"),), (re.compile(r"\s(-[fiIdv]*[rR][fiIrRdv]*|--recursive)\b"),), "recursive delete (rm -r)"),
+    ((re.compile(r"\brm\b"),), (re.compile(rf"\s(-[fiIdv]*[rR][fiIrRdv]*|{long_option('--recursive', '--r')})\b"),), "recursive delete (rm -r)"),
     ((GIT, PUSH), (re.compile(rf"\s(--force|-[a-zA-Z]*f[a-zA-Z]*){END}"),), "force push (git push --force)"),
     ((GIT, PUSH), (re.compile(r"\s['\"]?\+\S"),), "force push (git push +refspec)"),
     (
         (GIT, PUSH),
-        (re.compile(rf"\s((--mirror|--delete|-[a-zA-Z]*d[a-zA-Z]*){END}|['\"]?:\w)"),),
+        (
+            re.compile(
+                rf"\s(({long_option('--mirror', '--m')}|{long_option('--delete', '--de')}|-[a-zA-Z]*d[a-zA-Z]*){END}|['\"]?:\w)"
+            ),
+        ),
         "remote branch delete (git push --delete, --mirror or :branch)",
     ),
-    ((GIT, re.compile(r"\breset\b")), (re.compile(r"\s--hard\b"),), "hard reset (git reset --hard)"),
-    ((GIT, re.compile(r"\bclean\b")), (re.compile(r"\s(-[a-zA-Z]*f|--force\b)"),), "forced clean (git clean -f)"),
+    ((GIT, re.compile(r"\breset\b")), (re.compile(rf"\s{long_option('--hard', '--ha')}\b"),), "hard reset (git reset --hard)"),
+    ((GIT, re.compile(r"\bclean\b")), (re.compile(rf"\s(-[a-zA-Z]*f|{long_option('--force', '--f')}\b)"),), "forced clean (git clean -f)"),
     # PowerShell accepts any prefix of a parameter name (-r, -rec) and has aliases for Remove-Item.
     (
         (re.compile(r"\b(Remove-Item|ri|rm|del|erase|rd|rmdir)\b", re.IGNORECASE),),
@@ -73,8 +88,8 @@ DESTRUCTIVE = (
     (
         (GIT, BRANCH),
         (
-            re.compile(rf"\s(-[a-zA-Z]*d[a-zA-Z]*|--delete){END}"),
-            re.compile(rf"\s(-[a-zA-Z]*f[a-zA-Z]*|--force){END}"),
+            re.compile(rf"\s(-[a-zA-Z]*d[a-zA-Z]*|{long_option('--delete', '--de')}){END}"),
+            re.compile(rf"\s(-[a-zA-Z]*f[a-zA-Z]*|{long_option('--force', '--forc')}){END}"),
         ),
         "forced branch delete (git branch --delete --force)",
     ),
@@ -120,6 +135,32 @@ QUOTED_OPTION = re.compile(r"(?<=\s)(['\"])(-[\w-]+)\1(?=\s|$)")
 COMMIT_MESSAGE = re.compile(
     r"""(\bcommit\b[^;&|\n'"]{0,500}\s(?:-[a-zA-Z]*m|--message)[ =]?)\s*('[^']*'|"[^"`$\\]*")"""
 )
+# The shells whose syntax the guard reads. A tool it does not know is checked as each of them.
+SHELLS = ("bash", "powershell", "cmd")
+# Programs that run the text after them as a command, and the shell that reads it. None: the same shell.
+INNER_SHELLS = {
+    **dict.fromkeys(("bash", "sh", "dash", "zsh", "ksh"), "bash"),
+    **dict.fromkeys(("powershell", "pwsh"), "powershell"),
+    "cmd": "cmd",
+    **dict.fromkeys(("eval", "iex", "invoke-expression"), None),
+}
+# Commands inside commands, such as bash -c "..." or $(...). Real ones are a few levels deep.
+MAX_DEPTH = 8
+SINGLE_QUOTES = {"bash": "'", "powershell": "'\u2018\u2019\u201a\u201b", "cmd": ""}
+DOUBLE_QUOTES = {"bash": '"', "powershell": '"\u201c\u201d\u201e', "cmd": '"'}
+ESCAPE = {"bash": "\\", "powershell": "`", "cmd": "^"}
+BLANKS = {"bash": " \t\r", "powershell": " \t\r", "cmd": " \t\r;,="}
+SEPARATORS = {"bash": ";&|", "powershell": ";&|{}", "cmd": "&|"}
+DASHES = "\u2013\u2014\u2015"  # PowerShell reads these as "-" at the start of a parameter.
+# Characters with no special meaning in any shell, read in one step for speed.
+PLAIN = re.compile(r"[\w./:@%+-]+")
+REDIRECTS = ("<", "<<", "<<-", "<<<", ">", ">>")
+# Characters that would split a word again when the rules read the parsed command.
+WORD_BREAKERS = re.compile(r"""[\s\x00-\x1f;&|<>()'"`]""")
+# In bash's $'...': \x2d, \u002d, \055 or a single character such as \n.
+ANSI_ESCAPE = re.compile(r"\\(?:x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|([0-7]{1,3})|(.))", re.DOTALL)
+IFS = re.compile(r"\$(?:IFS\b|\{IFS[^}]{0,20}\})")
+MESSAGE_OPTION = re.compile(r"(-[aeinopqsvz]*m|--message=?)")
 REDIRECT_TARGET = re.compile(r">+\|?\s*['\"]?([^\s'\";&|]+)")
 
 
@@ -160,7 +201,330 @@ def runs(command: str, words: tuple[re.Pattern[str], ...], options: tuple[re.Pat
     return False
 
 
-def check_command(command: str) -> str | None:
+class Unreadable(Exception):
+    """A command that the guard cannot follow, so it blocks it."""
+
+
+class Parser:
+    """Splits a command into words as its shell does, without the quotes and escapes.
+
+    It is not a full shell: it does not expand variables or run anything. An unclosed quote or bracket
+    runs to the end of the text.
+    """
+
+    def __init__(self, text: str, shell: str, depth: int) -> None:
+        if depth > MAX_DEPTH:
+            raise Unreadable(f"the command is nested more than {MAX_DEPTH} levels deep")
+        self.text = text
+        self.shell = shell
+        self.depth = depth
+        self.position = 0
+        self.commands: list[str] = []  # the result: simple commands as plain text
+        self.words: list[str] = []  # the words of the current command; a redirect is one of its own
+        self.word: list[str] | None = None  # the parts of the current word
+        self.heredocs: list[tuple[str, bool]] = []  # end marks to look for, and whether tabs may precede them
+
+    def parse(self, until: str = "") -> list[str]:
+        """Read commands up to the closing character of a substitution, or to the end."""
+        text, shell = self.text, self.shell
+        brackets = 0
+        while self.position < len(text):
+            character = text[self.position]
+            if character == until and not brackets:
+                break
+            if character == "\n":
+                self.position += 1
+                self.end_command()
+                self.skip_heredocs()
+            elif character in BLANKS[shell]:
+                self.position += 1
+                self.end_word()
+            elif character in SEPARATORS[shell] or character in "()":
+                brackets = max(0, brackets + {"(": 1, ")": -1}.get(character, 0))
+                self.position += 1
+                self.end_command()
+            elif character in "<>":
+                self.redirect(character)
+            elif self.word is None and character == "#" and shell != "cmd":
+                self.position = self.find("\n")
+            else:
+                self.word_part(character)
+        self.end_command()
+        return self.commands
+
+    def find(self, mark: str) -> int:
+        """Where the mark is next, or the end of the text."""
+        index = self.text.find(mark, self.position)
+        return len(self.text) if index < 0 else index
+
+    def add(self, part: str) -> None:
+        if self.word is None:
+            self.word = []
+        self.word.append(part)
+
+    def word_part(self, character: str) -> None:
+        text, shell = self.text, self.shell
+        if character == ESCAPE[shell]:
+            self.escape()
+        elif character in SINGLE_QUOTES[shell]:
+            self.single_quotes()
+        elif character in DOUBLE_QUOTES[shell]:
+            self.position += 1
+            self.double_quotes()
+        elif character == "`" and shell == "bash":
+            self.backticks()
+        elif character == "$" and shell != "cmd":
+            self.dollar()
+        elif shell == "powershell" and text.startswith(("@'\n", "@'\r\n", '@"\n', '@"\r\n'), self.position):
+            self.position += 2
+            end = self.find("\n" + text[self.position - 1] + "@")
+            self.add(text[self.position : end])
+            self.position = end + 3
+        elif plain := PLAIN.match(text, self.position):
+            self.position = plain.end()
+            self.add(plain[0])
+        else:
+            self.position += 1
+            self.add("-" if self.word is None and shell == "powershell" and character in DASHES else character)
+
+    def escape(self) -> None:
+        """A backslash (bash), backtick (PowerShell) or caret (cmd) outside quotes."""
+        following = self.text[self.position + 1 : self.position + 3]
+        self.position += 2
+        if following == "\r\n":
+            self.position += 1
+        if following == "\r\n" or following[:1] == "\n":
+            if self.shell == "powershell":
+                self.end_word()
+        elif following:
+            self.add(self.escaped(following[0]))
+
+    def escaped(self, character: str) -> str:
+        # PowerShell's `n, `t and so on are control characters, not letters.
+        return "\n" if self.shell == "powershell" and character in "0abfnrtv" else character
+
+    def single_quotes(self) -> None:
+        quotes = SINGLE_QUOTES[self.shell]
+        while True:
+            self.position += 1
+            end = min(self.find(quote) for quote in quotes)
+            self.add(self.text[self.position : end])
+            self.position = end + 1
+            if self.shell != "powershell" or self.text[self.position : self.position + 1] not in tuple(quotes):
+                return
+            self.add("'")  # PowerShell: '' is a quote inside the text
+
+    def double_quotes(self) -> None:
+        text, shell = self.text, self.shell
+        self.add("")
+        while self.position < len(text):
+            character = text[self.position]
+            following = text[self.position + 1 : self.position + 2]
+            if character in DOUBLE_QUOTES[shell]:
+                self.position += 1
+                if shell != "powershell" or not following or following not in DOUBLE_QUOTES[shell]:
+                    return
+                self.add('"')  # PowerShell: "" is a quote inside the text
+                self.position += 1
+            elif character == "\n" and shell == "cmd":
+                return
+            elif character == ESCAPE[shell] and shell != "cmd" and following:
+                self.position += 2
+                if shell == "powershell":
+                    self.add(self.escaped(following))
+                elif following != "\n":
+                    self.add(following if following in '$`"\\' else character + following)
+            elif character == "`" and shell == "bash":
+                self.backticks()
+            elif character == "$" and following == "(" and shell != "cmd":
+                self.substitution()
+            elif plain := PLAIN.match(text, self.position):
+                self.position = plain.end()
+                self.add(plain[0])
+            else:
+                self.position += 1
+                self.add(character)
+
+    def dollar(self) -> None:
+        text = self.text
+        following = text[self.position + 1 : self.position + 2]
+        if following == "(":
+            self.substitution()
+        elif self.shell == "bash" and following == "'":
+            self.position += 2
+            self.add("")
+            while self.position < len(text) and text[self.position] != "'":
+                match = ANSI_ESCAPE.match(text, self.position)
+                self.add(ansi_character(match) if match else text[self.position])
+                self.position = match.end() if match else self.position + 1
+            self.position += 1
+        elif self.shell == "bash" and following == '"':
+            self.position += 1
+        elif self.shell == "bash" and (ifs := IFS.match(text, self.position)):
+            self.position = ifs.end()
+            self.end_word()
+        else:
+            # PowerShell's ${name}: these brackets do not start a block.
+            end = text.find("}", self.position, self.position + 200) if following == "{" else -1
+            self.add(text[self.position : max(end, self.position) + 1])
+            self.position = max(end, self.position) + 1
+
+    def substitution(self) -> None:
+        """$(...): its commands are checked too. In the word, "_" stands for its result."""
+        inner = Parser(self.text, self.shell, self.depth + 1)
+        inner.position = self.position + 2
+        self.commands += inner.parse(until=")")
+        self.position = inner.position + 1
+        self.add("_")
+
+    def backticks(self) -> None:
+        self.position += 1
+        inner: list[str] = []
+        while self.position < len(self.text) and self.text[self.position] != "`":
+            if self.text[self.position] == "\\" and self.text[self.position + 1 : self.position + 2] in ("\\", "`", "$"):
+                self.position += 1
+            inner.append(self.text[self.position])
+            self.position += 1
+        self.position += 1
+        self.commands += plain_commands("".join(inner), self.shell, self.depth + 1)
+        self.add("_")
+
+    def redirect(self, character: str) -> None:
+        text, start = self.text, self.position
+        if self.shell == "powershell" and text.startswith("<#", start):
+            self.position = self.find("#>") + 2
+            return
+        self.end_word()
+        while self.position < min(len(text), start + 3) and text[self.position] == character:
+            self.position += 1
+        operator = text[start : self.position]
+        if character == ">" and text[self.position : self.position + 1] in ("|", "&"):
+            self.position += 1
+        if operator == "<<" and self.shell == "bash":
+            tabs = text.startswith("-", self.position)
+            self.position += tabs
+            self.words.append("<<-" if tabs else "<<")
+        else:
+            self.words.append(operator)
+
+    def end_word(self) -> None:
+        if self.word is None:
+            return
+        word, self.word = "".join(self.word), None
+        previous = self.words[-1] if self.words else ""
+        if previous in ("<<", "<<-") and self.shell == "bash":
+            self.heredocs.append((word, previous == "<<-"))
+        elif previous == "<<<":
+            self.commands += plain_commands(word, "bash", self.depth + 1)
+        self.words.append(word)
+
+    def skip_heredocs(self) -> None:
+        """Read the text of each heredoc on its own: an apostrophe in it is not a quote in this command."""
+        for mark, tabs in self.heredocs:
+            start = self.position
+            end = len(self.text)
+            while self.position < len(self.text):
+                line_start = self.position
+                self.position = self.find("\n") + 1
+                line = self.text[line_start : self.position].rstrip("\r\n")
+                if (line.lstrip("\t") if tabs else line) == mark:
+                    end = line_start
+                    break
+            self.commands += plain_commands(self.text[start:end], "bash", self.depth + 1)
+        self.heredocs = []
+
+    def end_command(self) -> None:
+        self.end_word()
+        words, self.words = self.words, []
+        if not words:
+            return
+        self.commands += inner_commands(words, self.shell, self.depth + 1)
+        if "git" in map(program, words) and "commit" in words:
+            words = without_messages(words)
+        self.commands.append(" ".join(word if word in REDIRECTS else WORD_BREAKERS.sub("_", word) for word in words))
+
+
+def plain_commands(command: str, shell: str, depth: int = 0) -> list[str]:
+    """The simple commands in a command, with those of the shells it starts, as plain text for the rules."""
+    return Parser(command, shell, depth).parse()
+
+
+def ansi_character(match: re.Match[str]) -> str:
+    code = match[1] or match[2] or match[3]
+    if code or match[4]:
+        number = int(code, 16) if code else int(match[4], 8)
+        return chr(number) if number < 0x110000 else "_"
+    return "\n" if match[5] in "abefnrtv" else match[5]
+
+
+def program(word: str) -> str:
+    return basename(word).lower().removesuffix(".exe")
+
+
+def inner_commands(words: list[str], shell: str, depth: int) -> list[str]:
+    """The commands inside a word list such as bash -c "...", cmd /c ... or eval ..."""
+    for index, word in enumerate(words[:-1]):
+        name = program(word)
+        if name not in INNER_SHELLS:
+            continue
+        rest = words[index + 1 :]
+        inner = INNER_SHELLS[name]
+        # Without an option or a text with spaces, it is a name or a script: "which bash", "bash build.sh".
+        if inner and rest[0][:1] not in ("-", "/", *DASHES) and not re.search(r"\s", rest[0]):
+            continue
+        if inner == "cmd":
+            # In Git Bash, //s stands for /s. The command can follow /c without a space.
+            rest = [re.sub(r"^//(?=\w)", "/", part) for part in rest]
+            rest = [re.sub(r"^/[ck]", "", part, flags=re.IGNORECASE) for part in rest]
+        commands = plain_commands(" ".join(rest), inner or shell, depth)
+        if inner == "powershell" and (script := encoded_command(rest)) is not None:
+            commands += plain_commands(script, inner, depth)
+        return commands
+    return []
+
+
+def encoded_command(words: list[str]) -> str | None:
+    """The script after PowerShell's -EncodedCommand, which it accepts as -enc, -e and so on."""
+    for option, value in zip(words, words[1:]):
+        name = option[1:].lower() if option[:1] in ("-", "/", *DASHES) else ""
+        if name and ("file".startswith(name) or "command".startswith(name)):
+            return None
+        if name and ("encodedcommand".startswith(name) or name == "ec"):
+            try:
+                return base64.b64decode(value, validate=True).decode("utf-16-le")
+            except ValueError:
+                raise Unreadable("the guard cannot read the encoded command") from None
+    return None
+
+
+def without_messages(words: list[str]) -> list[str]:
+    """The words of a git commit without the text of its message, which is not a command."""
+    result: list[str] = []
+    for word in words:
+        option = MESSAGE_OPTION.match(word)
+        if result and result[-1] in ("--message", "-m"):
+            result.append("MESSAGE")
+        elif option:
+            result.append("--message" if word == "--message" else "-m" if option.end() == len(word) else "MESSAGE")
+        else:
+            result.append(word)
+    return result
+
+
+def check_command(command: str, shells: tuple[str, ...]) -> str | None:
+    """Check the command as written, then as each shell reads it."""
+    reason = check_text(command)
+    for shell in shells:
+        if reason:
+            return reason
+        try:
+            reason = check_text("\n".join(plain_commands(command, shell)))
+        except Unreadable as error:
+            reason = str(error)
+    return reason
+
+
+def check_text(command: str) -> str | None:
     command = LINE_CONTINUATION.sub(" ", command)
     replaced = 1
     while replaced:  # once per -m
@@ -269,7 +633,8 @@ def check(call: dict) -> str | None:
     if command is not None:
         if not isinstance(command, str):
             return "the command was not text"
-        reason = check_command(command)
+        shell = tool.lower()
+        reason = check_command(command, (shell,) if shell in SHELLS else SHELLS)
         if reason:
             return reason
     # Some editor tools name their action in "command", such as "view", and the file in "path".
