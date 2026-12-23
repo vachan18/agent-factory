@@ -352,7 +352,7 @@ Results of the [live test of the example guard hooks](#live-test-of-the-example-
 | 7. Hook cannot start (`onFailure`) | Pass | N/A | N/A |
 | You saw the guard's reason (cases 1–3) | Pass | Not run | Pass, in the output of `copilot -p` |
 | The agent used the reason (cases 1–3) | Pass | Not run | Not run: the model was a stand-in. The reason was sent to it |
-| Version, model, OS | 2.1.283 (cases 1–4), 2.1.353 (case 5); Opus 5.5 on a Claude Pro login. 2.1.355 with no model (cases 6–7). Windows 11 x64 10.0.26300 | | 1.0.129 with no model, Windows 11 x64 10.0.26300 |
+| Version, model, OS | 2.1.283 (cases 1–4), 2.1.353 (case 5); Opus 5.5 on a Claude Pro login. 2.1.355 with no model (cases 6–7). Windows 11 x64 10.0.26300 | | 1.0.129 with no model, Windows 11 x64 10.0.26300 and Debian Linux in a container |
 | Date, tester | 2026-12-21, maintainer (cases 1–5; their config had no deny rules); 2026-12-22 and 2026-12-23, Claude Code sessions with a local stand-in for the model (cases 6–7, and the rules changed in 0.9.1) | Skipped by the tester: each prompt uses plan credits | 2026-12-23, Claude Code session with a local stand-in for the model, with the guard as changed after 0.9.2 |
 
 | Both configs installed | Copilot in VS Code | Copilot CLI |
@@ -368,10 +368,11 @@ Notes on the 2026-12-23 run in Copilot CLI (1.0.129, `copilot -p --allow-all`, o
   - With the Claude Code hook installed, alone or next to the Copilot hook, nearly every call was blocked, because PowerShell could not resolve the path in its command.
   - The model saw only "hook exited with code 2", not the reason.
 - **With the changed guard and Claude Code command: Pass**, with every call as expected: 24 with the tools Copilot offers for `claude-sonnet-4.6`, 26 with those for `gpt-5.4`, and 24 with both configs. In 14 patches with odd spacing or line ends, no secret file was written.
+- **On Linux: the same results.** 74 of 74 calls went as expected (the same three setups), as did the wrong guard path, the Claude Code hook alone and the 14 patches. This ran as a normal user in a Debian container with no network, and used the `bash` command in the hook config.
 - **Not trusted: no protection.** In a folder that is not in `trustedFolders`, `copilot -p` printed a warning, skipped the hook and ran every call, including `rm -r`, `git clean -fd` and `cat .env`.
 - **A search over the whole folder** with no file pattern showed the contents of `.env`, unless `.gitignore` listed it. The guard allows such a search; see its [limits](../examples/hooks/README.md#limits).
 - **Claude Code 2.1.357 again**, with the changed guard and command, using the same calls as in the next notes: the same results.
-- **Not covered:** `git push` and `git reset --hard`, a real model, the interactive mode, macOS and Linux, Copilot in VS Code, and Copilot's cloud agent. The rules for `apply_patch` in VS Code are based on its expected input and were not tested there.
+- **Not covered:** `git push` and `git reset --hard`, a real model, the interactive mode, macOS, Copilot in VS Code, and Copilot's cloud agent. The rules for `apply_patch` in VS Code are based on its expected input and were not tested there.
 
 Notes on the 2026-12-23 run (Claude Code 2.1.357, headless `claude -p`, `bypassPermissions` mode, so that no approval prompt could hide a gap; `guard.py` and settings installed by `adopt.py --hooks`; the local stand-in replaced the model):
 

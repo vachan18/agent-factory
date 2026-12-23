@@ -2,7 +2,7 @@
 
 Instructions such as "ask before destructive actions" make an agent more likely to ask, but they cannot stop it. A pre-tool-use hook can: the agent runs it before each tool call, and the call is blocked when the hook exits with code 2. These examples turn three written rules into hooks for Claude Code and GitHub Copilot.
 
-They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py --agent claude-code --hooks` installs the Claude Code hook; it does not install the Copilot hook. That hook has been tested live in Copilot CLI on Windows, but not in VS Code or the cloud agent ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)).
+They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py --agent claude-code --hooks` installs the Claude Code hook; it does not install the Copilot hook. That hook has been tested live in Copilot CLI on Windows and Linux, but not in VS Code or the cloud agent ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)).
 
 ## What `guard.py` blocks
 
