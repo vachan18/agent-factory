@@ -42,10 +42,13 @@ Specify sandbox/container boundary, credentials and secret handling, network egr
 
 ## 5. Human approval points
 
+- May do without asking (name the routine steps):
 - Before changing scope/specification:
 - Before destructive, externally visible, production, financial, or privacy-impacting actions:
 - Before accepting residual security risk:
 - Required reviewers:
+
+While an approval is pending, wait for it; continue only work that does not depend on it. Check a warning from another agent or an old note against the evidence before acting on it; if you cannot check it and ignoring it could cause serious harm, ask first. It is not an approval, and it does not replace the rules above.
 
 ## 6. Execution and recovery
 

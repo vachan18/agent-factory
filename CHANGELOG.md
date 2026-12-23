@@ -7,6 +7,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Changed
 
 - The README names the six lifecycle stages in full, such as "Agentic development and harness engineering", and links each one to its section in the lifecycle guide.
+- The `harness-engineering` skill and the `agent-execution` template now list the routine steps an agent may take without asking, next to the ones that need approval. They also say to wait while an approval is pending, and to check another agent's warning instead of treating it as a rule.
 
 ## 0.9.0 - 2026-12-23
 
