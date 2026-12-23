@@ -146,6 +146,9 @@ INNER_SHELLS = {
 }
 # Commands inside commands, such as bash -c "..." or $(...). Real ones are a few levels deep.
 MAX_DEPTH = 8
+# Limits on following links, which takes time: words in one command, and characters in one path.
+MAX_LINK_CHECKS = 1000
+MAX_PATH = 4096
 SINGLE_QUOTES = {"bash": "'", "powershell": "'\u2018\u2019\u201a\u201b", "cmd": ""}
 DOUBLE_QUOTES = {"bash": '"', "powershell": '"\u201c\u201d\u201e', "cmd": '"'}
 ESCAPE = {"bash": "\\", "powershell": "`", "cmd": "^"}
@@ -161,6 +164,7 @@ WORD_BREAKERS = re.compile(r"""[\s\x00-\x1f;&|<>()'"`]""")
 ANSI_ESCAPE = re.compile(r"\\(?:x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|([0-7]{1,3})|(.))", re.DOTALL)
 IFS = re.compile(r"\$(?:IFS\b|\{IFS[^}]{0,20}\})")
 MESSAGE_OPTION = re.compile(r"(-[aeinopqsvz]*m|--message=?)")
+PATH_WORD = re.compile(r"""[^\s'"=<>|;&()`]+""")
 REDIRECT_TARGET = re.compile(r">+\|?\s*['\"]?([^\s'\";&|]+)")
 
 
@@ -170,12 +174,58 @@ def is_secret(name: str) -> bool:
 
 def is_secret_path(path: str) -> bool:
     normalized = normalize_path(path)
-    return is_secret(basename(path)) or normalized.endswith(SECRET_PATH_SUFFIXES)
+    return is_secret(basename(path)) or is_secret(basename(normalized)) or normalized.endswith(SECRET_PATH_SUFFIXES)
 
 
 def normalize_path(path: str) -> str:
-    """One spelling per path: forward slashes, lower case, no "//", "/./" or "/../", one leading slash."""
-    return "/" + posixpath.normpath(path.replace("\\", "/")).lstrip("/").lower()
+    """One spelling per path: forward slashes, lower case, no "//", "/./" or "/../", one leading slash.
+
+    Windows ignores dots and spaces at the end of a name, and NAME::$DATA is the content of NAME.
+    """
+    parts = posixpath.normpath(path.replace("\\", "/")).lower().removesuffix("::$data").split("/")
+    return "/" + "/".join(part.rstrip(". ") or part for part in parts).lstrip("/")
+
+
+def link_target(path: str, cwd: str) -> str | None:
+    """The real path, when a link leads to another place. None when there is no link, or for a network path.
+
+    cwd must be a real path itself.
+    """
+    if os.name == "nt":
+        path = re.sub(r"^/([a-zA-Z])(?=/)", r"\1:", path.replace("\\", "/"))  # Git Bash's /c/folder
+    if not path or len(path) > MAX_PATH or path.startswith("//"):
+        return None
+    path = os.path.expanduser(path)
+    try:
+        # Most words of a command are not paths. This finds out quickly.
+        if not os.path.isabs(path) and not os.path.lexists(os.path.join(cwd, path.split("/")[0])):
+            return None
+        full = os.path.join(cwd, path)
+        real = os.path.realpath(full)
+    except (OSError, ValueError):
+        return None
+    return None if os.path.normcase(real) == os.path.normcase(os.path.normpath(full)) else real
+
+
+def follow_links(commands: list[list[str]], cwd: str) -> list[list[str]]:
+    """The commands with each link replaced by the path it leads to."""
+    targets: dict[str, str] = {}
+
+    def target(path: str) -> str:
+        if path not in targets:
+            if len(targets) >= MAX_LINK_CHECKS:
+                return path
+            targets[path] = link_target(path, cwd) or path
+        return targets[path]
+
+    # Also the path in --file=path, @path and a,b.
+    return [
+        [
+            found if (found := target(word)) != word else "".join(map(target, re.split(r"([=@,])", word)))
+            for word in words
+        ]
+        for words in commands
+    ]
 
 
 def blocked_file_message(path: str) -> str:
@@ -219,12 +269,12 @@ class Parser:
         self.shell = shell
         self.depth = depth
         self.position = 0
-        self.commands: list[str] = []  # the result: simple commands as plain text
+        self.commands: list[list[str]] = []  # the result: the words of each simple command
         self.words: list[str] = []  # the words of the current command; a redirect is one of its own
         self.word: list[str] | None = None  # the parts of the current word
         self.heredocs: list[tuple[str, bool]] = []  # end marks to look for, and whether tabs may precede them
 
-    def parse(self, until: str = "") -> list[str]:
+    def parse(self, until: str = "") -> list[list[str]]:
         """Read commands up to the closing character of a substitution, or to the end."""
         text, shell = self.text, self.shell
         brackets = 0
@@ -441,12 +491,19 @@ class Parser:
         self.commands += inner_commands(words, self.shell, self.depth + 1)
         if "git" in map(program, words) and "commit" in words:
             words = without_messages(words)
-        self.commands.append(" ".join(word if word in REDIRECTS else WORD_BREAKERS.sub("_", word) for word in words))
+        self.commands.append(words)
 
 
-def plain_commands(command: str, shell: str, depth: int = 0) -> list[str]:
-    """The simple commands in a command, with those of the shells it starts, as plain text for the rules."""
+def plain_commands(command: str, shell: str, depth: int = 0) -> list[list[str]]:
+    """The words of each simple command in a command, with those of the shells it starts."""
     return Parser(command, shell, depth).parse()
+
+
+def as_text(commands: list[list[str]]) -> str:
+    """Plain text for the rules, one simple command on each line."""
+    return "\n".join(
+        " ".join(word if word in REDIRECTS else WORD_BREAKERS.sub("_", word) for word in words) for words in commands
+    )
 
 
 def ansi_character(match: re.Match[str]) -> str:
@@ -461,7 +518,7 @@ def program(word: str) -> str:
     return basename(word).lower().removesuffix(".exe")
 
 
-def inner_commands(words: list[str], shell: str, depth: int) -> list[str]:
+def inner_commands(words: list[str], shell: str, depth: int) -> list[list[str]]:
     """The commands inside a word list such as bash -c "...", cmd /c ... or eval ..."""
     for index, word in enumerate(words[:-1]):
         name = program(word)
@@ -511,14 +568,17 @@ def without_messages(words: list[str]) -> list[str]:
     return result
 
 
-def check_command(command: str, shells: tuple[str, ...]) -> str | None:
-    """Check the command as written, then as each shell reads it."""
+def check_command(command: str, shells: tuple[str, ...], cwd: str) -> str | None:
+    """Check the command as written, then as each shell reads it, then with its links followed."""
     reason = check_text(command)
     for shell in shells:
         if reason:
             return reason
         try:
-            reason = check_text("\n".join(plain_commands(command, shell)))
+            commands = plain_commands(command, shell)
+            reason = check_text(as_text(commands))
+            if not reason and (followed := follow_links(commands, cwd)) != commands:
+                reason = check_text(as_text(followed))
         except Unreadable as error:
             reason = str(error)
     return reason
@@ -573,6 +633,8 @@ def without_jq_filters(command: str) -> str:
 def changes_hook_config(command: str) -> bool:
     """True when a shell command redirects into, or runs a file-changing command on, the hook config."""
     normalized = re.sub(r"/(\.?/)+", "/", command.replace("\\", "/")).lower()
+    if "/.." in normalized or "./" in normalized:
+        normalized += "\n" + PATH_WORD.sub(lambda match: normalize_path(match[0]) if "/" in match[0] else match[0], normalized)
     if any(path in target for target in REDIRECT_TARGET.findall(normalized) for path in HOOK_CONFIG_PATHS):
         return True
     if SHELL_WRITE.search(normalized) and HOOK_CONFIG_PATH.search(normalized):
@@ -580,17 +642,23 @@ def changes_hook_config(command: str) -> bool:
     return any(runs(normalized, words, options) for words, options in SHELL_WRITE_FORMS)
 
 
-def check_patch(patch: str) -> str | None:
+def check_patch(patch: str, cwd: str) -> str | None:
     """Check the files a patch changes, not the text it writes."""
     # Copilot CLI accepts spaces before these lines, and a carriage return alone as a line end.
     matches = [PATCH_FILE.match(line.strip()) for line in patch.splitlines()]
     paths = [match[1].strip() for match in matches if match]
     if not paths:
         return "the patch names no file"
-    return next((reason for path in paths if (reason := check_path(path, read_only=False))), None)
+    return next((reason for path in paths if (reason := check_path(path, read_only=False, cwd=cwd))), None)
 
 
-def check_path(path: str, read_only: bool) -> str | None:
+def check_path(path: str, read_only: bool, cwd: str) -> str | None:
+    """Check a path, and the one it leads to when a link is on the way."""
+    target = link_target(path, cwd)
+    return check_name(path, read_only) or (check_name(target, read_only) if target else None)
+
+
+def check_name(path: str, read_only: bool) -> str | None:
     if is_secret_path(path):
         return blocked_file_message(path)
     normalized = normalize_path(path)
@@ -617,10 +685,12 @@ def check_glob(pattern: str) -> str | None:
 def check(call: dict) -> str | None:
     tool = str(call.get("tool_name") or call.get("toolName") or "")
     args = call.get("tool_input", call.get("toolArgs")) or {}
+    cwd = call.get("cwd")
+    cwd = os.path.realpath(cwd if isinstance(cwd, str) and os.path.isabs(cwd) else os.getcwd())
     # Copilot sends a patch as plain text. Some tools wrap it in an object, as "input".
     patch = args.get("input") if isinstance(args, dict) else args
     if isinstance(patch, str) and patch.lstrip().startswith("*** Begin Patch"):
-        reason = check_patch(patch)
+        reason = check_patch(patch, cwd)
         if reason or isinstance(args, str):
             return reason
     if isinstance(args, str):
@@ -634,20 +704,20 @@ def check(call: dict) -> str | None:
         if not isinstance(command, str):
             return "the command was not text"
         shell = tool.lower()
-        reason = check_command(command, (shell,) if shell in SHELLS else SHELLS)
+        reason = check_command(command, (shell,) if shell in SHELLS else SHELLS, cwd)
         if reason:
             return reason
     # Some editor tools name their action in "command", such as "view", and the file in "path".
     read_only = tool.lower() in READ_ONLY_TOOLS or command in READ_ONLY_TOOLS
     for key in ("file_path", "path", "filePath", "notebook_path"):
         if isinstance(args.get(key), str):
-            reason = check_path(args[key], read_only)
+            reason = check_path(args[key], read_only, cwd)
             if reason:
                 return reason
     # Copilot CLI's search tools take one path or a list, and a path can hold wildcards.
     paths = args.get("paths") or []
     for path in [paths] if isinstance(paths, str) else paths:
-        reason = check_path(str(path), read_only) or (check_glob(str(path)) if GLOB_CHARACTERS.search(str(path)) else None)
+        reason = check_path(str(path), read_only, cwd) or (check_glob(str(path)) if GLOB_CHARACTERS.search(str(path)) else None)
         if reason:
             return reason
     if isinstance(args.get("glob"), str):
