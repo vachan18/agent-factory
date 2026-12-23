@@ -29,6 +29,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Fixed
 
+- `check_updates.py` now reports a file added to the instructions since your project adopted them, as `NEW IN FACTORY`, and `update_adopted.py` adds it. Before, a project that adopted the instructions with an earlier version, such as 0.6.0, did not get `templates/implementation-plan.md`, although the updated `docs/AI-SDLC.md` refers to it. To leave such a file out, mark it with `--keep-local`.
 - In a shallow clone, `health_check.py` no longer says that no document names a missing file, since it cannot know. `docs/GETTING-STARTED.md` and the example CI check explain the limit.
 
 ## 0.9.0 - 2026-12-23

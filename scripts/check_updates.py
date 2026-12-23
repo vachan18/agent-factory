@@ -27,6 +27,9 @@ from adopt import (
 )
 
 SKILL_SOURCES = PurePosixPath(".agents/skills")
+# Only --instructions copies this file, and it names the templates that come with it. AGENTS.md is
+# no such sign: a project can have its own.
+INSTRUCTIONS_GUIDE = "docs/AI-SDLC.md"
 SKILL_DESTINATIONS = (".agents/skills", ".claude/skills")
 NEEDS_ACTION = ("OUTDATED", "CONFLICT", "NEW IN FACTORY", "REMOVED FROM FACTORY", "DIFFERS")
 EXPLANATIONS = {
@@ -34,7 +37,7 @@ EXPLANATIONS = {
     "CONFLICT": "changed in both the factory and your project; merge by hand",
     "EDITED": "your change; the factory has not changed it",
     "MISSING": "recorded as adopted but no longer in your project",
-    "NEW IN FACTORY": "added to a skill you adopted",
+    "NEW IN FACTORY": "added to a skill or the instructions you adopted",
     "REMOVED FROM FACTORY": "no longer in the factory; decide whether to keep it",
     "DIFFERS": (
         "differs from the factory; without a record it cannot tell your edits from an outdated copy. "
@@ -92,6 +95,10 @@ def compare_recorded(target: Path, files: dict) -> list[Result]:
             destination = (destination_dir / factory_file.relative_to(FACTORY_ROOT / source_dir).as_posix()).as_posix()
             if factory_file.is_file() and destination not in files and not (target / destination).exists():
                 results.append(("NEW IN FACTORY", destination, factory_file.relative_to(FACTORY_ROOT).as_posix()))
+    if INSTRUCTIONS_GUIDE in files and not files[INSTRUCTIONS_GUIDE].get("local"):
+        for source_name, destination in INSTRUCTION_BUNDLE:
+            if destination not in files and not (target / destination).exists():
+                results.append(("NEW IN FACTORY", destination, source_name))
     return results
 
 
