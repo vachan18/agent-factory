@@ -20,7 +20,7 @@ Do not use it for a change that follows an existing pattern with no real design 
 3. Propose architecture alternatives and record decisions, rationale, evidence, and unresolved trade-offs.
 4. Specify schemas, lifecycle and migrations, API and event contracts, authentication and authorization, error behavior, and versioning.
 5. Address scalability, reliability, observability, privacy, security, and operations appropriate to the system.
-6. For AI systems, define model and provider assumptions, inputs and outputs, grounding, tool permissions, refusal and uncertainty behavior, and human approvals.
+6. For AI systems, define model and provider assumptions, inputs and outputs, grounding, tool permissions, refusal and uncertainty behavior, and human approvals. Say what the application does when a response is refused, cut off, or does not match its schema; it must check for these before it uses the output.
 7. Derive acceptance criteria and tests traceable to requirements. Separate confirmed decisions from proposals.
 8. Request owner review before treating the design as approved or implementing material changes.
 
@@ -55,7 +55,7 @@ If the template is unavailable, produce a specification with:
 - Data model, lifecycle, constraints, and migration and recovery approach.
 - API and event contracts, validation, error behavior, authentication, and authorization.
 - Scalability, reliability, observability, privacy, security, and operational requirements.
-- AI and model behavior and tool permissions when applicable.
+- AI and model behavior, handling of failed responses, and tool permissions when applicable.
 - Requirement-linked acceptance criteria and verification methods.
 - Rollout, compatibility, rollback, open risks, and review record.
 

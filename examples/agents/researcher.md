@@ -26,4 +26,4 @@ Return:
 - The evidence: file paths and line numbers, or URLs, for each claim.
 - Which claims you verified in a source and which you inferred, and anything you could not find.
 
-Keep the report short; the caller needs the answer, not the search. Do not present an inferred claim as verified.
+Keep the report short: give the answer, not the story of the search. But the caller sees only your report, so include every finding that could change the answer, even one that contradicts it. Do not present an inferred claim as verified.
