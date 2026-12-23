@@ -130,12 +130,16 @@ SECRET_NAME = re.compile(
 # The project's own rules for secret files. See README.md.
 PROJECT_PATHS = Path(__file__).with_name("guard-paths.txt")
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template)$", re.IGNORECASE)
+# Stands for any name in the examples below. It is not a letter people use, so x* and *_* do not match it.
+ANY_NAME = "\u02cd"
 # Names to try a file pattern on.
 SECRET_EXAMPLES = (
     ".env", ".env.local", "prod.env", "id_rsa", "id_ecdsa", "id_ed25519", "server.pem", "signing.key",
-    ".envrc", "id_dsa", "x.p12", "x.pfx", "x.jks", "x.keystore", "x.ppk", "x.tfstate", ".netrc", ".git-credentials", ".pgpass", ".pypirc", ".vault-token",
+    ".envrc", "id_dsa", ".netrc", ".git-credentials", ".pgpass", ".pypirc", ".vault-token",
+    *(ANY_NAME + ending for ending in (".p12", ".pfx", ".jks", ".keystore", ".ppk", ".tfstate")),
 )  # fmt: skip
-# Tried only on a pattern that starts with a name: *.json can match one of these too, but is too common to block.
+# Tried only on a pattern with four characters or more before its first wildcard, such as cred*. *.json and c* can match
+# one of these too, but also a lot of ordinary files.
 SECRET_JSON_EXAMPLES = ("credentials.json", "application_default_credentials.json", "service-account.json", "service_account.json")
 SECRET_PATH_SUFFIXES = (
     "/.aws/credentials", "/.docker/config.json", "/.kube/config", "/.config/gh/hosts.yml", "/github cli/hosts.yml", "/gcloud/credentials.db",
@@ -262,11 +266,13 @@ NAMED_SECRETS = tuple(
         r"\b(?P<name>)(?:Bearer|Basic)\s{1,3}",
     )
 )
-# Names that hold a secret word but no secret, such as token_url, secretName and password_hash.
+# Names that hold a secret word but no secret, such as token_url, secretName and password_hash. The other word starts
+# after a separator or with a capital letter: password_admin does not end in "min".
+HUMP = r"(?-i:(?<=[a-z0-9])(?=[A-Z]))"
 HARMLESS_NAME = re.compile(
-    r"(?:hash|sha\d*|digest|checksum|fingerprint|id|ur[il]|name|path|file|type|length|count|max|min|arn)$", re.IGNORECASE
+    rf"(?:[_-]|{HUMP})(?:hash|sha\d*|digest|checksum|fingerprint|id|ur[il]|name|path|file|type|length|count|max|min|arn)$", re.IGNORECASE
 )
-HARMLESS_PREFIX = re.compile(r"(?:page|continuation|pagination|cancellation|sync|public)[_-]?$", re.IGNORECASE)
+HARMLESS_PREFIX = re.compile(rf"(?:(?<![A-Za-z])|{HUMP})(?:page|continuation|pagination|cancellation|sync|public)[_-]?$", re.IGNORECASE)
 PLACEHOLDER = re.compile(r"example|placeholder|your|change.?me|dummy|redacted|password|x{5}|\*{3}|12345678", re.IGNORECASE)
 # What the guard puts in the place of a secret in the output of a tool.
 REDACTED = re.compile(
@@ -291,12 +297,10 @@ def find_secrets(text: str) -> list[tuple[int, int, str]]:
             found.append((*match.span(1), "password in a URL"))
     for pattern in NAMED_SECRETS:
         for match in pattern.finditer(text):
-            start, end = match.span("value")
             name = match["name"]
             harmless = name and (HARMLESS_NAME.search(name) or HARMLESS_PREFIX.search(text, max(0, match.start() - 20), match.start()))
-            # What stands before a bracket is code, such as a function call.
-            if not harmless and text[end : end + 1] not in ("(", "[") and looks_random(match["value"]):
-                found.append((start, end, "secret value"))
+            if not harmless and looks_random(match["value"]):
+                found.append((*match.span("value"), "secret value"))
     # The first rule that finds a text names it: the exact formats come before the general rules.
     result: list[tuple[int, int, str]] = []
     for start, end, kind in sorted(found, key=lambda item: item[0]):
@@ -922,9 +926,9 @@ def check_glob(pattern: str) -> str | None:
         options = [head + part + tail for part in inner.split(",")]
     folder = posixpath.dirname(normalize_path(pattern))
     examples = [example for example in SECRET_EXAMPLES if project_rule(f"/{example}") is not False]
-    examples += [path.replace("*", "x").replace("?", "x") for _, path, protects in project_rules if protects and "/" not in path and "*" in path]
+    examples += [path.replace("*", ANY_NAME).replace("?", ANY_NAME) for _, path, protects in project_rules if protects and "/" not in path and "*" in path]
     examples += [name for path in SECRET_PATH_SUFFIXES for parent, _, name in [path.rpartition("/")] if folder.endswith(parent)]
-    if not name.startswith("*"):
+    if len(GLOB_CHARACTERS.split(name)[0]) >= 4:
         examples += SECRET_JSON_EXAMPLES
         examples += [path for _, path, protects in project_rules if protects and "/" not in path and "*" not in path]
     if (not pattern.startswith("!") and is_secret_path(pattern)) or any(
@@ -1019,7 +1023,7 @@ def redacted_result(call: dict) -> dict | None:
     )
     if key == "tool_response":
         return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note, "updatedToolOutput": result}}
-    text = (result.get("textResultForLlm") or result.get("text_result_for_llm")) if isinstance(result, dict) else result
+    text = (result.get("textResultForLlm") or result.get("text_result_for_llm") or "") if isinstance(result, dict) else result
     return {"modifiedResult": {"resultType": "success", "textResultForLlm": text}, "additionalContext": note}
 
 

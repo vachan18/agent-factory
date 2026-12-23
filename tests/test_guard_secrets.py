@@ -109,6 +109,12 @@ IN_CONTEXT = tuple(
         ("tool --password=@@", rand(20), "secret value"),
         ("curl -H 'Authorization: Bearer @@' https://x", rand(40), "secret value"),
         ("curl -H 'X-Api-Key: @@' https://x", rand(40), "secret value"),
+        # Only a whole word such as "id" or "min" makes a name harmless.
+        ("password_admin=@@", rand(20), "secret value"),
+        ("API_KEY_ANDROID=@@", rand(32), "secret value"),
+        ("secretKeyProfile: @@", rand(32), "secret value"),
+        ("ASYNC_TOKEN=@@", rand(32), "secret value"),
+        ("homepage_token=@@", rand(32), "secret value"),
         ("Server=db;User Id=app;Password=@@;", rand(20), "secret value"),
     )
 )
@@ -132,6 +138,14 @@ HARMLESS = (
     "tokenizer = 'bert-base-uncased-2024a1b2c3'",
     "max_tokens: 4096, tokens_used=123456789012345678",
     "password_hash = $2b$12$" + rand(40),
+    "token_hash = " + rand(40),
+    "accessKeyId: " + rand(24),
+    "ACCESS_KEY_ID=" + rand(24),
+    "next_page_token=" + rand(40),
+    "API_KEY=a1b2a1b2a1b2a1b2a1b2",
+    "API_KEY=$" + rand(30),
+    "set API_KEY=%" + rand(30) + "%",
+    "token: https://login.corp.net/" + rand(20) + "/token",
     "token_url: https://login.example.com/oauth2/v2.0/token",
     "secret_file=/run/secrets/db_password_v2_2024",
     "nextPageToken: " + rand(40),
@@ -215,9 +229,10 @@ class FindSecretsTests(unittest.TestCase):
         self.assertEqual([kind for _, kind in found(text)], ["AWS access key ID", "GitHub token", "private key"])
 
     def test_no_real_looking_secret_is_in_the_repository(self) -> None:
-        for path in (GUARD, Path(__file__), GUARD.with_name("README.md")):
+        # The hooks README has one made-up password, to try the guard with.
+        for path, expected in ((GUARD, []), (Path(__file__), []), (GUARD.with_name("README.md"), [("x7-made-up", "password in a URL")])):
             with self.subTest(path=path.name):
-                self.assertEqual(found(path.read_text(encoding="utf-8")), [])
+                self.assertEqual(found(path.read_text(encoding="utf-8")), expected)
 
     def test_long_text_is_searched_quickly(self) -> None:
         pieces = ("a", "7a", "ghp_", "ghs_", "eyJ", "-eyJ", "eyJ0eXAiOiJK.", "sk-ant-", "-----BEGIN PRIVATE KEY-----", "-", "token=", "api_key ", "token_",
@@ -389,6 +404,16 @@ class SecretFileTests(GuardTests):
                 self.assert_allowed(self.call("Bash", command=f"cat {pattern}"))
                 self.assert_allowed(self.call("Grep", pattern="x", glob=pattern))
 
+    def test_short_file_patterns_are_allowed(self) -> None:
+        # They can match credentials.json or x.p12, but also a lot of ordinary files.
+        self.paths.write_text("*.tfvars\nconfig.yml\n", encoding="utf-8")
+        for pattern in ("a*", "c*", "con*", "x*", "x.*", "*_*", "src/c*"):
+            with self.subTest(pattern=pattern):
+                self.assert_allowed(self.call("Bash", command=f"ls {pattern}"))
+        for pattern in ("cred*", "conf*", "*.tfv*"):
+            with self.subTest(pattern=pattern):
+                self.assert_blocked(self.call("Bash", command=f"ls {pattern}"), "secret file")
+
     def test_the_deny_rules_and_the_guard_protect_the_same_files(self) -> None:
         for name in ("claude-settings.json", "claude-sandbox-settings.json"):
             deny = json.loads(GUARD.with_name(name).read_text(encoding="utf-8"))["permissions"]["deny"]
@@ -482,8 +507,13 @@ class ToolOutputTests(unittest.TestCase):
         ):
             with self.subTest(call=call):
                 output = guard.redacted_result(call)
+                assert output
                 self.assertEqual(output["modifiedResult"], {"resultType": "success", "textResultForLlm": "T=[REDACTED: GitHub token]"})
                 self.assertIn("GitHub token", output["additionalContext"])
+
+    def test_a_copilot_result_without_text_stays_text(self) -> None:
+        output = guard.redacted_result({"toolName": "x", "toolResult": {"resultType": "success", "details": TOKEN}})
+        self.assertEqual(output["modifiedResult"]["textResultForLlm"], "")
 
     def test_every_kind_is_redacted(self) -> None:
         for kind, secret in (*KNOWN, ("private key", private_key())):
@@ -605,6 +635,7 @@ class GitHookTests(GuardTests):
             "git config --get core.hooksPath 2>/dev/null",
             "git config --get core.hooksPath || echo none",
             "git config get core.hooksPath",
+            "git config --local --get core.hooksPath x",
             "git config user.name x",
             "SKIP=ruff git commit -m x",
             "ls .git/hooks",
