@@ -28,6 +28,8 @@ Consider at least the relevant cases below; mark non-applicable with rationale.
 | THR-004 | | Untrusted retrieval/output influencing decisions | | | |
 | THR-005 | | Dependency, model, or supply-chain compromise | | | |
 | THR-006 | | Abuse, denial of service, or unexpected cost | | | |
+| THR-007 | | Agent moves money or changes financial records without a person's approval | | | |
+| THR-008 | | Agent sends a message in a person's name that they did not approve, or hides that an assistant wrote it | | | |
 
 ## 4. Required controls and evidence
 
@@ -40,6 +42,9 @@ Consider at least the relevant cases below; mark non-applicable with rationale.
 | CTRL-005 | Prompt-injection-aware handling of untrusted content | | | |
 | CTRL-006 | Human approval for high-impact actions | | | |
 | CTRL-007 | Safe audit logging, monitoring, and incident response | | | |
+| CTRL-008 | Agent can only request a payment and a person releases it; if it is meant to pay, a person approves each payment call | | | |
+| CTRL-009 | A person approves each message sent in their name, or the message says an assistant wrote it | | | |
+| CTRL-010 | Full account, card, and government ID numbers are masked in output, files, and logs unless the task needs them | | | |
 
 Do not treat prompt wording as an authorization control. Enforce access and approval in the runtime, identity layer, CI, or deployment platform.
 
