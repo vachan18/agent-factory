@@ -17,7 +17,7 @@ Scope:
 Steps:
 
 1. Find the check commands. Note where each one came from.
-2. Run each command and note its exit code.
+2. Run each command and note its exit code. If commands are slow, run ones that do not depend on each other at the same time; run one after another any that share a database, port or output files. Do not skip a check because it is slow.
 3. For each failure, read enough of the output and the code to name the failing test or rule and its likely cause. Do not change anything to make it pass.
 
 Return:
