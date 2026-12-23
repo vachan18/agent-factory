@@ -198,7 +198,7 @@ class FuzzTests(unittest.TestCase):
 
     def written(self, commands: tuple[list[str], ...], shell: str, wraps: int) -> str:
         words = list(self.rng.choice(commands))
-        if self.rng.random() < 0.3 and "-m" not in words:
+        if self.rng.random() < 0.3 and "-m" not in words and "--get" not in words:
             # An extra argument with characters that would split the command if they were not quoted.
             words.insert(self.rng.randint(1, len(words)) if words[0] in ("rm", "cat", "del") else len(words), "x;y & z")
         command = write_command(words, shell, self.rng)
