@@ -568,7 +568,11 @@ class ShellSyntaxTests(unittest.TestCase):
             "Remove-Item 'it''s; x' -Recurse",
             'Remove-Item "a`"; b" -Recurse',
             "Remove-Item \u2018a;b\u2019 -Recurse",
-            "& 'Remove'`-Item x -Recurse",
+            "& Remove`-It'em' x -Recurse",
+            "Rem`ove-Item 'x'-Recurse",
+            "Rem`ove-Item ('a' + 'b') -Recurse",
+            "Rem`ove-Item {x} -Recurse",
+            "Rem`ove-Item (Join-Path (Get-Location) 'x') -Recurse",
             "<# don't #> Rem`ove-Item x -Recurse",
             "$x = @'\ndon't\n'@\nRem`ove-Item x -Recurse",
             "if ($true) { Rem`ove-Item x -Recurse }",
@@ -680,6 +684,7 @@ class ShellSyntaxTests(unittest.TestCase):
             "Write-Output \"it's `\"quoted`\"\"",
             "git commit -m 'It''s done; all good'",
             "$x = @'\ndon't\n'@\nGet-ChildItem",
+            "if (1) {" * 20 + "ls" + "}" * 20,
             "cmd /c dir",
             "Get-Content src\\app.py -TotalCount 5",
         ))
@@ -688,7 +693,7 @@ class ShellSyntaxTests(unittest.TestCase):
     def test_parsing_is_fast_for_every_shell(self) -> None:
         for shell in guard.SHELLS:
             for text in ("a ", "'", '"', "\\", "`", "^", "$(", "${IFS", "<<a ", "<<a\n", "(", ")", "bash -c ", "eval ", "cmd /c ", "@'\n", "<#", "#",
-                         "$'", "\"$(", "a/../", "../", "git commit -m ", "powershell -e ", "> ", "'a' ", ";", "$'\\x", "\u2013"):
+                         "$'", "\"$(", "a/../", "../", "git commit -m ", "powershell -e ", "> ", "'a' ", ";", "$'\\x", "\u2013", "() ", "a{} "):
                 with self.subTest(shell=shell, text=text):
                     started = time.monotonic()
                     guard.check_command(text * (20000 // len(text)), (shell,), str(ROOT))

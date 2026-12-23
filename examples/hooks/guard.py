@@ -153,7 +153,9 @@ SINGLE_QUOTES = {"bash": "'", "powershell": "'\u2018\u2019\u201a\u201b", "cmd": 
 DOUBLE_QUOTES = {"bash": '"', "powershell": '"\u201c\u201d\u201e', "cmd": '"'}
 ESCAPE = {"bash": "\\", "powershell": "`", "cmd": "^"}
 BLANKS = {"bash": " \t\r", "powershell": " \t\r", "cmd": " \t\r;,="}
-SEPARATORS = {"bash": ";&|", "powershell": ";&|{}", "cmd": "&|"}
+SEPARATORS = {"bash": ";&|", "powershell": ";&|", "cmd": "&|"}
+OPENING = {"bash": "(", "powershell": "({", "cmd": "("}
+CLOSING = {"bash": ")", "powershell": ")}", "cmd": ")"}
 DASHES = "\u2013\u2014\u2015"  # PowerShell reads these as "-" at the start of a parameter.
 # Characters with no special meaning in any shell, read in one step for speed.
 PLAIN = re.compile(r"[\w./:@%+-]+")
@@ -277,10 +279,10 @@ class Parser:
     def parse(self, until: str = "") -> list[list[str]]:
         """Read commands up to the closing character of a substitution, or to the end."""
         text, shell = self.text, self.shell
-        brackets = 0
+        outer: list[list[str]] = []  # the words before each open bracket: the command goes on after it
         while self.position < len(text):
             character = text[self.position]
-            if character == until and not brackets:
+            if character == until and not outer:
                 break
             if character == "\n":
                 self.position += 1
@@ -289,10 +291,20 @@ class Parser:
             elif character in BLANKS[shell]:
                 self.position += 1
                 self.end_word()
-            elif character in SEPARATORS[shell] or character in "()":
-                brackets = max(0, brackets + {"(": 1, ")": -1}.get(character, 0))
+            elif character in SEPARATORS[shell]:
                 self.position += 1
                 self.end_command()
+            elif character in OPENING[shell]:
+                self.position += 1
+                self.end_word()
+                outer.append(self.words)
+                self.words = []
+            elif character in CLOSING[shell]:
+                self.position += 1
+                self.end_command()
+                if outer:
+                    self.words = outer.pop()
+                    self.words.append("_")
             elif character in "<>":
                 self.redirect(character)
             elif self.word is None and character == "#" and shell != "cmd":
@@ -300,6 +312,8 @@ class Parser:
             else:
                 self.word_part(character)
         self.end_command()
+        for self.words in outer:
+            self.end_command()
         return self.commands
 
     def find(self, mark: str) -> int:
@@ -316,11 +330,15 @@ class Parser:
         text, shell = self.text, self.shell
         if character == ESCAPE[shell]:
             self.escape()
-        elif character in SINGLE_QUOTES[shell]:
-            self.single_quotes()
-        elif character in DOUBLE_QUOTES[shell]:
-            self.position += 1
-            self.double_quotes()
+        elif character in SINGLE_QUOTES[shell] or character in DOUBLE_QUOTES[shell]:
+            ends_word = shell == "powershell" and self.word is None  # there, 'a'b is two words, but a'b' is one
+            if character in SINGLE_QUOTES[shell]:
+                self.single_quotes()
+            else:
+                self.position += 1
+                self.double_quotes()
+            if ends_word:
+                self.end_word()
         elif character == "`" and shell == "bash":
             self.backticks()
         elif character == "$" and shell != "cmd":
@@ -754,6 +772,7 @@ def main() -> int:
     except Exception as error:  # Any other exit code than 2 can let the call through.
         reason = f"the guard could not read the tool call ({error})"
     timer.cancel()
+    faulthandler.cancel_dump_traceback_later()
     if reason:
         deny(reason)
         return 2
