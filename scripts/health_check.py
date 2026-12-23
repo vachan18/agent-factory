@@ -228,7 +228,7 @@ SECTIONS = (
     ("Documents", check_documents, ""),
     ("Traceability", check_traceability, f"no {REQUIREMENTS}, {SPEC} or {THREAT_MODEL}"),
     ("References", check_references, "no Markdown documents"),
-    ("Guard hook", check_guard, "not installed"),
+    ("Guard hook", check_guard, "not installed for Claude Code"),
 )
 ALL_AREAS = tuple(title for title, _, _ in SECTIONS)
 REQUIRABLE = {

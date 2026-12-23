@@ -3,8 +3,8 @@
 
 With the record adopt.py writes (.agent-factory.json), each file is compared three ways: the
 project's copy, the hash recorded when it was copied, and the factory's current file. Without a
-record, known adoption paths are compared with the factory directly. The hook's settings file is not compared:
-health_check.py reports what it misses. Reads only.
+record, known adoption paths are compared with the factory directly. .claude/settings.json is not
+compared: health_check.py reports what it misses. Reads only.
 Exit code 0 means nothing needs action, 1 means something does, 2 means a usage error.
 """
 
@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 
 from adopt import (
     AGENT_INSTRUCTIONS,
+    COPILOT_HOOK,
     FACTORY_ROOT,
     HOOK_GUARD,
     INSTRUCTION_BUNDLE,
@@ -44,6 +45,9 @@ EXPLANATIONS = {
 # Where each instruction file comes from now. A record may name an older source: before 0.5.0,
 # AGENTS.md and CLAUDE.md were copied from the factory root instead of instructions/.
 INSTRUCTION_SOURCES = {destination: source for source, destination in (*INSTRUCTION_BUNDLE, *AGENT_INSTRUCTIONS.values())}
+
+# Destination and source of each hook file that is compared.
+HOOK_SOURCES = {destination: source for source, destination in (HOOK_GUARD, *COPILOT_HOOK)}
 
 
 def hash_or_none(path: Path) -> str | None:
@@ -107,20 +111,22 @@ def compare_known_paths(target: Path) -> list[Result]:
     return results
 
 
-def guard_entry(record: dict | None) -> dict | None:
-    """The record's entry for the guard hook. load_record() does not check entries under "hooks"."""
-    entry = (record or {}).get("hooks", {}).get(HOOK_GUARD[1])
-    return entry if isinstance(entry, dict) else None
+def hook_entries(record: dict | None) -> dict[str, dict]:
+    """The record's entries for compared hook files. load_record() does not check entries under "hooks"."""
+    hooks = (record or {}).get("hooks", {})
+    return {destination: hooks[destination] for destination in HOOK_SOURCES if isinstance(hooks.get(destination), dict)}
 
 
 def compare(target: Path, record: dict | None) -> list[Result]:
-    """Compare everything the project copied: skills, instructions and the guard hook."""
+    """Compare everything the project copied: skills, instructions and the guard hooks."""
     results = compare_known_paths(target) if record is None else compare_recorded(target, record["files"])
-    source, destination = HOOK_GUARD
-    entry = guard_entry(record)
-    if entry is not None or (target / destination).is_file():
-        results += compare_recorded(target, {destination: {**(entry or {}), "source": source}})
-    return results
+    entries = hook_entries(record)
+    hooks = {
+        destination: {**entries.get(destination, {}), "source": source}
+        for destination, source in HOOK_SOURCES.items()
+        if destination in entries or (target / destination).is_file()
+    }
+    return results + compare_recorded(target, hooks)
 
 
 def main(argv: list[str] | None = None) -> int:

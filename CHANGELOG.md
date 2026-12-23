@@ -7,6 +7,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Added
 
 - `examples/agents/README.md` has an "Enforce the limits" section: what the tool list, deny rules, the guard hook, a worktree and Claude Code's sandbox each stop and do not stop, with sandbox settings to copy. The `subagent` template links to it and says that a worktree is not a sandbox.
+- `check_updates.py`, `update_adopted.py` and `health_check.py` now compare the Copilot guard hook, `guard.py` and `copilot-guard.json` in `.github/hooks/`. You still copy it by hand; run `update_adopted.py --apply` once afterwards to record it, so later versions can tell an outdated copy from one you edited. Outdated copies can be updated and rolled back, and edited ones are always kept. If you already have a copy that differs from the factory's, it now shows as `DIFFERS`, and `check_updates.py` exits with 1 until you merge it or mark it with `--keep-local`.
 
 ### Changed
 

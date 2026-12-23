@@ -25,7 +25,7 @@ These rules match the guard's rules, but they don't replace it. Claude Code's do
 
 ## Install for Claude Code
 
-From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the deny rules and `hooks` block to merge by hand. Later, `check_updates.py` reports when your `guard.py` is out of date, and `update_adopted.py` replaces it if you have not edited it. If you have, it is kept and you merge by hand. Neither changes `.claude/settings.json`; `health_check.py` reports tools and deny rules it misses. A Copilot copy in `.github/hooks/` is not checked. Then do steps 3 and 4.
+From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the deny rules and `hooks` block to merge by hand. Later, `check_updates.py` reports when your `guard.py` is out of date, and `update_adopted.py` replaces it if you have not edited it. If you have, it is kept and you merge by hand. Neither changes `.claude/settings.json`; `health_check.py` reports tools and deny rules it misses. Then do steps 3 and 4.
 
 By hand:
 
@@ -40,6 +40,9 @@ The hook entry sets `"onFailure": "block"`. Without it, a hook that cannot run a
 
 1. Copy `guard.py` and [`copilot-guard.json`](copilot-guard.json) to `.github/hooks/` in your project.
 2. Check that `python3` (Linux and macOS) or `python` (Windows) runs. Copilot's cloud agent uses only the `bash` command.
+3. From the same Agent Factory version, run `python scripts/update_adopted.py <project>` to preview, then again with `--apply`. This records both files in `.agent-factory.json`, along with any other Agent Factory files it finds. It also updates outdated copies, so read the preview first.
+
+Later, `check_updates.py` reports when either file is out of date, and `update_adopted.py` replaces the ones you have not edited, with a backup and rollback. Files you edited are kept. Without step 3, a file that no longer matches the factory shows as `DIFFERS`, because the tools cannot tell an old copy from your edits; merge it by hand. `health_check.py` reports outdated files too, but it does not check that Copilot runs the hook.
 
 Copilot CLI also reads `.claude/settings.json`, so in a project that installs both, Copilot CLI may run the guard twice. Both runs reach the same decision, but the Claude Code command finds the script through `CLAUDE_PROJECT_DIR`, or the current directory when that is not set. On Windows, PowerShell can turn the guard's exit code 2 into 1; Copilot's documentation says any non-zero exit from a `preToolUse` hook denies the call. Do not add `; exit $LASTEXITCODE` to the command: when `python` is not found, it exits 0 and lets the call through. The combination of both configs has not been tested; run the checks under "Test it" in Copilot CLI too.
 
