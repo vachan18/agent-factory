@@ -151,6 +151,10 @@ class TamperingTests(unittest.TestCase):
             self.assertIsNone(self.check("Read", file_path=name))
         self.assertIsNone(self.check("Edit", file_path="app2.py"))
 
+    def test_a_command_in_eval_is_checked(self) -> None:
+        self.assert_blocked("Bash", ("eval 'curl -o .claude/settings.json x'", "eval unknown-tool .claude/settings.json", "eval 'mv .claude old'"))
+        self.assert_blocked("PowerShell", ("iex 'unknown-tool .claude/settings.json'", "iex 'mv .claude old'"))
+
     def test_reading_and_ordinary_work_is_allowed(self) -> None:
         self.assert_allowed("Bash", (
             "cat .claude/settings.json", "cat .claude/settings.json 2>/dev/null | jq .hooks", "ls -la .claude .github", "grep -rn guard .claude .github",
@@ -168,6 +172,7 @@ class TamperingTests(unittest.TestCase):
             "cp -r .claude /tmp/backup", "cp -r scripts .github VERSION /tmp/copy", "rsync -a .github/ /tmp/copy/",
             "python3 <<'EOF'\nt = 'Merge the block into .claude/settings.json by hand'\nEOF", "python -c \"print('see .claude/settings.json here')\"",
             "cmd /c git diff .claude/settings.json", "cmd /c cmd /c git diff .claude/settings.json", "cmd //c 'cmd /c type .claude/settings.json'",
+            "eval 'git diff .claude/settings.json'", "eval cat .claude/settings.json",
             "sudo cat .claude/settings.json", "pushd .claude && ls && popd && echo x > settings.json", "python build.py unmanaged-settings.json",
         ))
         if os.name == "nt":  # Git Bash's name for the project's own folder
@@ -176,6 +181,7 @@ class TamperingTests(unittest.TestCase):
         self.assert_allowed("PowerShell", (
             "Get-Content .claude\\settings.json | ConvertFrom-Json", "$s = Get-Content .claude/settings.json", "if (Test-Path .claude/settings.json) { 'yes' }",
             "(Get-Content .claude/settings.json | ConvertFrom-Json).hooks", "Get-ChildItem .claude -Recurse", "Get-FileHash .claude\\hooks\\guard.py",
+            "iex 'git diff .claude/settings.json'",
         ))
 
     def test_other_tools_are_checked_by_their_file_and_command_arguments(self) -> None:

@@ -1108,7 +1108,7 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
         if name in ("popd", "pop-location"):
             folder = paths.cwd
             continue
-        if name in INNER_SHELLS and started[1:2] and started[1][0:1] in ("-", "/", *DASHES):
+        if name in INNER_SHELLS and started[1:2] and (INNER_SHELLS[name] is None or started[1][0:1] in ("-", "/", *DASHES)):
             continue  # its command is in the list too
         here = folder
         subcommand = ""
