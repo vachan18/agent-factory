@@ -20,7 +20,7 @@ There is no guaranteed response time.
 Report these privately:
 
 - A script in `scripts/` that writes, replaces or deletes files outside the target project or its chosen output folder, or runs code from the project's files.
-- A command or file path that the [example guard hook](examples/hooks/README.md) says it blocks, but lets through.
+- A command, file path or secret that the [example guard hook](examples/hooks/README.md) says it blocks or hides, but lets through.
 - A skill, template or plugin hook that leads an agent to expose secrets or skip an approval.
 - A problem in the CI workflow that could change what is released.
 

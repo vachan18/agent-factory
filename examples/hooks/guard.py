@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Example pre-tool-use guard for Claude Code and GitHub Copilot.
+"""Example guard hook for Claude Code and GitHub Copilot.
 
-Reads one tool call as JSON on stdin and exits 2 (block), with a reason on stderr and as JSON on stdout, when the call:
+Before a tool call, it reads the call as JSON on stdin and exits 2 (block), with a reason on stderr and as JSON on
+stdout, when the call:
 - runs a destructive shell command (recursive delete, including PowerShell's and cmd's; force push,
   including a +refspec; deleting remote branches; hard reset; forced clean; forced branch delete; deleting Docker Compose
   volumes);
-- reads, writes or names a secret file (.env, *.env, *.pem, *.key, SSH private keys, AWS
-  credentials), or names a file pattern (glob) that can match one;
-- changes the hook configuration that runs this guard, with a file tool or a shell command.
+- reads, writes or names a secret file (.env, private keys, the logins that tools save, and the project's own list in
+  guard-paths.txt), or names a file pattern (glob) that can match one;
+- writes a secret, such as a token or a private key, or holds one in a command;
+- skips the git hooks, or changes them or the hook configuration that runs this guard.
 Exits 0 to let the call continue. A call it cannot parse, or cannot check in time, is blocked.
+
+After a tool call, it prints the tool's output with the secrets hidden, when it holds any. Here it cannot block: if it
+fails, the model sees the original output.
 
 Both agents treat exit code 2 from a pre-tool-use hook as "deny". Claude Code shows the model the reason
 on stderr, Copilot the one in the JSON.
@@ -1028,12 +1033,12 @@ def check_error(call: dict) -> str | None:
     return None
 
 
-def warn(message: str) -> None:
+def warn(reason: str) -> None:
     """Tell the model something about a call that has run: Claude Code shows it stderr, Copilot stdout."""
-    if not message.endswith("."):
-        message = f"The guard could not check the output of this call for secrets: {message}. Do not repeat any secret in it."
+    if not reason.endswith("."):
+        reason = f"The guard could not check the output of this call for secrets: {reason}. Do not repeat any secret in it."
     for stream in (sys.stderr, sys.stdout):
-        stream.buffer.write(f"{message}\n".encode("utf-8", "replace"))
+        stream.buffer.write(f"{reason}\n".encode("utf-8", "replace"))
         stream.flush()
 
 

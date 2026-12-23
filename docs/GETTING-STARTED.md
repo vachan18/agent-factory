@@ -42,10 +42,11 @@ These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did 
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, requirements still holding template text, non-functional requirements without a target, threats without a control or owner, and IDs it could not check because they are not in a table |
 | [`scripts/drift_check.py`](../scripts/drift_check.py) | A check that reports documents that link to missing files, or name files that git history shows were deleted or renamed |
 | [`scripts/health_check.py`](../scripts/health_check.py) | One report on your project's setup: copied files, instructions, skills, documents, traceability, outdated file references and the guard hook |
-| [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, and changes to the hooks themselves, and sandbox settings that make the operating system enforce the limits |
+| [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, secrets in what the agent writes, and changes to the hooks themselves, hide secrets in tool output, and sandbox settings that make the operating system enforce the limits |
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: an implementer, a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
 | [`examples/ci/`](../examples/ci/) | An example GitHub workflow that fails a pull request when the project's Agent Factory setup breaks the rules you pick |
+| [`examples/secrets/`](../examples/secrets/) | An example git hook and GitHub workflow that look for passwords, tokens and keys in commits with Gitleaks |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)
@@ -90,7 +91,7 @@ What lands in your project:
 - The skills you chose. Claude Code skills go to `.claude/skills/`, and Copilot skills go to `.agents/skills/`.
 - `docs/` and `templates/` reference copies that the instructions point to.
 - `requirements.md` at the project root, ready to fill in.
-- With `--hooks`, the [example guard hook](../examples/hooks/). For Claude Code, it is in `.claude/hooks/guard.py` and its config in `.claude/settings.json`, which also has deny rules for secret files and the hook config. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it. `check_updates.py` reports when a newer `guard.py` is available. For Copilot, the guard and its config go in `.github/hooks/`. [Trust the project folder](../examples/hooks/README.md#install-for-github-copilot) in Copilot CLI; it skips the hook in a folder that is not trusted.
+- With `--hooks`, the [example guard hook](../examples/hooks/). For Claude Code, it is in `.claude/hooks/guard.py` and its config in `.claude/settings.json`, which also has deny rules for secret files and the hook config. If you already have that settings file, it is not changed; the tool prints the block to add. Read the hook's README before relying on it. To protect more files in your project, list them in [`guard-paths.txt`](../examples/hooks/README.md#secret-files). `check_updates.py` reports when a newer `guard.py` is available. For Copilot, the guard and its config go in `.github/hooks/`. [Trust the project folder](../examples/hooks/README.md#install-for-github-copilot) in Copilot CLI; it skips the hook in a folder that is not trusted.
 - With `--rules` and rule names, such as `--rules testing ci-workflows`, the [example path-scoped rules](../examples/rules/) in `.claude/rules/`. Claude Code loads each one only when it works on a matching file. Change their `paths` to match your project. They are not recorded in `.agent-factory.json`.
 - `.agent-factory.json`, a record of the skills, instructions and hook files copied and the factory version. Commit it: `check_updates.py` uses it later to tell you which copies are out of date.
 
@@ -189,7 +190,7 @@ Agent Factory has a few extras for Claude Code. Some are enforced by Claude Code
 | Skills | Workflows Claude loads when a task matches | `--agent claude-code --skills <names>`, into `.claude/skills/`. Or install all of them as a [plugin](#install-the-skills-as-a-plugin) | No, guidance. Optional fields such as `allowed-tools` are described in the [skills README](../.agents/skills/README.md#frontmatter-fields) |
 | [Path-scoped rules](../examples/rules/) | Instructions loaded only when Claude works on matching files, such as tests or CI workflows | `--rules <names>`, into `.claude/rules/`. Change their `paths` to fit your project | No, guidance |
 | [Subagents](../examples/agents/) | Separate agents with their own context and tools, such as a read-only reviewer | Copy an example to `.claude/agents/`, or design your own with `--templates subagent` | The `tools` list is enforced; the prompt is not |
-| [Guard hook and deny rules](../examples/hooks/) | Blocks destructive commands, secret files and changes to the hook config | `--agent claude-code --hooks` | Yes, within the limits in its README |
+| [Guard hook and deny rules](../examples/hooks/) | Blocks destructive commands, secret files, writing secrets, and changes to the hook config. Hides secrets in tool output | `--agent claude-code --hooks` | Yes, within the limits in its README |
 
 For Copilot, use `--agent copilot`: it installs the instructions, skills and guard hook. The path-scoped rules and subagents here are made for Claude Code.
 
