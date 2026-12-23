@@ -997,7 +997,10 @@ class HookPaths:
         """The normalized full path of a path, as seen from a folder that is one."""
         path = path.replace("\\", "/")
         if path.startswith("~"):
-            path = os.path.expanduser(path).replace("\\", "/")
+            try:
+                path = os.path.expanduser(path).replace("\\", "/")
+            except ValueError:
+                pass  # on Linux and macOS, a user name with a character that no name can have
         if os.name == "nt":
             path = re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:", path)  # Git Bash's /c/folder
         absolute = path.startswith("/") or re.match(r"[a-zA-Z]:", path)

@@ -155,6 +155,12 @@ class TamperingTests(unittest.TestCase):
         self.assert_blocked("Bash", ("eval 'curl -o .claude/settings.json x'", "eval unknown-tool .claude/settings.json", "eval 'mv .claude old'"))
         self.assert_blocked("PowerShell", ("iex 'unknown-tool .claude/settings.json'", "iex 'mv .claude old'"))
 
+    def test_a_home_folder_that_cannot_be_looked_up_does_not_stop_the_check(self) -> None:
+        # On Linux and macOS, os.path.expanduser raises this for "~\0".
+        with unittest.mock.patch("os.path.expanduser", side_effect=ValueError("embedded null byte")):
+            self.assert_allowed("Bash", ("ls ~\0",))
+            self.assert_blocked("Bash", ("unknown-tool ~\0 .claude/settings.json",))
+
     def test_reading_and_ordinary_work_is_allowed(self) -> None:
         self.assert_allowed("Bash", (
             "cat .claude/settings.json", "cat .claude/settings.json 2>/dev/null | jq .hooks", "ls -la .claude .github", "grep -rn guard .claude .github",
