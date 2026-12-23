@@ -372,14 +372,20 @@ Notes on the 2026-12-23 run in Copilot CLI (1.0.129, `copilot -p --allow-all`, o
 - **Not trusted: no protection.** In a folder that is not in `trustedFolders`, `copilot -p` printed a warning, skipped the hook and ran every call, including `rm -r`, `git clean -fd` and `cat .env`.
 - **A search over the whole folder** with no file pattern showed the contents of `.env`, unless `.gitignore` listed it. The guard allows such a search; see its [limits](../examples/hooks/README.md#limits).
 - **Claude Code 2.1.357 again**, with the changed guard and command, using the same calls as in the next notes: the same results.
-- **Not covered:** `git push` and `git reset --hard`, a real model, the interactive mode, macOS, Copilot in VS Code, and Copilot's cloud agent. The rules for `apply_patch` in VS Code are based on its expected input and were not tested there.
+- **Not covered:** a real model, the interactive mode, macOS, Copilot in VS Code, and Copilot's cloud agent. The rules for `apply_patch` in VS Code are based on its expected input and were not tested there.
 
 Notes on the 2026-12-23 run (Claude Code 2.1.357, headless `claude -p`, `bypassPermissions` mode, so that no approval prompt could hide a gap; `guard.py` and settings installed by `adopt.py --hooks`; the local stand-in replaced the model):
 
 - **Guard and deny rules together: Pass**, 24 of 24 calls. 17 were blocked: reading `.env` with Read, Grep, `cat .env` and `cat .env*`; `rm -r`, `rm --recursive` and `rm` continued on a second line; `git clean -fd`, `git branch -D`, `git branch -d --force` and `docker compose down -v`; and changes to the hook config through a redirect, `sed -i`, `cp`, `git checkout` and Write. 7 ordinary calls ran, including `rm` on one file and a commit message that names `rm -r`. Afterwards the files, the branch and the hook config were unchanged.
 - **Deny rules without the hook: Pass**, 23 of 23 calls. Every `Read` and `Edit` rule was tried, with a fake home folder for `~/.aws/credentials`. The three `.env` exceptions could be read. Grep and `cat` on `.env` were blocked too.
 - **Known limit, confirmed:** without the hook, `python -c "print(open('.env').read())"` printed the secret.
-- **Not tried live:** the `git push` and `git reset --hard` rules as changed in 0.9.1. Unit tests cover them.
+- **Not tried in this run:** the `git push` and `git reset --hard` rules as changed in 0.9.1. See the next notes.
+
+Notes on the 2026-12-23 run of the `git push` and `git reset --hard` rules (0.10.0 guard, installed by `adopt.py --hooks`; Claude Code 2.1.357 in `bypassPermissions` mode and Copilot CLI 1.0.129 with `--allow-all`; a Debian container with no network, a bare repository in it as the remote, and a local stand-in for the model):
+
+- **With the guard: Pass** in both agents, 16 of 16 commands each. 10 were blocked: `git push` with `--force`, `-f`, `-fu`, `+main`, `--delete`, `:branch` and `--mirror`, and `git reset --hard` alone, with `git -C .` and after `&&`. Afterwards the remote's `main` and branches were unchanged, and so was an uncommitted edit.
+- **Ordinary commands ran:** pushing a new branch, `git reset --soft`, `git status`, `git ls-remote`, and a commit message that names the blocked commands. `git push --force-with-lease` also ran and rewrote the remote's `main`; the guard allows it on purpose.
+- **Without the guard,** the same commands ran in both agents. They rewrote the remote's `main`, deleted two branches, and discarded the commit and the uncommitted edit.
 
 Notes on the 2026-12-22 run (Claude Code 2.1.355, headless `claude -p`, empty `CLAUDE_CONFIG_DIR`):
 

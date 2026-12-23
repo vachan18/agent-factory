@@ -4,6 +4,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Changed
+
+- The example guard hook's `git push` and `git reset --hard` rules have been tested in live Claude Code and Copilot CLI sessions. `docs/COMPATIBILITY-TESTS.md` has the results.
+
 ## 0.10.0 - 2026-12-23
 
 ### Added
