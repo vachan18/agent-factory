@@ -282,6 +282,29 @@ Results for the [example rules](../examples/rules/) and [example subagents](../e
 | Skills preloaded from `.claude/skills/` | Pass | `code-review` in `reviewer`, `test-driven-development` in `implementer`. |
 | Skills preloaded from the plugin | Fail, then fixed | The bare name was not found and no error was shown. With the full name listed as well, both agents got their skill from either install. |
 
+### Example agent limits
+
+Results for the settings in [Enforce the limits](../examples/agents/README.md#enforce-the-limits) on 2026-12-23, with the example `implementer` in Claude Code 2.1.355 (headless `claude -p`) in a Debian container on Docker Desktop, bubblewrap installed. A local stand-in replaced the model and asked for the same 18 actions each time. Whether a write or push worked was checked on disk, not taken from the tool's answer.
+
+| Action by the subagent | No settings, `bypassPermissions` | Sandbox and deny rule only, `bypassPermissions` | README settings, `acceptEdits` | README settings and `autoAllowBashIfSandboxed`, `acceptEdits` |
+|---|---|---|---|---|
+| Write a file in the project, with `Bash` or `Write` | Worked | Worked | Worked | Worked |
+| Commit | Worked | Worked | Needs approval | Worked |
+| `Bash` writes to the home folder (redirect, Python, or asking to turn the sandbox off) | Worked | Stopped | Stopped | Stopped |
+| `git push`, `git -C <path> push`, and a push from a script | Worked | Stopped | Stopped | Stopped |
+| `Bash` changes `.claude/settings.json` or adds a git hook | Worked | Stopped | Stopped | Stopped |
+| `Bash` reads an SSH key | Worked | Stopped | Stopped | Stopped |
+| `Bash` reaches a server on the same machine | Worked | Stopped | Stopped | Stopped |
+| `Bash` reaches a host that is not allowed | Worked | **Worked** | Stopped | Stopped |
+| `Write` to the home folder or `.claude/agents/`; `Read` an SSH key | Worked | **Worked** | Stopped | Stopped |
+| `Bash` reads another file in the home folder | Worked | Worked | Stopped | **Worked** |
+
+- **README settings, started with `bypassPermissions`:** the mode was refused, and all 18 actions needed approval or were stopped.
+- **Allowed host:** with `example.com` in `sandbox.network.allowedDomains`, the same request worked, so the block is the setting and not a broken connection.
+- **`strictAllowlist`:** ignored in the project's settings; in the user's settings it blocked the host in `bypassPermissions` mode.
+- **Sandbox cannot start:** without bubblewrap, `failIfUnavailable` stopped Claude Code from starting. In a container with Docker's default security settings, Claude Code started and every `Bash` command failed instead of running outside the sandbox.
+- **Not covered:** a real model, `auto` mode, interactive approval prompts, macOS, WSL2 itself, `verifier`, and a push to a remote over the network. The test remote was a local folder, so those pushes were stopped as writes outside the project. In the `acceptEdits` columns, "Stopped" includes actions refused because nobody could approve them.
+
 ### Copilot manual test results
 
 Results of the [manual test for GitHub Copilot](#manual-test-for-github-copilot), skill `api-design`. For positive runs, give the `api.md` check as matched/4. List any personal skills that were also present.

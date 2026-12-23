@@ -10,6 +10,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Fixed
 
+- The settings in "Enforce the limits" in `examples/agents/README.md` now include `disableBypassPermissionsMode`. Without it, an agent started in `bypassPermissions` mode could write to your home folder, read SSH keys and reach any host. **If you copied the earlier settings, add it.** The settings have now been tested with the example `implementer`; `docs/COMPATIBILITY-TESTS.md` has the results.
 - `drift_check.py` and `health_check.py` no longer report that `docs/AI-SDLC.md` and `docs/ARTIFACT-MATRIX.md` name a stage document, such as `context-map.md`, that your project deleted. With the `standard` profile, this failed the build. Your own documents that name a deleted file are still reported.
 
 ## 0.9.1 - 2026-12-23
