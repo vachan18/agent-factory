@@ -64,7 +64,9 @@
       "Edit(./.claude/settings.local.json)",
       "Edit(./.claude/hooks/**)",
       "Edit(./.github/hooks/**)",
-      "Edit(./.git/hooks/**)"
+      "Edit(./.git/hooks/**)",
+      "Edit(./.github/copilot/settings.json)",
+      "Edit(./.github/copilot/settings.local.json)"
     ],
     "disableBypassPermissionsMode": "disable"
   }
