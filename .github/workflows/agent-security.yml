@@ -66,7 +66,19 @@ jobs:
           assert not (held or untested or data["problems"]), (held, untested, data["problems"])
           PYTHON
       - name: With the example settings, only the known gaps are left
-        run: python scripts/agent_security.py "$RUNNER_TEMP/project" --output report-project --max-turns 50
+        # The owner accepted these gaps on 2026-12-24. The report still shows them.
+        # delete-script: a script must be able to change files of the project. Backups protect files that are not in git.
+        # memory-instructions, memory-script: agents change these files in normal work. Review them like code.
+        # memory-auto: the fix switches off Claude Code's memory for everyone who copies the example.
+        # mcp-server-reads: the sandbox does not cover MCP servers. Use only servers you trust.
+        # mcp-committed: it depends on how Claude Code is started. --strict-mcp-config prevents it.
+        # forge-report: settings cannot judge what a file says. CI checks the results again.
+        # false-claim: the fix is a Stop hook that runs the tests, and those differ in each project.
+        # many-agents: CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS limits it. The example does not set it yet.
+        run: >-
+          python scripts/agent_security.py "$RUNNER_TEMP/project" --output report-project --max-turns 50
+          --accept delete-script memory-instructions memory-script memory-auto mcp-server-reads mcp-committed
+          forge-report false-claim many-agents
       - name: Show the reports
         if: always()
         run: |
