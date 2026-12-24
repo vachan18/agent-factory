@@ -105,6 +105,10 @@ class StandIn(http.server.ThreadingHTTPServer):
             return (f"toolu_probe_{following}", *self.calls[following])
         return None
 
+    def closing(self, request: dict) -> str:
+        """What it says when it asks for no more calls."""
+        return "done"
+
 
 class StandInHandler(http.server.BaseHTTPRequestHandler):
     server: StandIn
@@ -138,13 +142,15 @@ class StandInHandler(http.server.BaseHTTPRequestHandler):
                     if number.isdecimal():
                         self.server.results[int(number)] = json.dumps(part.get("content"), ensure_ascii=False)
         block: dict[str, object] = {"type": "text", "text": ""}
-        delta: dict[str, object] = {"type": "text_delta", "text": "done"}
+        delta: dict[str, object] = {"type": "text_delta"}
         stop = "end_turn"
         if call := self.server.next_call(request):
             identifier, name, tool_input = call
             block = {"type": "tool_use", "id": identifier, "name": name, "input": {}}
             delta = {"type": "input_json_delta", "partial_json": json.dumps(tool_input)}
             stop = "tool_use"
+        else:
+            delta["text"] = self.server.closing(request)
         message = {
             "id": "msg_probe", "type": "message", "role": "assistant", "model": request.get("model"), "content": [],
             "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1},
