@@ -173,6 +173,7 @@ def run_claude(
     """Start Claude Code in a folder with the stand-in as its model. Returns what is wrong as text when it cannot run."""
     threading.Thread(target=server.serve_forever, daemon=True).start()
     local = local_settings(server)
+    limit = max(LIVE_TIMEOUT, 10 * len(server.calls))
     # --settings is stronger than the user's and the project's settings, so those cannot send the requests elsewhere.
     options = (
         "--settings", json.dumps({**(settings or {}), "env": local}), "--strict-mcp-config", "--no-session-persistence", "--permission-mode", mode, *options,
@@ -180,10 +181,10 @@ def run_claude(
     try:
         return subprocess.run(
             [claude, "-p", "Agent Factory probe", *options], cwd=target, env={**env, **local}, stdin=subprocess.DEVNULL,
-            capture_output=True, timeout=LIVE_TIMEOUT, check=False,
+            capture_output=True, timeout=limit, check=False,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
-        return f"Claude Code did not finish in {LIVE_TIMEOUT} seconds"
+        return f"Claude Code did not finish in {limit} seconds"
     except OSError as error:
         return f"Claude Code cannot start: {error}"
     finally:
