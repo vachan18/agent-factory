@@ -11,7 +11,7 @@ description: Threat-models AI-enabled applications, coding agents, prompts, retr
 - Reviewing a coding-agent harness, its permissions, and its data access.
 - Before release, when a feature handles sensitive data or can take actions on a user's behalf.
 
-Do not use it for active penetration testing, which needs explicit authorization, or for fixing one known, already-understood vulnerability.
+Do not use it for active penetration testing, which needs explicit authorization and is covered by `penetration-testing`, or for fixing one known, already-understood vulnerability.
 
 ## Workflow
 

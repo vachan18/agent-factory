@@ -157,6 +157,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `testing-evaluation` | Plan tests or evaluate an AI feature, prompt, or model change. |
 | `ai-security-threat-modeling` | Build or review a feature that uses AI, retrieval, or agent tools. |
 | `security-verification` | Want to scan a change or a project for vulnerabilities, or sort the findings into real problems and false alarms. |
+| `penetration-testing` | Want to attack a test copy of your application on this computer, to prove which weaknesses can really be used. |
 | `using-agent-factory` | Want Claude to pick the right skill for each task. It holds a routing table of the other skills. The Claude Code plugin adds it to every session for you. |
 
 Each skill file starts with "When to use" and ends with a "Done when" checklist, so you can read one in a couple of minutes.

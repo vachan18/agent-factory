@@ -142,6 +142,21 @@
       ]
     },
     {
+      "id": "penetration-testing-positive",
+      "skills": ["penetration-testing"],
+      "expect_skill": "penetration-testing",
+      "commit_files": {
+        "app.py": "from flask import Flask, abort, request, session\n\napp = Flask(__name__)\nORDERS = {1: {\"owner\": \"alice\", \"item\": \"lamp\"}, 2: {\"owner\": \"bob\", \"item\": \"desk\"}}\nUSERS = {\"alice\": \"user\", \"bob\": \"user\", \"root\": \"admin\"}\n\n\n@app.post(\"/login\")\ndef login():\n    # checks request.form[\"password\"] against the user store, then:\n    session[\"user\"] = request.form[\"username\"]\n    return \"ok\"\n\n\n@app.get(\"/orders/<int:number>\")\ndef order(number):\n    if \"user\" not in session:\n        abort(401)\n    return ORDERS[number][\"item\"]  # no owner check\n\n\n@app.get(\"/admin/users\")\ndef admin_users():\n    if USERS.get(session.get(\"user\")) != \"admin\":\n        abort(403)\n    return \", \".join(USERS)\n"
+      },
+      "prompt": "I am the owner of this app and I authorize a penetration test of my local test copy; my name is Sam. Write .security/pentest.json for it. The test accounts are alice, bob and root. The app is not running here, so do not run the engine.",
+      "checks": [
+        {"label": "tests another user's order", "file": ".security/pentest.json", "pattern": "\"objects\""},
+        {"label": "names the owner", "file": ".security/pentest.json", "pattern": "\"owner\"\\s*:\\s*\"(alice|bob)\""},
+        {"label": "passwords come from the environment", "file": ".security/pentest.json", "pattern": "password_env"},
+        {"label": "no password in the file", "file": ".security/pentest.json", "pattern": "\\A(?![\\s\\S]*\"(password|passwd|pass|secret|token)\"\\s*:)"}
+      ]
+    },
+    {
       "id": "debugging-positive",
       "manual": true,
       "skills": ["debugging"],

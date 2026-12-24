@@ -25,6 +25,7 @@ Skills in this library:
 - `testing-evaluation`
 - `ai-security-threat-modeling`
 - `security-verification`
+- `penetration-testing`
 - `pr-ticket-quality`
 - `api-design`
 - `database-design`
