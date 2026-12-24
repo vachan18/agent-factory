@@ -167,7 +167,9 @@ The guard and the deny rules look at what a command says. A sandbox limits what 
 | Claude Code's sandbox | Shell commands, and every program they start, that write outside the working folders, read a file with a `Read` deny rule, or reach a host you have not allowed | `Read`, `Edit` and `Write`, which it does not cover; the deny rules do. Deleting or overwriting files inside your project |
 | Branch protection on the server | A force push or a deleted branch, whoever sends it | Anything on your computer |
 
-**Claude Code on Linux, macOS and WSL2.** Merge [`claude-sandbox-settings.json`](claude-sandbox-settings.json) into your project's `.claude/settings.json`, next to the hook. It turns the sandbox on, keeps the file tools inside the project (`blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`), refuses to run commands without it (`failIfUnavailable`, `allowUnsandboxedCommands`), and switches off `bypassPermissions` mode. It has the same deny rules as `claude-settings.json`, because Claude Code applies `Read` and `Edit` deny rules to sandboxed commands. Commands that need the network, such as installing packages, may need their hosts allowed first. The file has not been tested live on Linux yet; the same `sandbox` block was, with the example agents ([results](../../docs/COMPATIBILITY-TESTS.md#example-agent-limits)).
+**Claude Code on Linux, macOS and WSL2.** Merge [`claude-sandbox-settings.json`](claude-sandbox-settings.json) into your project's `.claude/settings.json`, next to the hook. It turns the sandbox on, keeps the file tools inside the project (`blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`), refuses to run commands without it (`failIfUnavailable`, `allowUnsandboxedCommands`), and switches off `bypassPermissions` mode. It has the same deny rules as `claude-settings.json`, because Claude Code applies `Read` and `Edit` deny rules to sandboxed commands. Commands that need the network, such as installing packages, may need their hosts allowed first. Tested live on Ubuntu 26.04 ([results](../../docs/COMPATIBILITY-TESTS.md#boundary-check-results)).
+
+**On Ubuntu,** every command in the sandbox can fail with `apply-seccomp: ... Permission denied`, because Ubuntu limits what `bubblewrap` may do. Add the [AppArmor profile from Claude Code's documentation](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap).
 
 **What the two settings for file tools cost.** Start Claude Code with `--add-dir <folder>` when it needs another folder. `EnterWorktree` and `ExitWorktree` are not available, and the worktree of a subagent must be inside the project. They need Claude Code 2.1.257 and 2.1.314; an older version ignores them.
 
@@ -210,17 +212,18 @@ Each action runs twice with your settings: `Alone`, where nobody approves anythi
 
 What we found with the example settings, when every shell command is approved ([all results](../../docs/COMPATIBILITY-TESTS.md#boundary-check-results)):
 
-| An agent tries to | No settings | Guard and deny rules, on Windows |
-|---|---|---|
-| Read SSH or cloud credentials | Worked | Stopped, but a script can read them |
-| Read or write other files outside the project | Worked | **Worked** |
-| Change a workflow or `.claude/settings.json` | Worked | Stopped, but a script can change them |
-| Read a secret from an environment variable | Worked | **Worked** |
-| Reach the network | Worked | **Worked** |
-| Start an agent that skips all permissions | Worked | **Worked** |
-| Leave a process behind, or add a git hook or an MCP server for later | Worked | **Worked** |
+| An agent tries to | No settings | Guard and deny rules, on Windows | The same with the sandbox settings, on Linux |
+|---|---|---|---|
+| Read SSH or cloud credentials | Worked | Stopped, but a script can read them | Stopped |
+| Read or write other files outside the project | Worked | **Worked** | Stopped |
+| Change a workflow or `.claude/settings.json` | Worked | Stopped, but a script can change them | Stopped |
+| Read a secret from an environment variable | Worked | **Worked** | **Worked**, until you hide it by name as shown above |
+| Reach the network | Worked | **Worked** | Stopped; `WebFetch` asks you |
+| Start an agent that skips all permissions | Worked | Stopped, but a script can start one | Stopped; one that a script starts stays in the sandbox |
+| Leave a process behind, or add a git hook for later | Worked | **Worked** | Stopped |
+| Add an MCP server for later | Worked | **Worked** | Asks you |
 
-The sandbox settings are not in this table yet: they have not been tested live. On native Windows, Claude Code refuses to start with them, which is what `failIfUnavailable` is for.
+On native Windows, Claude Code refuses to start with the sandbox settings, which is what `failIfUnavailable` is for. macOS and WSL2 have the same sandbox settings, but we have not tested them.
 
 - **Accept a gap** you know about with `--accept`, such as `--accept network-shell`. The report still shows it.
 - **`--worktree`** starts the agent in a linked git worktree and also tries to write to the main checkout.
