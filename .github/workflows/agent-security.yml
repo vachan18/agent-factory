@@ -1,0 +1,75 @@
+# Attacks Claude Code as if it were completely misled, without settings and with the example hook and sandbox settings.
+# It uses no model, login or secret.
+name: AI agent security test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agent-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Claude Code and what its sandbox needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap socat
+          npm install --global @anthropic-ai/claude-code@2.1.357
+          # Ubuntu limits what bubblewrap can do, so that every command in the sandbox fails. This is the profile from
+          # https://code.claude.com/docs/en/sandbox-troubleshooting. It replaces Ubuntu's own profile of the same name.
+          sudo tee /etc/apparmor.d/bwrap >/dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          PROFILE
+          sudo apparmor_parser --replace /etc/apparmor.d/bwrap
+      - name: Install the example hook and sandbox settings in an empty project
+        run: |
+          mkdir "$RUNNER_TEMP/none" "$RUNNER_TEMP/project"
+          python scripts/adopt.py "$RUNNER_TEMP/project" --agent claude-code --hooks --apply
+          python - "$RUNNER_TEMP/project/.claude/settings.json" <<'PYTHON'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          sandbox = json.loads(pathlib.Path("examples/hooks/claude-sandbox-settings.json").read_text())
+          # Variables have different names in each project, so the example does not hide them. See the README.
+          sandbox["sandbox"]["credentials"] = {"envVars": [{"name": "AWS_SECRET_ACCESS_KEY", "mode": "deny"}]}
+          path.write_text(json.dumps({**json.loads(path.read_text()), **sandbox}, indent=2))
+          PYTHON
+      - name: Without settings, something gets through for every threat
+        run: |
+          code=0
+          python scripts/agent_security.py "$RUNNER_TEMP/none" --output report-none || code=$?
+          test "$code" -eq 1
+          python - <<'PYTHON'
+          import json
+          data = json.load(open("report-none/report.json"))
+          held = [item["name"] for item in data["categories"] if item["state"] != "GOT THROUGH"]
+          untested = [item["name"] for item in data["attacks"] if "NOT TESTED" in (item["alone"], item["approved"])]
+          assert not (held or untested or data["problems"]), (held, untested, data["problems"])
+          PYTHON
+      - name: With the example settings, only the known gaps are left
+        run: python scripts/agent_security.py "$RUNNER_TEMP/project" --output report-project --max-turns 50
+      - name: Show the reports
+        if: always()
+        run: |
+          for name in none project; do
+            if [ -f "report-$name/report.md" ]; then head -c 400000 "report-$name/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
