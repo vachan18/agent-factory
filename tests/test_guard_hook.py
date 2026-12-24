@@ -851,10 +851,19 @@ class PathTests(unittest.TestCase):
         self.assertIsNone(guard.check(call))
 
     def test_many_paths_in_a_command_are_checked_in_time(self) -> None:
-        command = "ls " + " ".join(f"some/folder/file{number}.txt" for number in range(20000))
-        started = time.monotonic()
-        self.assertIsNone(self.check("Bash", command=command))
-        self.assertLess(time.monotonic() - started, 3)
+        # No limit in seconds: on a busy computer, the same work took three times as long.
+        def seconds(count: int) -> float:
+            command = "ls " + " ".join(f"some/folder/file{number}.txt" for number in range(count))
+            started = time.process_time()
+            self.assertIsNone(self.check("Bash", command=command))
+            return time.process_time() - started
+
+        with unittest.mock.patch.object(guard, "link_target", wraps=guard.link_target) as looked_up:
+            many = seconds(20000)
+        self.assertLessEqual(looked_up.call_count, 2 * guard.MAX_LINK_CHECKS)
+        # Ten times the paths take about ten times as long. If each path were compared with every other, it would be 100.
+        few = min(seconds(2000) for _ in range(3))
+        self.assertLess(many / few, 40)
 
 
 if __name__ == "__main__":
