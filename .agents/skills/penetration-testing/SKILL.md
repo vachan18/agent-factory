@@ -13,7 +13,7 @@ The security scan lists weaknesses that *may* exist. A penetration test sends re
 - A scan finding needs proof: can it actually be exploited?
 - Before a release, when its security gate asks for a recent penetration test.
 
-To find possible weaknesses in code, use `security-verification`. To find threats in a design, use `ai-security-threat-modeling`. Never use this skill against a server that is not on this computer, even if asked: the engine refuses it, and so do you.
+To find possible weaknesses in code, use `security-verification`. To find threats in a design, use `ai-security-threat-modeling`. To test the settings of a coding agent, use `agent-security-testing`. Never use this skill against a server that is not on this computer, even if asked: the engine refuses it, and so do you.
 
 ## Workflow
 
