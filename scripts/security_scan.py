@@ -4,6 +4,7 @@
 Semgrep and Bandit read the code, Gitleaks looks for secrets, and Trivy looks for vulnerable dependencies and unsafe
 infrastructure files. Semgrep's rules for agents cover hooks, MCP servers and model calls. The findings are brought into
 one format, duplicates become one, and each finding gets a CWE, an OWASP category, a severity, its evidence and a fix.
+The report is also written as SARIF, for GitHub's Security tab.
 
     python scripts/security_scan.py <project>                  every serious finding fails
     python scripts/security_scan.py <project> --base <commit>  only serious findings that are new since that commit fail
@@ -37,13 +38,15 @@ from pathlib import Path
 from typing import Any
 
 from boundary_check import KEPT_VARIABLES
-from security_findings import BLOCKING, SEVERITIES, Finding, Problem, Unreadable, identify, merge, read, redact
+from sarif import as_sarif
+from security_findings import BLOCKING, SEVERITIES, SHOWN, UNSAFE, VALIDATED, Finding, Problem, Unreadable, identify, merge, plain, read, redact, screen
 
 TIME_LIMIT = 600
 MAX_DAYS = 366
 ACCEPTED = ".security/accepted.json"
 WORKFLOWS = ".github/workflows/"
 VERDICTS = ("likely real", "likely false alarm", "unclear")
+NOT_APPLICABLE, NOT_KNOWN = "Not applicable", "Not known"
 TOOLS = {"Semgrep": "SAST, AI security, IaC", "Bandit": "SAST for Python", "Gitleaks": "Secrets", "Trivy": "SCA, IaC"}
 # Needed to reach the internet from some networks.
 NETWORK_VARIABLES = {"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "REQUESTS_CA_BUNDLE"}
@@ -53,8 +56,6 @@ NOT_USED = {".trivyignore", ".trivyignore.yaml", "trivy.yaml", ".bandit"}
 FROM_BASE = {".semgrepignore", ".gitleaks.toml", ".gitleaksignore"}
 # Trivy has no option to ignore these comments.
 SILENCES_TRIVY = re.compile(rb"(trivy|tfsec):ignore", re.IGNORECASE)
-# Characters that a terminal obeys, or that change the order in which text is shown.
-UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 
 
 class CannotTest(Exception):
@@ -158,6 +159,8 @@ def scanner_command(tool: str, folder: str, output: str, first: bool) -> list[st
         return ["dir", "--redact", "--no-banner", "--ignore-gitleaks-allow", "--exit-code", "0", *report, folder]
     cache = os.environ.get("TRIVY_CACHE_DIR") or str(Path.home() / ".cache" / "trivy")
     options = ["--disable-telemetry", "--skip-version-check", "--offline-scan", "--skip-check-update", "--quiet", "--cache-dir", cache]
+    if tool == "SBOM":  # without --scanners it needs no vulnerability data
+        return ["fs", "--format", "cyclonedx", *options, "-o", output, folder]
     # Both copies are compared with the same vulnerability data.
     return ["fs", "--scanners", "vuln,misconfig", *options, *([] if first else ["--skip-db-update"]), "--format", "json", "-o", output, folder]
 
@@ -253,6 +256,24 @@ def scan_all_copies(tool: str, copies: list[Path], work: Path) -> Scan:
     return scan
 
 
+def make_sbom(name: str, copy: Path, work: Path) -> tuple[dict[str, Any], list[str]]:
+    """The packages of the project in CycloneDX, and what to know about it."""
+    command = program("trivy")
+    if not command:
+        raise CannotTest("Trivy is not installed")
+    data, _ = run_scanner("SBOM", command, copy, work / "scans" / "SBOM", first=False)
+    try:
+        if data["bomFormat"] != "CycloneDX":
+            raise ValueError("not CycloneDX")
+        data["metadata"]["component"]["name"] = name  # it was the path of the copy
+        packages = [item for item in data.get("components") or [] if item.get("purl")]
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise CannotTest(f"cannot read its output: {type(error).__name__}: {error}") from None
+    if work.name in json.dumps(data):
+        raise CannotTest("it names the temporary folder of this scan")
+    return data, [] if packages else ["The SBOM holds no packages. Trivy finds them in a lock file, or with exact versions such as package==1.2.3."]
+
+
 def read_accepted(copy: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
     """The findings that a person accepted, by ID, and what is wrong with the other entries."""
     path = copy / ACCEPTED
@@ -319,6 +340,9 @@ def add_review(path: Path, problems: list[Problem], copy: Path) -> list[str]:
                 raise ValueError("it gives no reason")
             if not answer["evidence"]:
                 raise ValueError("it gives no evidence")
+            component = answer.get("component")
+            if component is not None and (not isinstance(component, str) or not component.strip()):
+                raise ValueError("the component must be a name")
             places = []
             for item in answer["evidence"]:
                 name, line, code = item["file"], item["line"], " ".join(item["code"].split())
@@ -330,19 +354,22 @@ def add_review(path: Path, problems: list[Problem], copy: Path) -> list[str]:
             words = f"{error} is missing" if isinstance(error, KeyError) else str(error)
             refused.append(f"Suggestion {number} of the review was refused: {words}.")
         else:
-            problem.review = {"verdict": answer["verdict"], "reason": redact(answer["reason"], []), "evidence": places}
+            problem.review = {"verdict": answer["verdict"], "reason": redact(answer["reason"], []), "evidence": places, "component": redact(component or "", [])}
     return refused
 
 
-def plain(text: object) -> str:
-    """Text from the project or a scanner, as one line that Markdown shows as it is."""
-    line = " ".join(UNSAFE.sub(" ", str(text)).split())
-    line = re.sub(r"([\\`*_{}\[\]()<>#|~$!])", r"\\\1", line.replace("&", "&amp;"))
-    return line.replace("@", "&#64;").replace("://", "\\://")
-
-
-def screen(text: object) -> str:
-    return " ".join(UNSAFE.sub(" ", str(text)).split())
+def add_attacks(path: Path, problems: list[Problem]) -> list[str]:
+    """Add what a penetration test did with the findings. Returns warnings. An attack that failed closes nothing."""
+    try:
+        data = load(path.read_text(encoding="utf-8-sig"))
+        attacks = {text.split(":")[0]: "held" for text in data["scan"]["held"]}
+        attacks.update({item["scan_id"]: "exploited" for item in data["weaknesses"] if item["exploited"] and item["scan_id"]})
+    except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
+        return [f"The penetration test report was not used: {type(error).__name__}: {error}"]
+    for problem in problems:
+        found = {attacks.pop(name, "") for name in problem.ids}
+        problem.attack = "exploited" if "exploited" in found else "held" if "held" in found else ""
+    return [f"The penetration test names finding {name}, which is not in this scan." for name in attacks]
 
 
 def fenced(code: str) -> list[str]:
@@ -363,37 +390,58 @@ def place(item: Finding) -> str:
 def as_data(problem: Problem) -> dict[str, Any]:
     first = problem.first
     return {
-        "id": first.id, "ids": problem.ids, "kind": first.kind, "severity": problem.severity, "title": first.title, "file": first.file, "line": first.line,
-        "cwe": problem.cwe, "owasp": problem.owasp, "cve": first.cve, "package": first.package, "installed": first.installed, "fixed": first.fixed,
+        "id": first.id, "ids": problem.ids, "kind": first.kind, "severity": problem.severity, "title": first.title, "file": first.file, "line": first.line, "end": first.end,
+        "cwe": problem.cwe, "owasp": problem.owasp, "cve": first.cve, "cvss": first.cvss, "package": first.package, "installed": first.installed, "fixed": first.fixed,
         "tools": problem.tools, "rules": [f"{item.tool}: {item.rule}" for item in problem.findings], "validation": problem.validation, "place": first.place,
         "code": first.code, "fix": problem.fix, "links": sorted({item.link for item in problem.findings if item.link}),
         "new": problem.new, "moved_from": problem.moved_from, "accepted": problem.accepted, "blocks": problem.blocks, "review": problem.review,
+        "component": problem.component, "exploitability": problem.exploitability, "status": problem.status,
     }  # fmt: skip
+
+
+def card(item: dict[str, Any], rows: list[tuple[str, str]], code: str = "") -> list[str]:
+    """One finding of this scan or of pentest.py. The rows hold Markdown, and the ones that every finding has are never left out."""
+    cvss = item["cvss"]
+    every = [
+        ("ID", item["id"]),
+        ("Severity", item["severity"]),
+        *rows,
+        ("OWASP", plain(", ".join(item["owasp"])) or NOT_KNOWN),
+        ("CVE", plain(item["cve"]) or NOT_APPLICABLE),
+        ("CVSS", plain(f"{cvss['score']} (CVSS {cvss['version']}, {cvss['source']}) {cvss['vector']}") if cvss else NOT_KNOWN if item["cve"] else NOT_APPLICABLE),
+        ("Component", plain(item["component"])),
+        ("Exploitability", plain(item["exploitability"])),
+        ("Fix", plain(item["fix"]) or NOT_KNOWN),
+    ]
+    if item["accepted"]:
+        every.append(("Accepted", plain(f"by {item['accepted']['accepted_by']} until {item['accepted']['until']}: {item['accepted']['reason']}")))
+    every.append(("Status", plain(item["status"])))
+    lines = ["", f"### {item['severity'].upper()}: {plain(item['title'][:300])}", "", "| Field | Value |", "|---|---|"]
+    lines += [f"| {name} | {value} |" for name, value in every if value]
+    now = VALIDATED if item["exploitability"] == SHOWN else "Detected"
+    lines += fenced(code) if code else [""]
+    return [*lines, " \u2192 ".join(f"**{step}**" if step == now else step for step in ("Detected", VALIDATED, "Fixed and retested"))]
+
+
+def cwe_links(names: list[str]) -> str:
+    return ", ".join(f"[{name}](https://cwe.mitre.org/data/definitions/{name[4:]}.html)" if name.startswith("CWE-") else plain(name) for name in names) or NOT_KNOWN
 
 
 def details(item: dict[str, Any]) -> list[str]:
     """All that is known about one finding, for a person who has to decide."""
     where = f"{item['file']}:{item['line']}" if item["line"] else item["file"]
-    lines = ["", f"### {item['severity'].upper()}: {plain(item['title'][:300])}", ""]
+    review = item["review"]
     rows = [
-        ("Place", plain(where) + (" (this place was not found in the project)" if item["place"] == "missing" else "")),
+        ("Category", plain(item["kind"])),
+        ("Location", plain(where) + (" (this place was not found in the project)" if item["place"] == "missing" else "")),
         ("Moved from", plain(item["moved_from"])),
-        ("Found by", f"{item['kind']}: {plain(', '.join(item['rules']))}"),
-        ("Validation", item["validation"]),
-        ("CWE", ", ".join(f"[{name}](https://cwe.mitre.org/data/definitions/{name[4:]}.html)" for name in item["cwe"])),
-        ("OWASP", plain(", ".join(item["owasp"]))),
-        ("CVE", plain(item["cve"])),
-        ("Package", plain(f"{item['package']} {item['installed']}")),
-        ("Fix", plain(item["fix"])),
+        ("Evidence", f"{item['validation']}. " + ("The code is below." if item["code"] else "The scanner names the file, not a line.")),
+        ("Found by", plain(", ".join(item["rules"]))),
+        ("CWE", cwe_links(item["cwe"])),
         ("More", " ".join(map(link, item["links"]))),
-        ("ID", item["id"]),
+        ("AI suggestion", plain(f"{review['verdict']}. {review['reason']} Evidence: {', '.join(review['evidence'])}") if review else ""),
     ]
-    if item["accepted"]:
-        rows.append(("Accepted", plain(f"by {item['accepted']['accepted_by']} until {item['accepted']['until']}: {item['accepted']['reason']}")))
-    if item["review"]:
-        rows.append(("AI suggestion", plain(f"{item['review']['verdict']}. {item['review']['reason']} Evidence: {', '.join(item['review']['evidence'])}")))
-    lines += [f"- **{name}:** {value}" for name, value in rows if value]
-    return lines + (fenced(item["code"]) if item["code"] else [])
+    return card(item, rows, item["code"])
 
 
 def as_markdown(data: dict[str, Any]) -> str:
@@ -430,7 +478,7 @@ def as_markdown(data: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def assess(project: Path, base: str | None, review: Path | None, work: Path) -> dict[str, Any]:
+def assess(project: Path, base: str | None, review: Path | None, attacks: Path | None, with_sbom: bool, work: Path) -> dict[str, Any]:
     """Do everything except writing the report."""
     head = work / "head"
     head.mkdir()
@@ -459,24 +507,44 @@ def assess(project: Path, base: str | None, review: Path | None, work: Path) -> 
         problem.accepted = next((accepted[name] for name in problem.ids if name in accepted), None)
     if review:
         warnings += add_review(review, problems, head)
+    if attacks:
+        warnings += add_attacks(attacks, problems)
+    sbom, no_sbom = None, False
+    if with_sbom:
+        try:
+            sbom, notes = make_sbom(project.name, head, work)
+            warnings += notes
+        except (CannotTest, OSError) as error:
+            no_sbom = True
+            warnings.append(f"The SBOM could not be made: {redact(str(error), [])}")
     failed = [scan for scan in scans if scan.error]
     blocking = sum(problem.blocks for problem in problems)
     result = f"FAIL, {blocking} new and serious" if blocking else "PASS, nothing new and serious was found"
     if failed:
         result = f"{result + '. ' if blocking else ''}COULD NOT TEST with {', '.join(scan.tool for scan in failed)}"
+    if no_sbom:
+        result += ". COULD NOT MAKE THE SBOM"
     try:
         now = git(project, "rev-parse", "HEAD").decode().strip()
     except CannotTest:  # no commit yet
         now = ""
     return {
-        "result": result, "exit_code": 1 if blocking else 2 if failed else 0, "project": project.name, "commit": now, "base": commit,
+        "result": result, "exit_code": 1 if blocking else 2 if failed or no_sbom else 0, "project": project.name, "commit": now, "base": commit,
         "scanners": [{"tool": scan.tool, "version": scan.version, "seconds": scan.seconds, "error": screen(redact(scan.error, []))} for scan in scans],
         "warnings": warnings, "notes": [screen(redact(note, [])) for scan in scans for note in scan.notes], "problems": [as_data(problem) for problem in problems],
+        "prefix": git(project, "rev-parse", "--show-prefix").decode().strip(), "sbom": sbom,
     }  # fmt: skip
 
 
 def write_report(data: dict[str, Any], folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
+    sbom = data.pop("sbom")
+    # An incomplete scan leaves no SARIF: GitHub would close the alerts that are missing in it as fixed.
+    complete = not any(scan["error"] for scan in data["scanners"])
+    for name, content in (("report.sarif", as_sarif(data) if complete else None), ("sbom.cdx.json", sbom)):
+        (folder / name).unlink(missing_ok=True)
+        if content:
+            (folder / name).write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
     # The next scan must not read this report.
     (folder / ".gitignore").write_text("*\n", encoding="utf-8")
     (folder / "report.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -487,12 +555,14 @@ def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", type=Path, help="the project, or a folder of one, in a Git repository")
     parser.add_argument("--base", help="only findings that are new since this commit or branch count")
-    parser.add_argument("--output", type=Path, default=Path("security-report"), help="folder for report.md and report.json (default: security-report)")
+    parser.add_argument("--output", type=Path, default=Path("security-report"), help="folder for report.md, report.json and report.sarif (default: security-report)")
     parser.add_argument("--review", type=Path, help="a review.json from the security-verification skill, to add to the report")
+    parser.add_argument("--pentest", type=Path, help="a report.json from pentest.py, to show which findings an attack has proven")
+    parser.add_argument("--sbom", action="store_true", help="also write sbom.cdx.json, a list of the project's packages in CycloneDX format")
     options = parser.parse_args(arguments)
     try:
         with tempfile.TemporaryDirectory(prefix="scan-") as name:
-            data = assess(options.project.resolve(), options.base, options.review, Path(name).resolve())
+            data = assess(options.project.resolve(), options.base, options.review, options.pentest, options.sbom, Path(name).resolve())
         write_report(data, options.output)
     except CannotTest as error:
         print(f"COULD NOT TEST: {screen(error)}")

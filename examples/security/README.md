@@ -1,6 +1,6 @@
 # Example security scan
 
-A scan for vulnerabilities that runs on each pull request, and on your own computer. It runs established scanners, brings their findings into one format, and writes one report with the CWE, OWASP category, CVE, severity, evidence and fix of each finding. It does not ask an AI model whether the code is secure.
+A scan for vulnerabilities that runs on each pull request, and on your own computer. It runs established scanners, brings their findings into one format, and writes one report in which every finding has [the same fields](#what-the-report-says-about-a-finding). It does not ask an AI model whether the code is secure.
 
 | What it looks for | Scanner |
 |---|---|
@@ -23,7 +23,7 @@ All four are free. They download rules and vulnerability data, and send none of 
    ```
 
    With `--base`, only findings that are new since the commit where your branch left `main` can fail the scan.
-3. Read `security-report/report.md`. `report.json` has the same for tools. Git ignores that folder.
+3. Read `security-report/report.md`. `report.json` has the same for tools, and `report.sarif` is for [GitHub's Security tab](#see-the-findings-in-githubs-security-tab). Git ignores that folder.
 
 | Exit code | Meaning |
 |---|---|
@@ -37,11 +37,36 @@ The first run takes a few minutes, because Trivy downloads its vulnerability dat
 
 1. Run it on your computer first, without `--base`, to see what is already there.
 2. Copy [`security-scan.yml`](security-scan.yml) to `.github/workflows/` in your project, and replace `REPLACE-WITH-A-COMMIT-SHA` with the full commit SHA of an Agent Factory version that has `scripts/security_scan.py`.
-3. Open a pull request and check that the job runs. The report is on the summary page of the run.
-4. Make the job a required check for your main branch. Until you do, a failed scan does not stop a merge.
-5. Require a review from an owner for `.github/` and `.security/`, for example with a `CODEOWNERS` file and branch protection. A pull request can change its own workflow.
+3. If your main branch is not called `main`, change that too.
+4. Open a pull request and check that the job runs. The report is on the summary page of the run.
+5. Make the `security-scan` job a required check for your main branch. Until you do, a failed scan does not stop a merge.
+6. Require a review from an owner for `.github/` and `.security/`, for example with a `CODEOWNERS` file and branch protection. A pull request can change its own workflow.
 
 The workflow fixes each scanner to one version and checks its SHA-256 before it runs, and the job gets no secrets. This matters: in March 2026 a release of Trivy and most tags of its GitHub Actions were replaced with ones that stole credentials ([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). Dependabot does not update these versions. To update one, change its version and its checksum together. The top of [`requirements.txt`](requirements.txt) says how to update Semgrep and Bandit.
+
+It runs on each pull request, and scans the whole project on each change of the main branch and once a week. That scan finds new vulnerabilities in packages you did not change, and **fails when an accepted finding has expired**: in a pull request an old finding never fails. It also fails until every old serious finding is fixed or accepted.
+
+In a public repository, anyone can read the report and the files that a run keeps.
+
+## See the findings in GitHub's Security tab
+
+The scan writes `security-report/report.sarif`, and the workflow's second job, `upload-sarif`, sends it to GitHub. The findings are then alerts under **Security > Code scanning**, next to those of CodeQL if you use it. GitHub closes an alert when a later scan of the main branch no longer finds it.
+
+- Only that job may write to the Security tab. It runs no scanner and no command, so that a scanner that was tampered with cannot use the permission.
+- When a scanner fails, there is no SARIF file. GitHub would otherwise close the missing alerts as fixed.
+- Pull requests from forks and from Dependabot are scanned, but not uploaded.
+- A private repository needs [GitHub Code Security](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github) for this. Without it, delete the `upload-sarif` job.
+- **Accept a finding in both places.** GitHub does not read `.security/accepted.json`, and shows an accepted finding as open. Dismiss the alert there too, or GitHub's own check on the pull request keeps failing for a serious one.
+- Findings of low severity are only in the report, because GitHub writes a comment about each new one.
+- GitHub needs a line for each alert. A finding about a whole file is shown at line 1, and says so.
+
+## List your packages (SBOM)
+
+```text
+python scripts/security_scan.py <project> --sbom
+```
+
+This also writes `security-report/sbom.cdx.json`, a list of the project's packages and versions in the [CycloneDX](https://cyclonedx.org/) format, made by Trivy. The workflow keeps it with each run, under the name `sbom`. Attach it to a release, so that you can find out later whether a release holds a package that turned out to be vulnerable. It lists only packages with an exact version, as in a lock file, and the report says when there are none. If the SBOM cannot be made, the exit code is 2.
 
 ## How a finding is judged
 
@@ -49,6 +74,30 @@ The workflow fixes each scanner to one version and checks its SHA-256 before it 
 - **Validation** is `Agreed by 2 tools`, `Reported by 1 tool` or `Known vulnerability`. Agreement makes a finding more likely; it proves nothing.
 - **Severity** comes from the scanner. A Semgrep finding with low confidence is lowered from high to medium, and a secret is always critical.
 - **New** means that the rule, the file and the code together were not in the base. A line that only moved is not new. A renamed file is, and the report shows its old name.
+
+## What the report says about a finding
+
+Every finding has all of these fields. One that does not apply says so.
+
+| Field | Where it comes from |
+|---|---|
+| ID | The rule, the file and the code. It stays the same when the line only moves, and changes when the code or the file name does |
+| Severity, category, CWE, OWASP, CVE, fix | The scanner, or a fixed table in the script for scanners that do not give it |
+| CVSS | Score, version and vector, from the source that also gave the severity. Only published vulnerabilities (CVE) have one. The script never calculates or guesses a score |
+| Location and evidence | File, line and code, read from your files |
+| Component | The package and its version, the cloud resource, the name from an agent's review, or else the file |
+| Exploitability | `Shown by an attack`, `Attacked without success, still open`, `AI suggestion: ...` or `Not assessed` |
+| Status | `Needs verification`, `Validated` after a proven attack, or `Accepted until` a date |
+
+Exploitability and status change no severity and no result. To fill them in with attacks on a test copy of your application, run the [penetration test](../pentest/README.md) between two scans:
+
+```text
+python scripts/security_scan.py <project>
+python scripts/pentest.py <project> --url http://localhost:8000 --authorized-by "Your Name" --scan security-report/report.json
+python scripts/security_scan.py <project> --pentest pentest-report/report.json
+```
+
+An entry in `pentest.json` must name the ID of the finding it attacks, in its `finding` field. An attack that failed closes nothing.
 
 ## Accept a finding
 
@@ -73,7 +122,7 @@ For a false alarm or a risk you accept, a person adds the finding's ID to `.secu
 
 ## Let an agent sort the findings
 
-The [`security-verification`](../../.agents/skills/security-verification/SKILL.md) skill has an agent read the code behind each finding and write what it thinks to `review.json`: `likely real`, `likely false alarm` or `unclear`, with files and lines as evidence.
+The [`security-verification`](../../.agents/skills/security-verification/SKILL.md) skill has an agent read the code behind each finding and write what it thinks to `review.json`: `likely real`, `likely false alarm` or `unclear`, with files and lines as evidence. It can also name the affected component, such as "User search endpoint".
 
 ```text
 python scripts/security_scan.py <project> --base main --review security-report/review.json

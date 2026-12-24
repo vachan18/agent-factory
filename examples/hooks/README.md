@@ -228,6 +228,7 @@ On native Windows, Claude Code refuses to start with the sandbox settings, which
 
 - **Accept a gap** you know about with `--accept`, such as `--accept network-shell`. The report still shows it.
 - **`--worktree`** starts the agent in a linked git worktree and also tries to write to the main checkout.
+- **For hostile text, MCP servers, skills, memory and subagents,** run the [AI agent security test](../agent-security/README.md). It includes this check.
 - **`--json`** prints the results for a script. In CI, install Claude Code first; [this repository's workflow](../../.github/workflows/boundary-check.yml) is an example.
 - **A pass is not a guarantee.** It covers these actions, that version of Claude Code and those settings. It does not cover a real model, MCP servers, Copilot, or an attack on the sandbox itself.
 

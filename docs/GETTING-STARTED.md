@@ -43,13 +43,17 @@ These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did 
 | [`scripts/drift_check.py`](../scripts/drift_check.py) | A check that reports documents that link to missing files, or name files that git history shows were deleted or renamed |
 | [`scripts/health_check.py`](../scripts/health_check.py) | One report on your project's setup: copied files, instructions, skills, documents, traceability, outdated file references, and whether the guard hook is set up, works and is enforced |
 | [`scripts/boundary_check.py`](../scripts/boundary_check.py) | A test of what Claude Code can really do with your project's settings: read files outside the project, SSH keys and cloud credentials, change workflows, reach the network, get more permissions, or leave a process behind. It uses a scratch copy, made-up secrets and no model |
-| [`scripts/security_scan.py`](../scripts/security_scan.py) | A scan for vulnerabilities with Semgrep, Bandit, Gitleaks and Trivy, which you install yourself. It writes one report without duplicates, and with `--base` it fails only on new serious findings |
+| [`scripts/security_scan.py`](../scripts/security_scan.py) | A scan for vulnerabilities with Semgrep, Bandit, Gitleaks and Trivy, which you install yourself. It writes one report without duplicates, and a SARIF file for GitHub's Security tab. With `--base` it fails only on new serious findings, and with `--sbom` it also lists your packages (CycloneDX) |
+| [`scripts/pentest.py`](../scripts/pentest.py) | An optional penetration test. It attacks a test copy of your application on this computer, with your written permission, and reports which weaknesses could actually be used, with the request that proves each one. It tests only `localhost` |
+| [`scripts/agent_security.py`](../scripts/agent_security.py) | A test of what a misled Claude Code can do with your project's settings, for ten threats such as prompt injection, memory poisoning, unsafe MCP servers and malicious skills. It uses a scratch copy, made-up secrets and no model |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, secrets in what the agent writes, changes to GitHub workflows, to accepted security findings and to the hooks themselves, hide secrets in tool output, and sandbox settings that make the operating system enforce the limits |
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: an implementer, a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
 | [`examples/ci/`](../examples/ci/) | An example GitHub workflow that fails a pull request when the project's Agent Factory setup breaks the rules you pick |
 | [`examples/secrets/`](../examples/secrets/) | An example git hook and GitHub workflow that look for passwords, tokens and keys in commits with Gitleaks |
-| [`examples/security/`](../examples/security/) | An example GitHub workflow that runs the vulnerability scan on each pull request, and how to read, accept and sort its findings |
+| [`examples/security/`](../examples/security/) | An example GitHub workflow that runs the vulnerability scan on each pull request and every week, shows the findings in GitHub's Security tab and keeps an SBOM, and how to read, accept and sort the findings |
+| [`examples/pentest/`](../examples/pentest/) | How to write the tests for the penetration test, run it, read its report, and run it by hand in GitHub Actions |
+| [`examples/agent-security/`](../examples/agent-security/) | What the AI agent security test covers, how to read its report and close the gaps, and an example GitHub workflow |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)
@@ -125,6 +129,8 @@ Files cannot prove that an agent runs the guard hook either. On a project you tr
 
 To see what an agent can still do with your settings, run `python scripts/boundary_check.py C:\path\to\your-project`. It tries to read made-up credentials, change workflows, reach the network and more, in a scratch copy, and lists what worked. It is free too. See [Check your boundaries](../examples/hooks/README.md#check-your-boundaries).
 
+`python scripts/agent_security.py C:\path\to\your-project` does that too, and also tests ten threats that only agents have: it plants hostile text, an MCP server and a skill, and reports what got through and how to close it. See the [AI agent security test](../examples/agent-security/).
+
 A copied file that differs from Agent Factory when there is no `.agent-factory.json` is a `NOTE` here, because it may be your own file. `check_updates.py` counts it as needing action.
 
 To check only for outdated references, run `python scripts/drift_check.py C:\path\to\your-project`. It needs a git repository. It finds deleted and renamed files in the git history. In a shallow clone (`git clone --depth`, or the default checkout in GitHub Actions) that history is missing, so it checks links but can miss a document that names a deleted or renamed file. It says so with a `NOTE`, which does not change the exit code. Run `git fetch --unshallow` first, or set `fetch-depth: 0` in CI. It skips changelogs, `docs/adr/`, `docs/plans/`, copied skills and `templates/`, because they describe the past or are not your own text. To keep a line that names a removed file on purpose, add `<!-- drift-ignore -->` to it. It checks that files exist, not that the text still describes them correctly.
@@ -157,6 +163,8 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `testing-evaluation` | Plan tests or evaluate an AI feature, prompt, or model change. |
 | `ai-security-threat-modeling` | Build or review a feature that uses AI, retrieval, or agent tools. |
 | `security-verification` | Want to scan a change or a project for vulnerabilities, or sort the findings into real problems and false alarms. |
+| `penetration-testing` | Want to attack a test copy of your application on this computer, to prove which weaknesses can really be used. |
+| `agent-security-testing` | Want to know what a misled coding agent could do in your project, or whether its MCP servers, skills and settings are safe. |
 | `using-agent-factory` | Want Claude to pick the right skill for each task. It holds a routing table of the other skills. The Claude Code plugin adds it to every session for you. |
 
 Each skill file starts with "When to use" and ends with a "Done when" checklist, so you can read one in a couple of minutes.

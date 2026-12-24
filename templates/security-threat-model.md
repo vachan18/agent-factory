@@ -61,9 +61,11 @@ Do not treat prompt wording as an authorization control. Enforce access and appr
 | Check | Method/tool | Frequency/gate | Evidence/result |
 |---|---|---|---|
 | Threat-specific tests | | | |
-| Dependency/SBOM scanning | [for example the Agent Factory security scan] | | |
+| Dependency/SBOM scanning | [for example the Agent Factory security scan, with `--sbom`] | | |
 | Static analysis/secrets scanning | [for example the Agent Factory security scan] | | |
 | Access-control and sandbox tests | | | |
+| Penetration test of a test copy | [for example the Agent Factory penetration test; who authorized it] | | |
+| Coding-agent settings: tools, MCP servers, skills, memory | [for example the Agent Factory AI agent security test, which uses no real model] | | |
 | Prompt-injection/abuse evaluation | | | |
 
 ## 7. Incident and recovery plan
@@ -79,4 +81,4 @@ Do not treat prompt wording as an authorization control. Enforce access and appr
 |---|---|---|---|---|
 | | | | | |
 
-List accepted scan findings here too, with the ID from `.security/accepted.json`.
+List accepted scan findings and penetration-test weaknesses here too, with the ID from `.security/accepted.json`.
