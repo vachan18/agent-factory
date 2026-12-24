@@ -36,6 +36,7 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Plan multi-step or multi-agent work, or set agent permissions | `harness-engineering` |
 | Plan tests, or evaluate an AI feature, prompt, or model change | `testing-evaluation` |
 | Build or review a feature that uses AI, retrieval, or agent tools | `ai-security-threat-modeling` |
+| Scan code for vulnerabilities, or sort the findings of a security scan | `security-verification` |
 | Write, refactor, or review code, when no row above fits | `karpathy-guidelines` |
 
 - Load only the skills the task needs. A task can need more than one, in order: a bug fix that ends in a pull request uses `debugging`, then `verification-before-completion`, then `pr-ticket-quality`.

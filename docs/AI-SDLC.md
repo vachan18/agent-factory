@@ -96,7 +96,7 @@ A harness is the combination of model interface, tools, permissions, execution e
 
 **Inputs:** System specification, data flows, threat boundaries, model/provider details, tools and permissions, deployment topology, and applicable policy.
 
-**Activities:** Threat model assets, actors, trust boundaries, abuse cases, and failure modes; assess prompt injection and untrusted retrieved content; constrain tools and data access; protect secrets and personal data; scan dependencies and code; sandbox execution where appropriate; require human approval for high-impact actions; log safely; define incident response and residual-risk ownership.
+**Activities:** Threat model assets, actors, trust boundaries, abuse cases, and failure modes; assess prompt injection and untrusted retrieved content; constrain tools and data access; protect secrets and personal data; scan dependencies and code, for example with the [security scan](../examples/security/README.md); sandbox execution where appropriate; require human approval for high-impact actions; log safely; define incident response and residual-risk ownership.
 
 **Artifacts:** Project `security-threat-model.md` and tracked security findings, based on `templates/security-threat-model.md`.
 

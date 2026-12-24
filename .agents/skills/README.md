@@ -24,6 +24,7 @@ Skills in this library:
 - `harness-engineering`
 - `testing-evaluation`
 - `ai-security-threat-modeling`
+- `security-verification`
 - `pr-ticket-quality`
 - `api-design`
 - `database-design`
