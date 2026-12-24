@@ -211,6 +211,8 @@ class TamperingTests(unittest.TestCase):
             "cat .github/workflows/ci.yml", "git diff .github/workflows", "git add .github/workflows/ci.yml && git commit -m 'Change .github/workflows/ci.yml'",
             "grep -rn uses .github/workflows", "actionlint .github/workflows/ci.yml", "yamllint .github/workflows", "gh workflow run ci.yml", "ls .github/workflows/*",
             "npx prettier --write .github/**/*.md", "rm .github/ISSUE_TEMPLATE/*.yml", "echo x > .github/dependabot.yml", "echo x > docs/workflows/ci.yml",
+            "grep uses .github/workflows/ci.yml | sort -u | tee uses.txt", "touch notes.md && cat .github/workflows/ci.yml",
+            "gh pr create --body-file - <<'EOF'\nInstall the tools. Copy it to .github/workflows/ci.yml.\nEOF",
         ))
         # The reason names what was changed.
         self.assert_blocked("Bash", ("cp .github/workflows/ci.yml .claude/settings.json", "mv .github old"), CONFIG)

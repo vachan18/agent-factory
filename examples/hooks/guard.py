@@ -199,11 +199,6 @@ class Protected:
         self.path = re.compile("|".join(("" if path[0] == "." else r"(?<![\w-])") + re.escape(path) for path in paths))
         # A file name in quotes in a program, such as open('.claude/settings.json'). Other text can mention the file.
         self.in_code = re.compile(rf"""['"`][^\s'"`]*(?:{self.path.pattern})[^\s'"`]*['"`]""")
-        # Commands that change a file only in some forms, as (words, options) like DESTRUCTIVE.
-        self.write_forms = (
-            ((re.compile(r"\bsed\b"),), (re.compile(r"\s(-[a-z]*i|--in-place\b)"), self.path)),
-            ((GIT, re.compile(r"\b(checkout|restore)\b")), (self.path,)),
-        )
 
 
 HOOKS_ONLY, HOOKS_AND_WORKFLOWS = Protected(workflows=False), Protected(workflows=True)
@@ -253,6 +248,11 @@ SHELL_WRITE = re.compile(
     r"Remove-Item|Rename-Item|Set-Content|Add-Content|Clear-Content|Out-File|New-Item|"
     r"unlink|rsync|cpi|mi|ri|rni|sc|ac|clc|ni)\b",  # the last eight are PowerShell aliases
     re.IGNORECASE,
+)
+# Commands that change a file only in some forms, as (words, options) like DESTRUCTIVE.
+SHELL_WRITE_FORMS = (
+    ((re.compile(r"\bsed\b"),), (re.compile(r"\s(-[a-z]*i|--in-place\b)"), HOOKS_ONLY.path)),
+    ((GIT, re.compile(r"\b(checkout|restore)\b")), (HOOKS_ONLY.path,)),
 )
 # A backslash (sh) or backtick (PowerShell) at the end of a line continues the command on the next one.
 LINE_CONTINUATION = re.compile(r"[\\`]\r?\n")
@@ -977,15 +977,18 @@ def without_jq_filters(command: str) -> str:
 
 
 def changes_hook_config(command: str) -> bool:
-    """True when a shell command redirects into, or runs a file-changing command on, the hook config."""
+    """True when a shell command redirects into, or runs a file-changing command on, the hook config.
+
+    It reads the text, so it also finds words in prose. Workflows are named there often, so only check_hooks looks for them.
+    """
     normalized = re.sub(r"/(\.?/)+", "/", command.replace("\\", "/")).lower()
     if "/.." in normalized or "./" in normalized:
         normalized += "\n" + PATH_WORD.sub(lambda match: normalize_path(match[0]) if "/" in match[0] else match[0], normalized)
-    if any(map(protected.path.search, REDIRECT_TARGET.findall(normalized))):
+    if any(map(HOOKS_ONLY.path.search, REDIRECT_TARGET.findall(normalized))):
         return True
-    if SHELL_WRITE.search(normalized) and protected.path.search(normalized):
+    if SHELL_WRITE.search(normalized) and HOOKS_ONLY.path.search(normalized):
         return True
-    return any(runs(normalized, words, options) for words, options in protected.write_forms)
+    return any(runs(normalized, words, options) for words, options in SHELL_WRITE_FORMS)
 
 
 class HookPaths:
