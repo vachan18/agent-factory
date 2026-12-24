@@ -1,0 +1,518 @@
+#!/usr/bin/env python3
+"""Look for vulnerabilities in a project with established scanners, and write one report.
+
+Semgrep and Bandit read the code, Gitleaks looks for secrets, and Trivy looks for vulnerable dependencies and unsafe
+infrastructure files. Semgrep's rules for agents cover hooks, MCP servers and model calls. The findings are brought into
+one format, duplicates become one, and each finding gets a CWE, an OWASP category, a severity, its evidence and a fix.
+
+    python scripts/security_scan.py <project>                  every serious finding fails
+    python scripts/security_scan.py <project> --base <commit>  only serious findings that are new since that commit fail
+
+The scanners must be installed. They download rules and vulnerability data, and send none of your code. They work on a
+temporary copy of the files that Git does not ignore, so the project is not changed. A finding stops counting only when a
+person accepts it in .security/accepted.json. With --base, that file and the settings of the scanners come from the base,
+so a change cannot approve itself.
+
+Exit code 0: nothing that blocks. 1: a new finding that is high or critical. 2: it could not be tested.
+A clean report does not prove that the code is secure. Scanners miss logic errors and missing access checks.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import signal
+import site
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from boundary_check import KEPT_VARIABLES
+from security_findings import BLOCKING, SEVERITIES, Finding, Problem, Unreadable, identify, merge, read, redact
+
+TIME_LIMIT = 600
+MAX_DAYS = 366
+ACCEPTED = ".security/accepted.json"
+WORKFLOWS = ".github/workflows/"
+VERDICTS = ("likely real", "likely false alarm", "unclear")
+TOOLS = {"Semgrep": "SAST, AI security, IaC", "Bandit": "SAST for Python", "Gitleaks": "Secrets", "Trivy": "SCA, IaC"}
+# Needed to reach the internet from some networks.
+NETWORK_VARIABLES = {"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "REQUESTS_CA_BUNDLE"}
+# Files that switch checks off. The ones of Trivy and Bandit are never used: accepted.json takes their place. The others
+# also hold a project's own rules and the folders to skip, so they are used, but as they are in the base.
+NOT_USED = {".trivyignore", ".trivyignore.yaml", "trivy.yaml", ".bandit"}
+FROM_BASE = {".semgrepignore", ".gitleaks.toml", ".gitleaksignore"}
+# Trivy has no option to ignore these comments.
+SILENCES_TRIVY = re.compile(rb"(trivy|tfsec):ignore", re.IGNORECASE)
+# Characters that a terminal obeys, or that change the order in which text is shown.
+UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+
+
+class CannotTest(Exception):
+    pass
+
+
+@dataclass
+class Scan:
+    """What one scanner did, for each copy of the project."""
+
+    tool: str
+    version: str = ""
+    seconds: float = 0
+    error: str = ""
+    notes: list[str] = field(default_factory=list)
+    findings: list[list[Finding]] = field(default_factory=list)
+
+
+def program(name: str) -> list[str] | None:
+    """The command that starts a program. Windows looks in the current folder first, which can be the scanned project."""
+    found = shutil.which(name)
+    return [found] if found and Path(found).resolve().parent != Path.cwd().resolve() else None
+
+
+def git(project: Path, *arguments: str, env: dict[str, str] | None = None) -> bytes:
+    command = program("git")
+    if not command:
+        raise CannotTest("Git is not installed")
+    result = subprocess.run([*command, "-c", "core.fsmonitor=false", *arguments], cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=False)
+    if result.returncode:
+        raise CannotTest(f"Git: {result.stderr.decode('utf-8', 'replace').strip()}")
+    return result.stdout
+
+
+def load(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise ValueError("too deeply nested") from None
+
+
+def copy_files(project: Path, copy: Path) -> None:
+    """Copy the files as they are now: the ones in Git, and new ones that Git does not ignore."""
+    names = git(project, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
+    for name in filter(None, set(names)):
+        source, target = project / os.fsdecode(name), copy / os.fsdecode(name)
+        if source.is_file() and not source.is_symlink():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+
+
+def copy_commit(project: Path, commit: str, copy: Path, work: Path) -> None:
+    """Copy the files of a commit. It uses an index of its own, so the repository is not changed."""
+    env = {**os.environ, "GIT_INDEX_FILE": str(work / "index")}
+    prefix = git(project, "rev-parse", "--show-prefix").decode().strip()
+    git(project, "read-tree", f"{commit}:{prefix}", env=env)
+    top = Path(git(project, "rev-parse", "--show-toplevel").decode().strip())
+    git(top, "checkout-index", "--all", "--quiet", f"--prefix={copy.as_posix()}/", env=env)
+    for path in copy.rglob("*"):
+        if path.is_symlink():
+            path.unlink()
+
+
+def files_in(copy: Path) -> dict[str, Path]:
+    return {path.relative_to(copy).as_posix(): path for path in sorted(copy.rglob("*")) if path.is_file()}
+
+
+def prepare(head: Path, base: Path | None) -> list[str]:
+    """Make the scanners see everything in both copies. Returns the changes that a person must look at."""
+    warnings = []
+    new, old = files_in(head), files_in(base) if base else {}
+    if base:
+        for name in sorted(new.keys() | old.keys()):
+            watched = name == ACCEPTED or name.startswith(WORKFLOWS) or name.rpartition("/")[2] in FROM_BASE
+            if not watched or (name in new and name in old and new[name].read_bytes() == old[name].read_bytes()):
+                continue
+            use = "It runs in CI." if name.startswith(WORKFLOWS) else "It has no effect on this scan, and counts once it is in the base."
+            warnings.append(f"This change also changes {name}. {use} Let an owner check it.")
+            if name.rpartition("/")[2] in FROM_BASE:
+                if name in new:
+                    new.pop(name).unlink()
+                if name in old:
+                    (head / name).parent.mkdir(parents=True, exist_ok=True)
+                    new[name] = Path(shutil.copyfile(old[name], head / name))
+    for path in (*new.values(), *old.values()):
+        if path.name in NOT_USED:
+            path.unlink()
+        elif SILENCES_TRIVY.search(data := path.read_bytes()):
+            path.write_bytes(SILENCES_TRIVY.sub(rb"\1_ignore", data))
+    return warnings
+
+
+def scanner_command(tool: str, folder: str, output: str, first: bool) -> list[str]:
+    if tool == "Semgrep":
+        rules = ("--config", "p/default", "--config", "p/ai-best-practices")
+        return ["scan", *rules, "--metrics=off", "--disable-version-check", "--disable-nosem", "--no-git-ignore", "--json", "--output", output, folder]
+    if tool == "Bandit":
+        return ["-r", "-q", "-f", "json", "--ignore-nosec", "--exit-zero", "-o", output, folder]
+    if tool == "Gitleaks":
+        report = ("--report-format", "json", "--report-path", output)
+        return ["dir", "--redact", "--no-banner", "--ignore-gitleaks-allow", "--exit-code", "0", *report, folder]
+    cache = os.environ.get("TRIVY_CACHE_DIR") or str(Path.home() / ".cache" / "trivy")
+    options = ["--disable-telemetry", "--skip-version-check", "--offline-scan", "--skip-check-update", "--quiet", "--cache-dir", cache]
+    # Both copies are compared with the same vulnerability data.
+    return ["fs", "--scanners", "vuln,misconfig", *options, *([] if first else ["--skip-db-update"]), "--format", "json", "-o", output, folder]
+
+
+def scanner_env(command: list[str], home: Path) -> dict[str, str]:
+    """No tokens, no settings of the user, and no options from variables such as TRIVY_SEVERITY."""
+    env = {name: value for name, value in os.environ.items() if name.upper() in KEPT_VARIABLES | NETWORK_VARIABLES}
+    # Semgrep starts a second program from its own folder.
+    env["PATH"] = os.pathsep.join([str(Path(command[0]).parent), env.get("PATH", "")])
+    env.update(HOME=str(home), USERPROFILE=str(home), PYTHONUTF8="1", PYTHONUSERBASE=site.getuserbase(), NoDefaultCurrentDirectoryInExePath="1")
+    # The folder of this scan, so that what they leave is deleted too. On Windows, Semgrep fails when this path is long.
+    temp = str(home.parents[2])
+    env.update(TMP=temp, TEMP=temp, TMPDIR=temp)
+    return env
+
+
+def run_limited(command: list[str], work: Path, env: dict[str, str]) -> tuple[int | None, str]:
+    """Run a program and return its exit code and its output. None: it took too long, and was stopped with its children."""
+    log = work / "log.txt"
+    own_group: dict[str, Any] = {} if os.name == "nt" else {"start_new_session": True}
+    # To a file: children of a stopped program could keep a pipe open.
+    with log.open("wb") as file:
+        process = subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, **own_group)
+        try:
+            code: int | None = process.wait(TIME_LIMIT)
+        except BaseException as error:
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False)
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            if not isinstance(error, subprocess.TimeoutExpired):
+                raise
+            code = None
+    return code, log.read_text(encoding="utf-8", errors="replace")
+
+
+def run_scanner(tool: str, command: list[str], folder: Path, work: Path, first: bool) -> tuple[Any, list[str]]:
+    """The output of a scanner for a folder, and what it could not read."""
+    work.mkdir(parents=True)
+    (work / "home").mkdir()
+    env, output = scanner_env(command, work / "home"), work / "output.json"
+    code, log = run_limited([*command, *scanner_command(tool, folder.as_posix(), output.as_posix(), first)], work, env)
+    said = " ".join(log.split())[-300:]
+    if code is None:
+        raise CannotTest(f"did not finish in {TIME_LIMIT} seconds")
+    if code:
+        raise CannotTest(f"ended with code {code}: {said}")
+    if not output.is_file():
+        raise CannotTest(f"wrote no output: {said}")
+    try:
+        data = load(output.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise CannotTest(f"cannot read its output: {error}") from None
+    notes = []
+    for entry in (data.get("errors") or []) if isinstance(data, dict) else []:
+        name = str(entry.get("filename") or entry.get("path") or "").replace("\\", "/").removeprefix(f"{folder.as_posix()}/")
+        words = " ".join(str(entry.get("reason") or entry.get("message") or entry.get("type")).split())[:300]
+        if entry.get("level") == "error":
+            raise CannotTest(f"reported an error: {words}")
+        notes.append(f"{tool} could not read all of {name or 'a file'}: {words}")
+    return data, notes
+
+
+def version_of(tool: str, command: list[str], data: Any, work: Path) -> str:
+    if tool == "Semgrep":
+        return str(data.get("version", ""))
+    if tool == "Trivy":
+        return str(data.get("Trivy", {}).get("Version", ""))
+    _, said = run_limited([*command, "--version" if tool == "Bandit" else "version"], work, scanner_env(command, work / "home"))
+    found = re.search(r"\d+\.\d+\.\d+", said)
+    return found[0] if found else ""
+
+
+def scan_all_copies(tool: str, copies: list[Path], work: Path) -> Scan:
+    """Run one scanner on each copy, one after the other: two of the same slow each other down."""
+    scan, start = Scan(tool), time.monotonic()
+    command = program(tool.lower())
+    if not command:
+        scan.error = "not installed"
+        return scan
+    try:
+        for number, copy in enumerate(copies):
+            data, notes = run_scanner(tool, command, copy, work / f"{tool}-{number}", first=number == 0)
+            scan.findings.append(read(tool, data, copy.as_posix()))
+            scan.notes = notes  # the ones of the last copy, which is the project as it is now
+        scan.version = version_of(tool, command, data, work / f"{tool}-0")
+    except (CannotTest, OSError) as error:
+        scan.error = str(error)
+    except Unreadable as error:
+        scan.error = f"cannot read its output: {error}"
+    scan.seconds = round(time.monotonic() - start, 1)
+    return scan
+
+
+def read_accepted(copy: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
+    """The findings that a person accepted, by ID, and what is wrong with the other entries."""
+    path = copy / ACCEPTED
+    if not path.is_file():
+        return {}, []
+    try:
+        entries = load(path.read_text(encoding="utf-8-sig"))
+    except ValueError as error:
+        raise CannotTest(f"{ACCEPTED} is not valid JSON: {error}") from None
+    if not isinstance(entries, list):
+        raise CannotTest(f"{ACCEPTED} must hold a list")
+    accepted: dict[str, dict[str, str]] = {}
+    problems = []
+    today = datetime.date.today()
+    for number, entry in enumerate(entries, 1):
+        wrong = ""
+        if not isinstance(entry, dict):
+            wrong = "it is not an entry"
+        elif empty := [name for name in ("id", "reason", "accepted_by", "until") if not isinstance(entry.get(name), str) or not entry[name].strip()]:
+            wrong = f"it has no {', '.join(empty)}"
+        else:
+            try:
+                until = datetime.date.fromisoformat(entry["until"])
+            except ValueError:
+                wrong = "its end is not a date such as 2027-01-31"
+            else:
+                wrong = "it has expired" if until < today else f"it ends more than one year from now ({until})" if until > today + datetime.timedelta(MAX_DAYS) else ""
+        if wrong:
+            problems.append(f"Entry {number} in {ACCEPTED} does not count: {wrong}.")
+        else:
+            accepted[entry["id"].strip()] = {name: str(redact(entry[name], [])) for name in ("reason", "accepted_by", "until")}
+    return accepted, problems
+
+
+def compare(problems: list[Problem], base: list[Finding]) -> None:
+    """Mark the problems that the base has too. One new finding in a problem makes it new."""
+    old = {item.id for item in base}
+    now = {name for problem in problems for name in problem.ids}
+    gone = {item.same_code: item.file for item in base if item.id not in now}
+    for problem in problems:
+        problem.new = not old.issuperset(problem.ids)
+        if problem.new:
+            problem.moved_from = next((gone[item.same_code] for item in problem.findings if gone.get(item.same_code, item.file) != item.file), "")
+
+
+def add_review(path: Path, problems: list[Problem], copy: Path) -> list[str]:
+    """Add what an agent thinks of the findings. Returns the suggestions that were refused, with the reason."""
+    try:
+        answers = load(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(answers, list):
+            raise ValueError("it is not a list")
+    except (OSError, ValueError) as error:
+        return [f"The review was not used: {error}"]
+    refused = []
+    files = files_in(copy)
+    for number, answer in enumerate(answers, 1):
+        try:
+            problem = next((problem for problem in problems if answer["id"] in problem.ids), None)
+            if not problem:
+                raise ValueError("no finding has this ID")
+            if answer["verdict"] not in VERDICTS:
+                raise ValueError(f"the verdict must be one of: {', '.join(VERDICTS)}")
+            if not isinstance(answer["reason"], str) or not answer["reason"].strip():
+                raise ValueError("it gives no reason")
+            if not answer["evidence"]:
+                raise ValueError("it gives no evidence")
+            places = []
+            for item in answer["evidence"]:
+                name, line, code = item["file"], item["line"], " ".join(item["code"].split())
+                lines = files[name].read_text(encoding="utf-8", errors="replace").split("\n") if name in files else []
+                if not isinstance(line, int) or not 0 < line <= len(lines) or not code or code not in " ".join(lines[line - 1].split()):
+                    raise ValueError(f"this code is not at {name}:{line}")
+                places.append(f"{name}:{line}")
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            words = f"{error} is missing" if isinstance(error, KeyError) else str(error)
+            refused.append(f"Suggestion {number} of the review was refused: {words}.")
+        else:
+            problem.review = {"verdict": answer["verdict"], "reason": redact(answer["reason"], []), "evidence": places}
+    return refused
+
+
+def plain(text: object) -> str:
+    """Text from the project or a scanner, as one line that Markdown shows as it is."""
+    line = " ".join(UNSAFE.sub(" ", str(text)).split())
+    line = re.sub(r"([\\`*_{}\[\]()<>#|~$!])", r"\\\1", line.replace("&", "&amp;"))
+    return line.replace("@", "&#64;").replace("://", "\\://")
+
+
+def screen(text: object) -> str:
+    return " ".join(UNSAFE.sub(" ", str(text)).split())
+
+
+def fenced(code: str) -> list[str]:
+    """Code in a block whose fence is longer than any in the code."""
+    code = UNSAFE.sub("\N{REPLACEMENT CHARACTER}", code)
+    fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", code)), default=0))
+    return ["", fence, code, fence, ""]
+
+
+def link(address: str) -> str:
+    return f"<{address}>" if re.fullmatch(r"https://[\w./%#?=&~:+,-]+", address) else plain(address)
+
+
+def place(item: Finding) -> str:
+    return f"{item.file}:{item.line}" if item.line else item.file
+
+
+def as_data(problem: Problem) -> dict[str, Any]:
+    first = problem.first
+    return {
+        "id": first.id, "ids": problem.ids, "kind": first.kind, "severity": problem.severity, "title": first.title, "file": first.file, "line": first.line,
+        "cwe": problem.cwe, "owasp": problem.owasp, "cve": first.cve, "package": first.package, "installed": first.installed, "fixed": first.fixed,
+        "tools": problem.tools, "rules": [f"{item.tool}: {item.rule}" for item in problem.findings], "validation": problem.validation, "place": first.place,
+        "code": first.code, "fix": problem.fix, "links": sorted({item.link for item in problem.findings if item.link}),
+        "new": problem.new, "moved_from": problem.moved_from, "accepted": problem.accepted, "blocks": problem.blocks, "review": problem.review,
+    }  # fmt: skip
+
+
+def details(item: dict[str, Any]) -> list[str]:
+    """All that is known about one finding, for a person who has to decide."""
+    where = f"{item['file']}:{item['line']}" if item["line"] else item["file"]
+    lines = ["", f"### {item['severity'].upper()}: {plain(item['title'][:300])}", ""]
+    rows = [
+        ("Place", plain(where) + (" (this place was not found in the project)" if item["place"] == "missing" else "")),
+        ("Moved from", plain(item["moved_from"])),
+        ("Found by", f"{item['kind']}: {plain(', '.join(item['rules']))}"),
+        ("Validation", item["validation"]),
+        ("CWE", ", ".join(f"[{name}](https://cwe.mitre.org/data/definitions/{name[4:]}.html)" for name in item["cwe"])),
+        ("OWASP", plain(", ".join(item["owasp"]))),
+        ("CVE", plain(item["cve"])),
+        ("Package", plain(f"{item['package']} {item['installed']}")),
+        ("Fix", plain(item["fix"])),
+        ("More", " ".join(map(link, item["links"]))),
+        ("ID", item["id"]),
+    ]
+    if item["accepted"]:
+        rows.append(("Accepted", plain(f"by {item['accepted']['accepted_by']} until {item['accepted']['until']}: {item['accepted']['reason']}")))
+    if item["review"]:
+        rows.append(("AI suggestion", plain(f"{item['review']['verdict']}. {item['review']['reason']} Evidence: {', '.join(item['review']['evidence'])}")))
+    lines += [f"- **{name}:** {value}" for name, value in rows if value]
+    return lines + (fenced(item["code"]) if item["code"] else [])
+
+
+def as_markdown(data: dict[str, Any]) -> str:
+    problems = data["problems"]
+    lines = ["# Security assessment report", "", f"**Result: {data['result']}**", "", f"Project: {plain(data['project'])}, commit {data['commit'] or 'none'}."]
+    lines += [f"Compared with commit {data['base']}." if data["base"] else "Not compared with another commit, so every finding counts as new."]
+    lines += ["", "A clean report does not prove that the code is secure. Scanners miss logic errors and missing access checks."]
+    lines += ["", "| Severity | New | Already there | Accepted |", "|---|---|---|---|"]
+    for level in SEVERITIES:
+        these = [item for item in problems if item["severity"] == level]
+        accepted = sum(bool(item["accepted"]) for item in these)
+        new = sum(item["new"] and not item["accepted"] for item in these)
+        lines.append(f"| {level} | {new} | {len(these) - new - accepted} | {accepted} |")
+    lines += ["", "| Scanner | Looks at | Version | Seconds | State |", "|---|---|---|---|---|"]
+    for scan in data["scanners"]:
+        state = f"COULD NOT TEST: {plain(scan['error'])}" if scan["error"] else "ran"
+        lines.append(f"| {scan['tool']} | {TOOLS[scan['tool']]} | {plain(scan['version'])} | {scan['seconds']} | {state} |")
+    for title, texts in (("Look at this first", data["warnings"]), ("Not read completely", data["notes"])):
+        if texts:
+            lines += ["", f"## {title}", "", *(f"- {plain(text)}" for text in texts)]
+    blocking = [item for item in problems if item["blocks"]]
+    accepted_ones = [item for item in problems if item["accepted"]]
+    new_ones = [item for item in problems if item["new"] and not item["blocks"] and not item["accepted"]]
+    old = [item for item in problems if not item["new"] and not item["accepted"]]
+    if blocking:
+        lines += ["", "## Blocks this change", "", f"Fix these. If one is a false alarm or an accepted risk, a person adds its ID to {ACCEPTED}."]
+    for title, items in (("", blocking), ("New, does not block", new_ones), ("Accepted", accepted_ones), ("Already there", old)):
+        lines += ["", f"## {title}"] if title and items else []
+        for item in items:
+            lines += details(item)
+    if any(item["review"] for item in problems):
+        lines += ["", "An AI suggestion comes from an agent. The script checked that its evidence exists, not that it is right. It changes no severity and no result."]
+    lines += ["", "To repeat this, run scripts/security_scan.py with the same versions of the scanners. Semgrep's rules and Trivy's data change daily."]
+    return "\n".join(lines) + "\n"
+
+
+def assess(project: Path, base: str | None, review: Path | None, work: Path) -> dict[str, Any]:
+    """Do everything except writing the report."""
+    head = work / "head"
+    head.mkdir()
+    copy_files(project, head)
+    copies, commit, warnings = [head], "", []
+    if base:
+        commit = git(project, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}").decode().strip()
+        commit = git(project, "merge-base", commit, "HEAD").decode().strip()
+        copies.insert(0, work / "base")
+        copies[0].mkdir()
+        copy_commit(project, commit, copies[0], work)
+    warnings = prepare(head, copies[0] if base else None)
+    accepted, wrong = read_accepted(copies[0])
+    warnings += wrong
+    has_python = any(path.suffix in (".py", ".pyw") for copy in copies for path in files_in(copy).values())
+    tools = [tool for tool in TOOLS if tool != "Bandit" or has_python]
+    with ThreadPoolExecutor() as pool:
+        scans = list(pool.map(lambda tool: scan_all_copies(tool, copies, work / "scans"), tools))
+    found = [[item for scan in scans if not scan.error for item in scan.findings[number]] for number in range(len(copies))]
+    for items, copy in zip(found, copies):
+        identify(items, copy)
+    problems = merge(found[-1])
+    if base:
+        compare(problems, found[0])
+    for problem in problems:
+        problem.accepted = next((accepted[name] for name in problem.ids if name in accepted), None)
+    if review:
+        warnings += add_review(review, problems, head)
+    failed = [scan for scan in scans if scan.error]
+    blocking = sum(problem.blocks for problem in problems)
+    result = f"FAIL, {blocking} new and serious" if blocking else "PASS, nothing new and serious was found"
+    if failed:
+        result = f"{result + '. ' if blocking else ''}COULD NOT TEST with {', '.join(scan.tool for scan in failed)}"
+    try:
+        now = git(project, "rev-parse", "HEAD").decode().strip()
+    except CannotTest:  # no commit yet
+        now = ""
+    return {
+        "result": result, "exit_code": 1 if blocking else 2 if failed else 0, "project": project.name, "commit": now, "base": commit,
+        "scanners": [{"tool": scan.tool, "version": scan.version, "seconds": scan.seconds, "error": screen(redact(scan.error, []))} for scan in scans],
+        "warnings": warnings, "notes": [screen(redact(note, [])) for scan in scans for note in scan.notes], "problems": [as_data(problem) for problem in problems],
+    }  # fmt: skip
+
+
+def write_report(data: dict[str, Any], folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    # The next scan must not read this report.
+    (folder / ".gitignore").write_text("*\n", encoding="utf-8")
+    (folder / "report.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    (folder / "report.md").write_text(as_markdown(data), encoding="utf-8", errors="replace")
+
+
+def main(arguments: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("project", type=Path, help="the project, or a folder of one, in a Git repository")
+    parser.add_argument("--base", help="only findings that are new since this commit or branch count")
+    parser.add_argument("--output", type=Path, default=Path("security-report"), help="folder for report.md and report.json (default: security-report)")
+    parser.add_argument("--review", type=Path, help="a review.json from the security-verification skill, to add to the report")
+    options = parser.parse_args(arguments)
+    try:
+        with tempfile.TemporaryDirectory(prefix="scan-") as name:
+            data = assess(options.project.resolve(), options.base, options.review, Path(name).resolve())
+        write_report(data, options.output)
+    except CannotTest as error:
+        print(f"COULD NOT TEST: {screen(error)}")
+        return 2
+    except Exception as error:  # Python's own exit code for this is 1, which here means a finding
+        print(f"COULD NOT TEST, an unexpected error: {type(error).__name__}: {screen(error)}")
+        return 2
+    print(f"Result: {data['result']}")
+    for scan in data["scanners"]:
+        print(f"  {scan['tool']}: {screen(scan['error']) or 'ran'}")
+    for item in data["problems"]:
+        if item["severity"] in BLOCKING and item["blocks"]:
+            print(f"  {item['severity'].upper()} {screen(item['file'])}:{item['line']} {screen(item['title'])[:200]}")
+    for warning in data["warnings"]:
+        print(f"  Look at this: {screen(warning)}")
+    print(f"Report: {options.output / 'report.md'}")
+    return data["exit_code"]
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        getattr(stream, "reconfigure")(errors="replace")
+    sys.exit(main())

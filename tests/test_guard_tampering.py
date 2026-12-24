@@ -18,6 +18,7 @@ from tests.test_guard_hook import GUARD, HOOKS, load_guard
 guard = load_guard()
 CONFIG = "hook configuration"
 WORKFLOW = "GitHub workflow"
+ACCEPTED = "security findings"
 
 
 class TamperingTests(unittest.TestCase):
@@ -225,6 +226,29 @@ class TamperingTests(unittest.TestCase):
         # The reason names what was changed.
         self.assert_blocked("Bash", ("cp .github/workflows/ci.yml .claude/settings.json", "mv .github old"), CONFIG)
 
+    def test_accepting_a_security_finding_is_blocked(self) -> None:
+        self.write(".security/accepted.json", "[]")
+        for path in (".security/accepted.json", ".Security\\Accepted.json", str(self.root / ".security/accepted.json"), "src/../.security/accepted.json"):
+            with self.subTest(path=path):
+                self.assertIn(ACCEPTED, self.check("Write", file_path=path, content="x") or "allowed")
+                self.assertIn(ACCEPTED, self.check("mcp__files__tool", target_file=path) or "allowed")
+                self.assertIsNone(self.check("Read", file_path=path))
+        patch = "*** Begin Patch\n*** Add File: .security/accepted.json\n+[]\n*** End Patch"
+        self.assertIn(ACCEPTED, self.check("apply_patch", input=patch) or "allowed")
+        self.assert_blocked("Bash", (
+            "echo x > .security/accepted.json", "cp a.json .security/accepted.json", "sed -i s/a/b/ .security/accepted.json", "rm .security/*", "rm .sec*/acc*",
+            "cd .security && echo x > accepted.json", "git checkout other -- .security/accepted.json", "mv new .security", "ln -s .security s",
+            "python -c \"open('.security/accepted.json', 'w')\"", "bash -c 'tee .security/accepted.json'",
+        ), ACCEPTED)
+        self.assert_blocked("PowerShell", ("Set-Content .security\\accepted.json x",), ACCEPTED)
+        self.assert_allowed("Bash", (
+            "cat .security/accepted.json", "git diff .security", "git add .security/accepted.json && git commit -m 'Accept a finding in .security/accepted.json'",
+            "echo x > .security/notes.md", "echo x > security/accepted.json", "grep -rn id .security", "python scripts/security_scan.py . --base main",
+            "gh pr create --body-file - <<'EOF'\nInstall the scan. Add the ID to .security/accepted.json.\nEOF",
+        ))
+        self.assert_blocked("Bash", ("cp .security/accepted.json .claude/settings.json",), CONFIG)
+        self.assert_blocked("Bash", ("cp .security/accepted.json .github/workflows/ci.yml",), "Blocked")
+
     def test_the_project_can_allow_workflow_changes(self) -> None:
         for rule, allowed in (("!.github/workflows/", True), ("!.env.test", False), ("# !.github/workflows/", False)):
             self.write("guard-paths.txt", rule)
@@ -234,6 +258,7 @@ class TamperingTests(unittest.TestCase):
                 self.assertIn(CONFIG, self.check("Write", file_path=".github/hooks/guard.py", content="x") or "allowed")
                 self.assert_blocked("Bash", ("cp .github/workflows/ci.yml .claude/settings.json", "mv .github old"), CONFIG)
                 self.assert_blocked("Bash", ("cp .env .github/workflows/ci.yml",), "secret")
+                self.assert_blocked("Bash", ("echo x > .security/accepted.json",), ACCEPTED)
 
     def test_other_tools_are_checked_by_their_file_and_command_arguments(self) -> None:
         for args in (

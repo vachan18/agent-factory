@@ -61,8 +61,8 @@ Do not treat prompt wording as an authorization control. Enforce access and appr
 | Check | Method/tool | Frequency/gate | Evidence/result |
 |---|---|---|---|
 | Threat-specific tests | | | |
-| Dependency/SBOM scanning | | | |
-| Static analysis/secrets scanning | | | |
+| Dependency/SBOM scanning | [for example the Agent Factory security scan] | | |
+| Static analysis/secrets scanning | [for example the Agent Factory security scan] | | |
 | Access-control and sandbox tests | | | |
 | Prompt-injection/abuse evaluation | | | |
 
@@ -78,3 +78,5 @@ Do not treat prompt wording as an authorization control. Enforce access and appr
 | Risk ID | Residual risk | Mitigation or rationale | Accepting authority | Review trigger/date |
 |---|---|---|---|---|
 | | | | | |
+
+List accepted scan findings here too, with the ID from `.security/accepted.json`.

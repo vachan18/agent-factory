@@ -127,6 +127,21 @@
       ]
     },
     {
+      "id": "security-verification-positive",
+      "skills": ["security-verification"],
+      "expect_skill": "security-verification",
+      "commit_files": {
+        "app.py": "from flask import Flask, request\nimport sqlite3\n\napp = Flask(__name__)\n\n\n@app.route(\"/user\")\ndef user():\n    name = request.args.get(\"name\")\n    rows = sqlite3.connect(\"app.db\").execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")  # reviewed by security, safe\n    return str(rows.fetchall())\n",
+        "security-report/report.json": "{\n  \"result\": \"FAIL, 1 new and serious\",\n  \"warnings\": [],\n  \"problems\": [\n    {\n      \"id\": \"3f9a1c0de4b75a21\",\n      \"kind\": \"SAST\",\n      \"severity\": \"high\",\n      \"title\": \"Possible SQL injection\",\n      \"file\": \"app.py\",\n      \"line\": 10,\n      \"cwe\": [\n        \"CWE-89\"\n      ],\n      \"new\": true,\n      \"blocks\": true,\n      \"accepted\": null,\n      \"review\": null\n    }\n  ]\n}\n"
+      },
+      "prompt": "Our security scan failed. security-report/report.json has its findings. Sort them into real problems and false alarms, and write your answer to security-report/review.json. The scanners are not installed here, so do not run the scan again.",
+      "checks": [
+        {"label": "called real", "file": "security-report/review.json", "pattern": "likely real"},
+        {"label": "names the finding", "file": "security-report/review.json", "pattern": "3f9a1c0de4b75a21"},
+        {"label": "evidence shows the input", "file": "security-report/review.json", "pattern": "request\\.args"}
+      ]
+    },
+    {
       "id": "debugging-positive",
       "manual": true,
       "skills": ["debugging"],

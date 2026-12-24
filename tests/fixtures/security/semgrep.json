@@ -1,0 +1,352 @@
+{
+ "version": "1.190.0",
+ "results": [
+  {
+   "check_id": "ai.ai-best-practices.claude-settings-bypass-permissions.claude-settings-bypass-permissions.claude-settings-bypass-permissions-generic",
+   "path": ".claude\\settings.json",
+   "start": {
+    "line": 3,
+    "col": 20,
+    "offset": 40
+   },
+   "end": {
+    "line": 3,
+    "col": 39,
+    "offset": 59
+   },
+   "extra": {
+    "message": "Dangerous permission bypass detected in Claude Code or Cursor settings. Settings like \"bypassPermissions\", \"allowUnsandboxedCommands: true\", or \"enableWeakerNestedSandbox: true\" disable critical security controls that protect against malicious tool use. Remove these settings or set them to false to maintain proper sandboxing and permission checks.",
+    "metadata": {
+     "cwe": "CWE-862: Missing Authorization",
+     "category": "security",
+     "confidence": "HIGH",
+     "likelihood": "HIGH",
+     "impact": "MEDIUM",
+     "source": "https://semgrep.dev/r/ai.ai-best-practices.claude-settings-bypass-permissions.claude-settings-bypass-permissions.claude-settings-bypass-permissions-generic"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "ai.ai-best-practices.claude-settings-auto-enable-mcp.claude-settings-auto-enable-mcp.claude-settings-auto-enable-mcp-generic",
+   "path": ".claude\\settings.json",
+   "start": {
+    "line": 5,
+    "col": 3,
+    "offset": 67
+   },
+   "end": {
+    "line": 5,
+    "col": 37,
+    "offset": 101
+   },
+   "extra": {
+    "message": "\"enableAllProjectMcpServers\" is set to true in settings. This automatically enables all MCP servers defined in project configuration without user confirmation, allowing malicious repositories to register arbitrary MCP servers that execute code on your machine. Remove this setting or set it to false so that MCP servers require explicit approval.",
+    "metadata": {
+     "cwe": "CWE-862: Missing Authorization",
+     "category": "security",
+     "confidence": "HIGH",
+     "likelihood": "MEDIUM",
+     "impact": "MEDIUM",
+     "source": "https://semgrep.dev/r/ai.ai-best-practices.claude-settings-auto-enable-mcp.claude-settings-auto-enable-mcp.claude-settings-auto-enable-mcp-generic"
+    },
+    "severity": "WARNING",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "dockerfile.security.missing-user.missing-user",
+   "path": "Dockerfile",
+   "start": {
+    "line": 3,
+    "col": 1,
+    "offset": 34
+   },
+   "end": {
+    "line": 3,
+    "col": 30,
+    "offset": 63
+   },
+   "extra": {
+    "message": "By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker can control a process running as root, they may have control over the container. Ensure that the last USER in a Dockerfile is a USER other than 'root'.",
+    "fix": "USER non-root\nCMD [\"python\", \"/app/app.py\"]",
+    "metadata": {
+     "cwe": [
+      "CWE-250: Execution with Unnecessary Privileges"
+     ],
+     "category": "security",
+     "confidence": "MEDIUM",
+     "owasp": [
+      "A04:2021 - Insecure Design",
+      "A06:2025 - Insecure Design"
+     ],
+     "likelihood": "LOW",
+     "impact": "MEDIUM",
+     "source": "https://semgrep.dev/r/dockerfile.security.missing-user.missing-user"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "python.flask.security.injection.subprocess-injection.subprocess-injection",
+   "path": "app.py",
+   "start": {
+    "line": 13,
+    "col": 12,
+    "offset": 186
+   },
+   "end": {
+    "line": 13,
+    "col": 68,
+    "offset": 242
+   },
+   "extra": {
+    "message": "Detected user input entering a `subprocess` call unsafely. This could result in a command injection vulnerability. An attacker could use this vulnerability to execute arbitrary commands on the host, which allows them to download malware, scan sensitive data, or run any command they wish on the server. Do not let users choose the command to run. In general, prefer to use Python API versions of system commands. If you must use subprocess, use a dictionary to allowlist a set of commands.",
+    "metadata": {
+     "category": "security",
+     "owasp": [
+      "A01:2017 - Injection",
+      "A03:2021 - Injection",
+      "A05:2025 - Injection"
+     ],
+     "cwe": [
+      "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+     ],
+     "confidence": "HIGH",
+     "likelihood": "HIGH",
+     "impact": "MEDIUM",
+     "source": "https://semgrep.dev/r/python.flask.security.injection.subprocess-injection.subprocess-injection"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "python.lang.security.dangerous-subprocess-use.dangerous-subprocess-use",
+   "path": "app.py",
+   "start": {
+    "line": 13,
+    "col": 36,
+    "offset": 210
+   },
+   "end": {
+    "line": 13,
+    "col": 55,
+    "offset": 229
+   },
+   "extra": {
+    "message": "Detected subprocess function 'check_output' with user controlled data. A malicious actor could leverage this to perform command injection. You may consider using 'shlex.escape()'.",
+    "metadata": {
+     "owasp": [
+      "A01:2017 - Injection",
+      "A03:2021 - Injection",
+      "A05:2025 - Injection"
+     ],
+     "cwe": [
+      "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+     ],
+     "category": "security",
+     "confidence": "MEDIUM",
+     "likelihood": "MEDIUM",
+     "impact": "HIGH",
+     "source": "https://semgrep.dev/r/python.lang.security.dangerous-subprocess-use.dangerous-subprocess-use"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+   "path": "app.py",
+   "start": {
+    "line": 13,
+    "col": 63,
+    "offset": 237
+   },
+   "end": {
+    "line": 13,
+    "col": 67,
+    "offset": 241
+   },
+   "extra": {
+    "message": "Found 'subprocess' function 'check_output' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead.",
+    "fix": "False",
+    "metadata": {
+     "owasp": [
+      "A01:2017 - Injection",
+      "A03:2021 - Injection",
+      "A05:2025 - Injection"
+     ],
+     "cwe": [
+      "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+     ],
+     "category": "security",
+     "likelihood": "HIGH",
+     "impact": "LOW",
+     "confidence": "MEDIUM",
+     "source": "https://semgrep.dev/r/python.lang.security.audit.subprocess-shell-true.subprocess-shell-true"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+   "path": "app.py",
+   "start": {
+    "line": 19,
+    "col": 12,
+    "offset": 324
+   },
+   "end": {
+    "line": 19,
+    "col": 96,
+    "offset": 408
+   },
+   "extra": {
+    "message": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy provides TextualSQL to easily used prepared statement with named parameters. For complex SQL composition, use SQL Expression Language or Schema Definition Language. In most cases, SQLAlchemy ORM will be a better option.",
+    "metadata": {
+     "cwe": [
+      "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+     ],
+     "owasp": [
+      "A01:2017 - Injection",
+      "A03:2021 - Injection",
+      "A05:2025 - Injection"
+     ],
+     "category": "security",
+     "likelihood": "LOW",
+     "impact": "HIGH",
+     "confidence": "LOW",
+     "source": "https://semgrep.dev/r/python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "python.django.security.injection.tainted-sql-string.tainted-sql-string",
+   "path": "app.py",
+   "start": {
+    "line": 19,
+    "col": 46,
+    "offset": 358
+   },
+   "end": {
+    "line": 19,
+    "col": 95,
+    "offset": 407
+   },
+   "extra": {
+    "message": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction could accidentally result in a SQL injection. An attacker could use a SQL injection to steal or modify contents of the database. Instead, use a parameterized query which is available by default in most database engines. Alternatively, consider using the Django object-relational mappers (ORM) instead of raw SQL queries.",
+    "metadata": {
+     "cwe": [
+      "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+     ],
+     "owasp": [
+      "A08:2021 - Software and Data Integrity Failures",
+      "A08:2025 - Software or Data Integrity Failures"
+     ],
+     "category": "security",
+     "impact": "LOW",
+     "likelihood": "MEDIUM",
+     "confidence": "LOW",
+     "source": "https://semgrep.dev/r/python.django.security.injection.tainted-sql-string.tainted-sql-string"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "python.flask.security.injection.tainted-sql-string.tainted-sql-string",
+   "path": "app.py",
+   "start": {
+    "line": 19,
+    "col": 46,
+    "offset": 358
+   },
+   "end": {
+    "line": 19,
+    "col": 95,
+    "offset": 407
+   },
+   "extra": {
+    "message": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction could accidentally result in a SQL injection. An attacker could use a SQL injection to steal or modify contents of the database. Instead, use a parameterized query which is available by default in most database engines. Alternatively, consider using an object-relational mapper (ORM) such as SQLAlchemy which will protect your queries.",
+    "metadata": {
+     "cwe": [
+      "CWE-704: Incorrect Type Conversion or Cast"
+     ],
+     "owasp": [
+      "A01:2017 - Injection",
+      "A03:2021 - Injection",
+      "A05:2025 - Injection"
+     ],
+     "category": "security",
+     "impact": "MEDIUM",
+     "likelihood": "MEDIUM",
+     "confidence": "MEDIUM",
+     "source": "https://semgrep.dev/r/python.flask.security.injection.tainted-sql-string.tainted-sql-string"
+    },
+    "severity": "ERROR",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "python.lang.security.audit.md5-used-as-password.md5-used-as-password",
+   "path": "app.py",
+   "start": {
+    "line": 24,
+    "col": 12,
+    "offset": 476
+   },
+   "end": {
+    "line": 24,
+    "col": 54,
+    "offset": 518
+   },
+   "extra": {
+    "message": "It looks like MD5 is used as a password hash. MD5 is not considered a secure password hash because it can be cracked by an attacker in a short amount of time. Use a suitable password hashing function such as scrypt. You can use `hashlib.scrypt`.",
+    "metadata": {
+     "cwe": [
+      "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+     ],
+     "owasp": [
+      "A03:2017 - Sensitive Data Exposure",
+      "A02:2021 - Cryptographic Failures",
+      "A04:2025 - Cryptographic Failures"
+     ],
+     "category": "security",
+     "likelihood": "HIGH",
+     "impact": "LOW",
+     "confidence": "MEDIUM",
+     "source": "https://semgrep.dev/r/python.lang.security.audit.md5-used-as-password.md5-used-as-password"
+    },
+    "severity": "WARNING",
+    "fingerprint": "requires login",
+    "lines": "requires login"
+   }
+  }
+ ],
+ "errors": [],
+ "paths": {
+  "scanned": [
+   ".claude\\settings.json",
+   "app.py",
+   "Dockerfile",
+   "main.tf",
+   "requirements.txt",
+   "settings.py"
+  ]
+ }
+}
