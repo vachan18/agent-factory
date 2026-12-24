@@ -1,6 +1,6 @@
 # Example security scan
 
-A scan for vulnerabilities that runs on each pull request, and on your own computer. It runs established scanners, brings their findings into one format, and writes one report with the CWE, OWASP category, CVE, severity, evidence and fix of each finding. It does not ask an AI model whether the code is secure.
+A scan for vulnerabilities that runs on each pull request, and on your own computer. It runs established scanners, brings their findings into one format, and writes one report in which every finding has [the same fields](#what-the-report-says-about-a-finding). It does not ask an AI model whether the code is secure.
 
 | What it looks for | Scanner |
 |---|---|
@@ -50,6 +50,30 @@ The workflow fixes each scanner to one version and checks its SHA-256 before it 
 - **Severity** comes from the scanner. A Semgrep finding with low confidence is lowered from high to medium, and a secret is always critical.
 - **New** means that the rule, the file and the code together were not in the base. A line that only moved is not new. A renamed file is, and the report shows its old name.
 
+## What the report says about a finding
+
+Every finding has all of these fields. One that does not apply says so.
+
+| Field | Where it comes from |
+|---|---|
+| ID | The rule, the file and the code. It stays the same when the line only moves, and changes when the code or the file name does |
+| Severity, category, CWE, OWASP, CVE, fix | The scanner, or a fixed table in the script for scanners that do not give it |
+| CVSS | Score, version and vector, from the source that also gave the severity. Only published vulnerabilities (CVE) have one. The script never calculates or guesses a score |
+| Location and evidence | File, line and code, read from your files |
+| Component | The package and its version, the cloud resource, the name from an agent's review, or else the file |
+| Exploitability | `Shown by an attack`, `Attacked without success, still open`, `AI suggestion: ...` or `Not assessed` |
+| Status | `Needs verification`, `Validated` after a proven attack, or `Accepted until` a date |
+
+Exploitability and status change no severity and no result. To fill them in with attacks on a test copy of your application, run the [penetration test](../pentest/README.md) between two scans:
+
+```text
+python scripts/security_scan.py <project>
+python scripts/pentest.py <project> --url http://localhost:8000 --authorized-by "Your Name" --scan security-report/report.json
+python scripts/security_scan.py <project> --pentest pentest-report/report.json
+```
+
+An entry in `pentest.json` must name the ID of the finding it attacks, in its `finding` field. An attack that failed closes nothing.
+
 ## Accept a finding
 
 For a false alarm or a risk you accept, a person adds the finding's ID to `.security/accepted.json` in the project:
@@ -73,7 +97,7 @@ For a false alarm or a risk you accept, a person adds the finding's ID to `.secu
 
 ## Let an agent sort the findings
 
-The [`security-verification`](../../.agents/skills/security-verification/SKILL.md) skill has an agent read the code behind each finding and write what it thinks to `review.json`: `likely real`, `likely false alarm` or `unclear`, with files and lines as evidence.
+The [`security-verification`](../../.agents/skills/security-verification/SKILL.md) skill has an agent read the code behind each finding and write what it thinks to `review.json`: `likely real`, `likely false alarm` or `unclear`, with files and lines as evidence. It can also name the affected component, such as "User search endpoint".
 
 ```text
 python scripts/security_scan.py <project> --base main --review security-report/review.json

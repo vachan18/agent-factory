@@ -21,7 +21,7 @@ Do not use it to find threats in a design; use `ai-security-threat-modeling`. To
 2. **Order the work.** Start with the findings where `blocks` is true, then the other new ones. Read "Look at this first" in the report too.
 3. **Follow the data.** For each finding, open the file at its line. Find where the value comes from, what checks it on the way, and what the risky call does with it. Read the callers. For a vulnerable package, find out whether the project uses the affected part.
 4. **Give a verdict.** `likely real` when outside input can reach the risky call. `likely false alarm` when you can point at the line that prevents it. `unclear` when you cannot show either one; say what is missing.
-5. **Write `security-report/review.json`** in the format below. Each piece of evidence is a file, a line, and code copied from that line. Never copy a secret.
+5. **Write `security-report/review.json`** in the format below. Each piece of evidence is a file, a line, and code copied from that line. Add the affected `component` in the project's own words when the code shows it. Never copy a secret.
 6. **Add it to the report.** Run the scan again with `--review security-report/review.json`. The script refuses a suggestion whose evidence does not exist. Correct the evidence, and do not make it fit.
 7. **Report to the person.** Say what is real and how to fix it, what looks like a false alarm and why, and what you could not decide. If they ask for a fix, write a test that shows the problem first.
 
@@ -44,6 +44,7 @@ Reviewable, in `review.json`:
   {
     "id": "3f9a1c0de4b75a21",
     "verdict": "likely real",
+    "component": "User search endpoint",
     "reason": "The name comes from the query string and is put into the SQL text without a parameter. Nothing checks it on the way.",
     "evidence": [
       {"file": "app.py", "line": 18, "code": "name = request.args.get(\"name\")"},
