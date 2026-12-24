@@ -2,3 +2,4 @@
 de688234b06749c8b89fdf257650998c2fe2cd6f:tests/test_guard_secrets.py:generic-api-key:132
 de688234b06749c8b89fdf257650998c2fe2cd6f:tests/test_guard_secrets.py:generic-api-key:144
 de688234b06749c8b89fdf257650998c2fe2cd6f:tests/test_guard_secrets.py:private-key:140
+7a2d5722f1f82255d3186586a590fd050546b0b2:tests/test_pentest.py:generic-api-key:126
