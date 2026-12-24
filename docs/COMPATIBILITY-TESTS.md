@@ -498,6 +498,7 @@ Results of [`security_scan.py`](../scripts/security_scan.py) with the real scann
 | The same problems, already in the base, on other lines | Passes | Pass |
 | One more shell injection | Fails on that one only | Pass |
 | This repository | Passes: nothing high or critical | Pass, after the fix below |
+| Every finding has every field; an old Django shows its CVSS score, version and vector (Windows only) | A score from the source of the severity, such as 9.3 with CVSS 4.0 from `ghsa` | Pass |
 | On Linux, a pull request that adds a shell injection | Fails on that one only | Pass |
 | On Linux, a pull request that adds a harmless function | Passes | Pass |
 | `TEMP` with a long path | Semgrep crashes, and the scan says that it could not test | Pass |

@@ -83,6 +83,37 @@ class ReaderTests(unittest.TestCase):
         self.assertIn("3.2.5", item.fix)
         self.assertIn("A06:2021", item.owasp[0])
 
+    def test_the_cvss_score_is_the_one_behind_the_severity(self) -> None:
+        self.assertEqual(
+            self.one("Trivy", cve="CVE-2021-35042").cvss,
+            {"score": 9.3, "version": "4.0", "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N", "source": "ghsa"},
+        )
+
+    def test_which_cvss_score_is_used(self) -> None:
+        v2, v3 = {"V2Score": 7.5, "V2Vector": "AV:N/AC:L"}, {"V3Score": 9.8, "V3Vector": "CVSS:3.1/AV:N"}
+        old, v4 = {"V3Score": 5, "V3Vector": "CVSS:3.0/AV:N"}, {"V40Score": 9.3, "V40Vector": "CVSS:4.0/AV:N"}
+        cases = (
+            ("nvd", {"nvd": {**v2, **v3, **v4}}, (9.3, "4.0", "nvd")), ("nvd", {"nvd": {**v2, **v3}}, (9.8, "3.1", "nvd")), ("nvd", {"nvd": old}, (5, "3.0", "nvd")),
+            ("nvd", {"nvd": v2}, (7.5, "2.0", "nvd")), ("ghsa", {"ghsa": old, "nvd": v3}, (5, "3.0", "ghsa")), ("ghsa", {"ghsa": {}, "nvd": v3, "bitnami": old}, (9.8, "3.1", "nvd")),
+            ("", {"redhat": v3, "ghsa": old}, (5, "3.0", "ghsa")), ("", {"redhat": v3, "bitnami": old}, (5, "3.0", "bitnami")), ("nvd", {"nvd": {"V3Score": 4.2}}, (4.2, "3", "nvd")),
+        )  # fmt: skip
+        for source, given, wanted in cases:
+            with self.subTest(source=source, given=given):
+                found = sf.cvss_of({"SeveritySource": source, "CVSS": given})
+                self.assertEqual((found["score"], found["version"], found["source"]), wanted)
+
+    def test_no_cvss_score_is_not_a_guess(self) -> None:
+        for item in ({}, {"CVSS": None}, {"CVSS": {}}, {"CVSS": {"nvd": {}}}, {"CVSS": {"nvd": {"V3Vector": "CVSS:3.1/AV:N"}}}):
+            self.assertEqual(sf.cvss_of(item), {}, item)
+        self.assertEqual(self.one("Bandit", rule="B602").cvss, {})
+
+    def test_a_cvss_score_that_is_not_one_is_an_error(self) -> None:
+        for score in ("9.8", 11, -1, True, [9]):
+            data = output("Trivy")
+            data["Results"][0]["Vulnerabilities"][0]["CVSS"] = {"ghsa": {"V3Score": score}}
+            with self.subTest(score), self.assertRaises(sf.Unreadable):
+                sf.read("Trivy", data, "")
+
     def test_trivy_vulnerability_without_a_fix(self) -> None:
         data = output("Trivy")
         vulnerability = data["Results"][0]["Vulnerabilities"][0]

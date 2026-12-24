@@ -59,6 +59,7 @@ OUTDATED = ["A06:2021 - Vulnerable and Outdated Components", "A03:2025 - Softwar
 MISCONFIGURED = ["A05:2021 - Security Misconfiguration", "A02:2025 - Security Misconfiguration"]
 IAC_RULES = ("dockerfile.", "terraform.", "yaml.")
 MAX_CODE_LINES = 12
+SHOWN, VALIDATED = "Shown by an attack", "Validated"
 
 
 class Unreadable(Exception):
@@ -79,6 +80,8 @@ class Finding:
     cwe: list[str] = field(default_factory=list)
     owasp: list[str] = field(default_factory=list)
     cve: str = ""
+    # The score, version, vector and source. Empty when nobody gave a score: it is never guessed.
+    cvss: dict[str, Any] = field(default_factory=dict)
     package: str = ""
     installed: str = ""
     fixed: str = ""
@@ -118,6 +121,22 @@ def owasp_of(cwe: list[str]) -> list[str]:
 
 def fix_of(cwe: list[str], otherwise: str) -> str:
     return next((FIX_OF[name] for name in map(same_cwe, cwe) if name in FIX_OF), otherwise)
+
+
+def cvss_of(item: dict[str, Any]) -> dict[str, Any]:
+    """The CVSS score of a vulnerability in Trivy's output, from the source that also gave the severity if it has one."""
+    given = item.get("CVSS") or {}
+    for source in dict.fromkeys([item.get("SeveritySource"), "nvd", "ghsa", *sorted(given)]):
+        about = given.get(source) or {}
+        for name, version in (("V40", "4.0"), ("V3", "3"), ("V2", "2.0")):
+            score, vector = about.get(f"{name}Score"), str(about.get(f"{name}Vector", ""))
+            if score is None:
+                continue
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 10:
+                raise Unreadable(f"not a CVSS score: {score!r}")
+            found = re.match(r"CVSS:(\d\.\d)/", vector)
+            return {"score": score, "version": found[1] if found else version, "vector": vector, "source": source}
+    return {}
 
 
 def inside(name: str, folder: str) -> str:
@@ -197,7 +216,7 @@ def read_trivy(data: Any, folder: str) -> list[Finding]:
             findings.append(
                 Finding(
                     "Trivy", number, SCA, item.get("Title") or f"{package}: {number}", severity("Trivy", item["Severity"]), inside(file, folder),
-                    cwe=cwes(item.get("CweIDs")), owasp=OUTDATED, cve=number, package=package, installed=item["InstalledVersion"], fixed=fixed,
+                    cwe=cwes(item.get("CweIDs")), owasp=OUTDATED, cve=number, cvss=cvss_of(item), package=package, installed=item["InstalledVersion"], fixed=fixed,
                     fix=fix, link=item.get("PrimaryURL", ""),
                 )
             )  # fmt: skip
@@ -277,6 +296,12 @@ def identify(findings: list[Finding], folder: Path) -> None:
             item.code = "\n".join([*lines[:MAX_CODE_LINES], f"... and {len(lines) - MAX_CODE_LINES} more lines"])
 
 
+def status_of(proven: bool, accepted: dict[str, str] | None) -> str:
+    if accepted:
+        return f"Accepted until {accepted['until']}"
+    return VALIDATED if proven else "Needs verification"
+
+
 @dataclass
 class Problem:
     """One or more findings about the same thing. The most serious one comes first."""
@@ -288,6 +313,8 @@ class Problem:
     accepted: dict[str, str] | None = None
     # What an agent thinks of it. It never changes anything else.
     review: dict[str, Any] | None = None
+    # What a penetration test did with it: "exploited", "held", or "" when it was not attacked.
+    attack: str = ""
 
     @property
     def first(self) -> Finding:
@@ -322,6 +349,22 @@ class Problem:
         if self.first.cve:
             return "Known vulnerability"
         return f"Agreed by {len(self.tools)} tools" if len(self.tools) > 1 else "Reported by 1 tool"
+
+    @property
+    def component(self) -> str:
+        first = self.first
+        named = self.review["component"] if self.review else ""
+        return named or f"{first.package} {first.installed}".strip() or first.resource or first.file
+
+    @property
+    def exploitability(self) -> str:
+        if self.attack:
+            return SHOWN if self.attack == "exploited" else "Attacked without success, still open"
+        return f"AI suggestion: {self.review['verdict']}" if self.review else "Not assessed"
+
+    @property
+    def status(self) -> str:
+        return status_of(self.attack == "exploited", self.accepted)
 
     @property
     def blocks(self) -> bool:
