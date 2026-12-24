@@ -520,6 +520,11 @@ Results of [`pentest.py`](../scripts/pentest.py) on 2026-12-24, on Windows 11 wi
 | The project after a run | Unchanged, and no process is left | Pass |
 
 - **Fixed during these tests:** a path in `pentest.json` such as `@other.host/` could send a request to another host. The engine now refuses it.
+- **Fixed after a second read of the code**, each with a test that failed first. The planted application's full test file hid all four:
+  - A weakness that one check had proved was lost when a later check in the same category could not run. The exit code was then 2 instead of 1.
+  - A category with only some of its sections was reported as tested.
+  - The session fixation check assumed a cookie called `session`. An application with another name was reported as weak.
+  - A marker that the right user could not see was read as an attack that held. The engine now checks it first and reports "could not test".
 - **Not run yet:** [this repository's workflow](../.github/workflows/pentest.yml) on Linux, Python 3.10, and an application that we did not write.
 - **Not covered by the engine:** file uploads, changing another user's object, open ports that are not listed, tokens with changed content or without an end date, and blind injection. The `penetration-testing` skill has not been tested with a model.
 

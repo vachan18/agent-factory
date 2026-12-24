@@ -152,6 +152,7 @@ class Application:
         (self.web_root / "report.txt").write_text("a normal public file\n", encoding="utf-8")
         # A copy per server, so that what one test changes (such as a role) never shows up in the next.
         self.accounts: dict[str, AccountInfo] = {name: AccountInfo(**data) for name, data in ACCOUNTS.items()}
+        self.session_cookie = "session"  # a test may rename it, as real applications use other names
         self.sessions: dict[str, str] = {}  # cookie value -> username
         self.failed_logins: dict[str, int] = {}
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
@@ -199,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         return {key: values[-1] for key, values in parse_qs(raw).items()}
 
     def session_user(self) -> str | None:
-        return self.app.sessions.get(self.cookies().get("session", ""))
+        return self.app.sessions.get(self.cookies().get(self.app.session_cookie, ""))
 
     def reply(self, code: int, text: str, *, cookies: list[str] | None = None, content_type: str = "text/html; charset=utf-8") -> None:
         data = text.encode("utf-8")
@@ -260,19 +261,19 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, "wrong name or password")
             return
         self.app.failed_logins[username] = 0
-        incoming = self.cookies().get("session", "")
+        incoming = self.cookies().get(self.app.session_cookie, "")
         session = incoming if self.app.has("auth_no_rotate") and incoming else secrets.token_hex(16)
         self.app.sessions[session] = username
         flags = "" if self.app.has("auth_cookie_flags") else "; HttpOnly; SameSite=Lax"
         token = make_token({"user": username, "role": account["role"]}, WEAK_KEY if self.app.has("crypto_weak_key") else STRONG_KEY)
-        cookies = [f"session={session}; Path=/{flags}", f"token={token}; Path=/{flags}"]
+        cookies = [f"{self.app.session_cookie}={session}; Path=/{flags}", f"token={token}; Path=/{flags}"]
         self.reply(200, f"<p>Welcome {html.escape(username)}</p>", cookies=cookies)
 
     def logout(self) -> None:
-        session = self.cookies().get("session", "")
+        session = self.cookies().get(self.app.session_cookie, "")
         if not self.app.has("auth_no_logout"):
             self.app.sessions.pop(session, None)
-        self.reply(200, "logged out", cookies=["session=; Path=/; Max-Age=0"])
+        self.reply(200, "logged out", cookies=[f"{self.app.session_cookie}=; Path=/; Max-Age=0"])
 
     def account(self) -> None:
         user = self.session_user()
