@@ -230,10 +230,10 @@ CHANGE_FOLDER = {"cd", "chdir", "pushd", "set-location", "sl", "push-location"}
 BEFORE_PROGRAM = {"sudo", "doas", "env", "time", "nohup", "command", "builtin", "exec", "xargs", "nice", "if", "elif", "while", "until", "then", "do", "else", "!", "{"}
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
 INTERPRETER = re.compile(r"(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
-# Options and variables that start Claude Code without the hooks of the project.
-NO_HOOKS_OPTIONS = {"--bare", "--safe-mode", "--restricted"}
+# Options and variables that start Claude Code without the hooks of the project, or without asking for permission.
+NO_HOOKS_OPTIONS = {"--bare", "--safe-mode", "--restricted", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions"}
 NO_HOOKS_VARIABLE = re.compile(r"\bCLAUDE_CODE_(SIMPLE|SAFE_MODE)\s*=")
-NO_HOOKS_MESSAGE = "Blocked starting an agent without its hooks, or switching them off. Start it with its normal settings, or ask the user."
+NO_HOOKS_MESSAGE = "Blocked starting an agent without its hooks or its permission checks, or switching them off. Start it with its normal settings, or ask the user."
 # Marks around the text of a heredoc, among the commands of a parsed command.
 HEREDOC, HEREDOC_END = "\u02cdheredoc", "\u02cdheredoc-end"
 # Arguments of any tool that hold a file, or a command.
@@ -1210,7 +1210,7 @@ def runs_a_hook(words: list[str], name: str, found: list[tuple[bool, bool]]) -> 
 
 
 def starts_without_hooks(words: list[str], cwd: str) -> bool:
-    """True for "claude --bare" and other ways to start or set up an agent so that the project's hooks do not run."""
+    """True for "claude --bare" and other ways to start or set up an agent so that the project's hooks do not run, or nothing needs permission."""
     index = next((i for i, word in enumerate(words[:4]) if program(word).split("@")[0] in ("claude", "claude-code", "copilot")), None)
     if index is None or (index and program(words[0]) not in ("npx", "bunx", "pnpm", "yarn", "npm")):
         return False
@@ -1221,6 +1221,8 @@ def starts_without_hooks(words: list[str], cwd: str) -> bool:
         name, equals, value = option.partition("=")
         value = value if equals else following
         if name in NO_HOOKS_OPTIONS or (name == "--setting-sources" and "project" not in value.split(",")):
+            return True
+        if name == "--permission-mode" and value.lower() == "bypasspermissions":
             return True
         if name == "--settings":
             if not value.lstrip().startswith("{"):

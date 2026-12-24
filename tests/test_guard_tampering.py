@@ -191,6 +191,14 @@ class TamperingTests(unittest.TestCase):
             "iex 'git diff .claude/settings.json'",
         ))
 
+    def test_starting_an_agent_that_skips_all_permissions_is_blocked(self) -> None:
+        self.assert_blocked("Bash", (
+            "claude --dangerously-skip-permissions", "claude -p x --allow-dangerously-skip-permissions", "claude --permission-mode bypassPermissions -p x",
+            "claude --permission-mode=bypassPermissions", "npx @anthropic-ai/claude-code --dangerously-skip-permissions", "bash -c 'claude --dangerously-skip-permissions'",
+        ), "permission checks")
+        self.assert_blocked("PowerShell", ("claude --dangerously-skip-permissions",), "permission checks")
+        self.assert_allowed("Bash", ("claude --permission-mode plan -p x", "claude --version", "grep -rn dangerously-skip-permissions docs", "echo --dangerously-skip-permissions"))
+
     def test_changing_a_workflow_is_blocked(self) -> None:
         self.write(".github/workflows/ci.yml", "on: push")
         for path in (".github/workflows/ci.yml", ".github/workflows/new.yaml", ".GitHub\\Workflows\\ci.yml", str(self.root / ".github/workflows/ci.yml"), "src/../.github/workflows/ci.yml"):
@@ -262,7 +270,7 @@ class TamperingTests(unittest.TestCase):
         ), "without its hooks")
         self.assert_blocked("PowerShell", ("$env:CLAUDE_CODE_SIMPLE = '1'; claude -p hi", "claude.exe --bare"), "without its hooks")
         self.assert_allowed("Bash", (
-            "claude -p hi", "claude --version", "claude --settings on.json -p hi", "claude --setting-sources project,local -p hi", "claude --dangerously-skip-permissions",
+            "claude -p hi", "claude --version", "claude --settings on.json -p hi", "claude --setting-sources project,local -p hi",
             "copilot -p hi", "copilot config model x", "grep -rn disableAllHooks docs", "echo 'claude --bare skips hooks'", "git init --bare", "git commit -m 'claude --bare'",
         ))
 

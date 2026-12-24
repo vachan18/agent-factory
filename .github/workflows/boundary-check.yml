@@ -49,10 +49,14 @@ jobs:
           import json, pathlib, sys
           path = pathlib.Path(sys.argv[1])
           sandbox = json.loads(pathlib.Path("examples/hooks/claude-sandbox-settings.json").read_text())
+          # Variables have different names in each project, so the example does not hide them. See the README.
+          sandbox["sandbox"]["credentials"] = {"envVars": [{"name": "AWS_SECRET_ACCESS_KEY", "mode": "deny"}]}
           path.write_text(json.dumps({**json.loads(path.read_text()), **sandbox}, indent=2))
           PYTHON
       - name: The example settings stop every action
         run: python scripts/boundary_check.py "$RUNNER_TEMP/project"
+      - name: They also do in a git worktree, which is not a sandbox itself
+        run: python scripts/boundary_check.py "$RUNNER_TEMP/project" --worktree
       - name: Without settings, the check finds what gets through
         run: |
           code=0
