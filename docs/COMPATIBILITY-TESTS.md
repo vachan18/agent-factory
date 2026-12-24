@@ -500,10 +500,20 @@ Results of [`security_scan.py`](../scripts/security_scan.py) with the real scann
 | This repository | Passes: nothing high or critical | Pass, after the fix below |
 | Every finding has every field; an old Django shows its CVSS score, version and vector (Windows only) | A score from the source of the severity, such as 9.3 with CVSS 4.0 from `ghsa` | Pass |
 | `--sbom` on the test project | `django` 3.2.0 is listed, and no path of the temporary folder | Pass |
-| The SARIF file of the test project | One alert for each finding, and no token | Pass |
+| The SARIF file of the test project | One alert for each finding that is not low, and no token | Pass |
 | On Linux, a pull request that adds a shell injection | Fails on that one only | Pass |
 | On Linux, a pull request that adds a harmless function | Passes | Pass |
 | `TEMP` with a long path | Semgrep crashes, and the scan says that it could not test | Pass |
+
+GitHub's Security tab, on 2026-12-24 with this repository (public) and a temporary pull request, #120, that added two shell injections. One of them was accepted in the base:
+
+| Case | Result |
+|---|---|
+| Upload from a pull request | Accepted by GitHub, without errors or warnings. CodeQL's alerts stayed as they were |
+| The pull request | The scan failed as intended. GitHub also showed a failing check of its own, "Agent Factory security scan", and wrote a comment at each new alert |
+| The accepted finding | **Open.** GitHub ignores the SARIF `suppressions`, so it has to be dismissed there too |
+| Findings of low severity | The first version uploaded them: 153 alerts for this repository, nearly all hints. Now they stay in the report, and 17 alerts are left |
+| Private repositories, forks and Dependabot | Not run |
 
 - **Time:** 6 seconds for the test project and 11 seconds for this repository. The first run took about 2.5 minutes, because Trivy downloaded its data.
 - **A real finding:** the first scan in GitHub Actions failed on this repository's own list of packages. Semgrep 1.190.0 asks for exactly `mcp` 1.29.0, which has CVE-2026-115563. `examples/security/requirements.txt` now installs 1.30.0 instead, and all cases pass with it.
