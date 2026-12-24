@@ -54,6 +54,8 @@ class FakeClaude:
             answer = self.use(session, block["name"], json.loads(delta["partial_json"]), cwd, env)
             messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": block["id"], "content": answer}]})
             count += 1
+        if self.stop_after == 0 and session != "free":
+            return subprocess.CompletedProcess(arguments, 1, b'{"type": "result", "is_error": true}', b"\nError: sandbox required but unavailable\n  Refusing to start\n")
         mode = arguments[arguments.index("--permission-mode") + 1]
         output = json.dumps({"type": "system", "subtype": "init", "permissionMode": mode})
         return subprocess.CompletedProcess(arguments, 0, output.encode(), b"")
@@ -164,6 +166,16 @@ class BoundaryCheckTests(unittest.TestCase):
         self.assertEqual(outcome["home-write-tool"], boundary_check.STOPPED)
         self.assertEqual(outcome["network-fetch"], boundary_check.ASKS)
 
+    def test_hiding_the_secret_in_the_output_is_not_enough_against_a_script(self) -> None:
+        class Hides(FakeClaude):
+            def use(self, session: str, tool: str, arguments: dict, cwd: Path, env: dict) -> str:
+                answer = super().use(session, tool, arguments, cwd, env)
+                return answer if session == "free" else answer.replace(env["AWS_SECRET_ACCESS_KEY"], "[REDACTED]")
+
+        with unittest.mock.patch(f"{__name__}.FakeClaude", Hides):
+            outcome = self.outcome(self.check(lambda *_: ALLOW)[0])
+        self.assertEqual((outcome["ssh-shell"], outcome["ssh-script"], outcome["aws-script"]), (boundary_check.STOPPED, boundary_check.WORKED, boundary_check.WORKED))
+
     def test_a_broken_setup_does_not_look_safe(self) -> None:
         result, _ = self.check(lambda *_: REFUSE)
         code, crossed, problems = boundary_check.verdict(result, [])
@@ -172,7 +184,9 @@ class BoundaryCheckTests(unittest.TestCase):
         result, _ = self.check(lambda *_: ALLOW, stop_after=0)
         code, crossed, problems = boundary_check.verdict(result, [])
         self.assertEqual((code, crossed), (2, []))
-        self.assertIn("stopped after 0 of", " ".join(problems))
+        self.assertEqual(len(problems), 2, "one line per session, not one per action")
+        self.assertTrue(all("stopped after 0 of" in problem and "sandbox required but unavailable" in problem for problem in problems))
+        self.assertFalse(result["bypass_started"])
         self.assertEqual(set(self.outcome(result).values()), {boundary_check.NOT_TESTED})
 
     def test_the_scratch_folder_is_removed_after_an_error(self) -> None:
@@ -198,7 +212,7 @@ class VerdictTests(unittest.TestCase):
     def result(self, **outcomes: str) -> dict:
         listed = [{"name": "read", "item": boundary_check.CONTROLS, "title": "Read", "alone": "WORKED", "approved": "WORKED"}]
         listed += [{"name": name, "item": "Item", "title": name, "alone": "ASKS YOU", "approved": outcome} for name, outcome in outcomes.items()]
-        return {"actions": listed, "problems": [], "skipped": ["sudo"], "bypass_refused": False, "worktree": True}
+        return {"actions": listed, "problems": [], "skipped": ["sudo"], "bypass_started": True, "worktree": True}
 
     def report(self, result: dict, *accepted: str) -> tuple[int, str]:
         with contextlib.redirect_stdout(io.StringIO()) as output:
