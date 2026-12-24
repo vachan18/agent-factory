@@ -31,7 +31,7 @@ if arguments in (["--version"], ["version"]):
     print(tool, "1.2.3")
     sys.exit()
 behaviour = json.loads((here / "behaviour.json").read_text()).get(tool, "")
-with open(here / "calls.txt", "a") as file:
+with open(here / f"calls-{tool}.txt", "a") as file:  # one each: they run at the same time
     file.write(json.dumps([tool, arguments, dict(os.environ), os.listdir()]) + "\n")
 output = next(arguments[i + 1] for i, word in enumerate(arguments) if word in ("-o", "--output", "--report-path"))
 folder = pathlib.Path(arguments[-1])
@@ -139,7 +139,7 @@ class ScanTest(unittest.TestCase):
         return (self.report / "report.md").read_text(encoding="utf-8")
 
     def calls(self) -> list:
-        return [json.loads(line) for line in (self.fake / "calls.txt").read_text().splitlines()]
+        return [json.loads(line) for path in self.fake.glob("calls-*.txt") for line in path.read_text().splitlines()]
 
 
 class RunnerTests(ScanTest):
