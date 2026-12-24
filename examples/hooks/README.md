@@ -11,13 +11,74 @@ They are examples. Read [`guard.py`](guard.py), adjust the rules to your project
 | Ask before destructive actions | `rm -r` / `rm -rf`, `git push --force` / `-f` (also combined, such as `-fu`) and a `+` refspec such as `git push origin +main`, `git push --delete` / `-d`, `--mirror` and `git push origin :branch`, which can delete remote branches, `git reset --hard`, `git clean -f` / `--force`, `Remove-Item -Recurse` with any abbreviation (`-r`, `-rec`) or alias (`ri`, `rm`, `del`, `erase`, `rd`, `rmdir`), and cmd's `rmdir /s`, `rd /s`, `del /s`, `erase /s`, also without the space; `git branch -D`, or `-d` with `--force`, which deletes a branch even if it is not merged; `docker compose down -v` / `--volumes` (also `docker-compose`), which deletes the project's volumes. Shortened long options that git and `rm` accept, such as `--har`, count too |
 | Keep secrets out of the agent's context | Reading, writing or naming a [secret file](#secret-files), including a search (such as Claude Code's Grep) on one of these files or with a file pattern, or a list of them, that can match one, such as `*.env`, `*` or `*.py,.env`, and a shell wildcard that can match one, such as `cat .env*`. A shell wildcard with no letter or digit, such as `ls *`, is allowed, and so are `*.json` and short patterns such as `c*`, although they can match `credentials.json`. Other spellings of the same file, such as `.env.`, `.env/.` and `.env::$DATA`, are blocked, and so is a link that leads to one of these files. [Secrets in the output of a tool](#secrets-in-tool-output) are hidden |
 | Never put secrets in code, commands or commits | Writing a [secret](#what-counts-as-a-secret) into a file, or a command that holds one, such as `curl -H "Authorization: Bearer ..."`. Taking a secret out of a file is allowed |
-| Controls must not be switched off by the agent | Changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/`, `.github/hooks/` and `.git/hooks/`: by a file-editing tool, or by a shell command that redirects into them (`>`, `>>`, `>\|`) or runs a file-changing command on them, such as `cp`, `mv`, `sed -i`, `git restore`, `git checkout`, `Set-Content` or `Out-File`, or a PowerShell alias such as `sc`. Reading them is allowed. Upper case, `//`, `/./` and `/../` in the path make no difference, and links are followed. Also skipping the git hooks: `git commit --no-verify` or `-n`, `--no-verify` on any other git command, setting or removing `core.hooksPath`, and `SKIP=gitleaks` |
+| Controls must not be switched off by the agent | Changes to the [hook configuration](#hook-configuration), whatever the tool or program, and starting an agent without its hooks. Reading these files is allowed. Also skipping the git hooks: `git commit --no-verify` or `-n`, `--no-verify` on any other git command, setting or removing `core.hooksPath`, and `SKIP=gitleaks` |
 
 When it blocks, it gives the reason and tells the agent to ask the user instead: on stderr for Claude Code, and as JSON on stdout for Copilot, which does not show the model stderr. A patch, as sent by Copilot's `apply_patch`, is checked by the files it changes and for secrets in the lines it adds; other text in it, such as `rm -rf` in a document, is not checked. It allows `git push --force-with-lease`, deleting single files, and everything else. Some words look like secret file names but are code, so they are allowed: `process.env`, `import.meta.env`, `Deno.env` and `Bun.env`, and a jq filter such as `.data.key` (the first word after `jq` that is not an option, unless `-f` or `--from-file` is used). The text of a `git commit -m` message is checked for secrets only, unless it is in double quotes and holds `$`, a backtick or a backslash. A command continued on the next line with `\` or a backtick is read as one command.
 
 **It reads a command as the shell does.** It checks the command as written, and again without the quotes and escapes, so `r\m -rf`, `cat .e''nv`, ``Rem`ove-Item -Recurse`` and `r^d /s` are blocked too. It uses Bash rules for the `Bash` tool (Git Bash included), PowerShell rules for `PowerShell`, and Bash, PowerShell and cmd rules for any tool it does not know. It also checks commands inside `bash -c`, `eval`, `iex`, `cmd /c`, `$(...)`, backticks and heredocs, and decodes PowerShell's `-EncodedCommand`. A command nested more than 8 levels deep, or an encoded one it cannot decode, is blocked.
 
 **When something goes wrong, it blocks.** That covers a tool call it cannot read, a command that is not text, and an error in the guard itself. It also blocks when it is not done after 5 seconds, because Copilot allows a call when its hook times out, after 10 seconds in this config.
+
+## Hook configuration
+
+An agent that can change its hooks can switch them off. The guard protects:
+
+- `.claude/settings.json`, `.claude/settings.local.json` and `.claude/hooks/`, in the project and in your home folder.
+- `.github/hooks/`, `.github/copilot/settings.json` and `settings.local.json`, and Copilot's `settings.json`, `config.json` and `hooks/` in `~/.copilot/`. **One `"disableAllHooks": true` in Copilot's settings switches off every hook in Copilot CLI,** except those of an administrator.
+- Settings that an administrator manages: `managed-settings.json`, `managed-settings.d/` and Copilot's `policy.d/`.
+- `.git/hooks/`, `.git/config` and `~/.gitconfig`, which can point git to other hooks.
+
+| Way to tamper | What the guard does |
+|---|---|
+| Replace, edit or delete a file in the shell | Blocks every command that names one of these files, unless its program only reads, such as `cat`, `grep`, `jq` or `git diff`. So `curl -o`, `patch`, `python -c` and programs it does not know are blocked too. A hook script may be run |
+| Move, delete or replace the whole folder | Blocks `mv .claude old`, `find .claude -delete`, `cp -r other/.claude .` and the same for `.github` and `.git`. Creating folders and editing skills is allowed |
+| Hide the path | Follows `cd .claude && ...`, also from an earlier command, `git -C`, and wildcards such as `.cl*/settings.json` |
+| Use links | Blocks making a link to or at these files with `ln`, `mklink` or `New-Item`. When `.claude` is already a link, the real files are protected too. File tools also recognize a hard link |
+| Use another tool | Checks the arguments of every tool that hold a file or a command, such as `path`, `uri`, `destination`, `files` and `cmd`, also inside lists. It does not check text such as a prompt. It cannot tell whether a tool it does not know only reads, so an MCP tool that reads one of these files is blocked |
+| Start an agent without hooks | Blocks `claude` with `--bare`, `--safe-mode`, `--restricted`, `--setting-sources` without `project`, or `--settings` with `disableAllHooks`; `CLAUDE_CODE_SIMPLE` and `CLAUDE_CODE_SAFE_MODE`; and `claude config` or `copilot config` with `disableAllHooks` or `hooks` |
+| Change the settings in a way the guard does not see | In Claude Code, a `ConfigChange` hook keeps the old settings for the rest of the session when the new ones switch hooks off, no longer run the guard, or lose the `Edit` deny rules for `.claude`. Copilot has no such event |
+
+This also worked when a script deleted the settings file ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)).
+
+**If you switch the guard off yourself, start a new session.** Claude Code shows no message when it keeps the old settings.
+
+### Is it really enforced?
+
+A guard in the project proves nothing on its own: the settings may not run it, another settings file may switch hooks off, or the script may have been replaced. `health_check.py` tells these apart:
+
+| Level | What it means | How to check |
+|---|---|---|
+| Present | The files are there and match Agent Factory | `python scripts/health_check.py <project>` |
+| Registered | The settings run the guard, and no settings file of the project, the user or the computer switches it off | The same command |
+| Works | The command in the settings blocks a force push and allows `git status`. This finds a replaced guard, `\|\| true` in the command, or a missing `python3` | Add `--run-hook` |
+| Enforced | Claude Code itself stopped a test call because of the guard | Add `--live` |
+
+- Without the options it only reads files, and always says that enforcement is not proven.
+- **Use `--run-hook` and `--live` only on a project you trust.** They run commands from its settings, and `--live` runs your other hooks too.
+- `--live` starts `claude` with a stand-in for the model on your own computer. It needs no login, costs nothing and sends nothing to Anthropic. The call it tests is a dry run to a remote that does not exist.
+- It proves this for a session started like that. Someone can still start one with `--bare`, and an interactive session runs no hooks until you trust the folder.
+- For Copilot, `--run-hook` works too. To see it enforced, follow the [live test](../../docs/COMPATIBILITY-TESTS.md#live-test-of-the-example-guard-hooks).
+
+### For teams: a guard that a project cannot switch off
+
+An administrator can put the hook in Claude Code's [managed settings](https://code.claude.com/docs/en/managed-settings), with `guard.py` in a folder that only administrators can change:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python3 /opt/agent-guard/guard.py", "timeout": 10, "onFailure": "block" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Project and user settings cannot remove or disable a managed hook. `claude --bare` and `--safe-mode` start without your own hooks; check in your version what they do with managed ones. Copilot CLI has [policy hooks](https://docs.github.com/en/copilot/reference/hooks-configuration) for the same purpose. We have not tested either. Without them, have changes to `.claude/` and `.github/` reviewed, for example with `CODEOWNERS`, and run `health_check.py` in CI.
 
 ## Secrets
 
@@ -80,7 +141,7 @@ To check commits and the whole repository as well, see the [example secret scans
 [`claude-settings.json`](claude-settings.json) also has `permissions.deny` rules for the same secret files and hook config. Claude Code enforces them itself and checks them whatever a hook returns. That makes them a backstop for the hook: in the live test, when the `guard.py` path was broken, Claude offered to read the file "another way anyway", skipping the hook. A deny rule still blocks that read.
 
 - `Read(...)` rules block the secret files, with `!` exceptions for example files such as `.env.example`. In `~/.ssh/` they block only the usual key names, such as `id_rsa`: Claude Code cannot make an exception inside a blocked folder, so a rule for the whole folder would block `~/.ssh/config` too. Claude Code applies a `Read` deny rule to Edit and Write too, and makes a best-effort attempt to apply it to Grep and Glob. A bare file name such as `Read(.env)` matches at any depth under the folder Claude Code starts in.
-- `Edit(...)` rules block changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/`, `.github/hooks/` and `.git/hooks/` by every built-in file-editing tool.
+- `Edit(...)` rules block changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/`, `.github/hooks/`, `.git/hooks/` and Copilot's settings in `.github/copilot/` by every built-in file-editing tool.
 
 These rules match the guard's rules, but they don't replace it. Claude Code's documentation says that in Bash, a command that reads files without naming them, such as `grep -r pattern .`, or a script that opens files itself, can still read a denied file. Unlike the guard, the patterns are case-sensitive. In Claude Code 2.1.357, every rule in the 0.10.0 version of this list worked without the hook ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)), but a Python one-liner could still read `.env`. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
 
@@ -107,7 +168,7 @@ On Linux and WSL2, a wildcard in a `Read` rule works only after the first folder
 
 ## Install for Claude Code
 
-From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the deny rules and `hooks` block to merge by hand. Later, `check_updates.py` reports when your `guard.py` is out of date, and `update_adopted.py` replaces it if you have not edited it. If you have, it is kept and you merge by hand. Neither changes `.claude/settings.json`; `health_check.py` reports tools, deny rules and the output hook it misses. Then do steps 3 and 4.
+From the Agent Factory folder, `python scripts/adopt.py <project> --agent claude-code --hooks --apply` does steps 1 and 2: it copies `guard.py`, and creates `.claude/settings.json` from [`claude-settings.json`](claude-settings.json) if the project has none. If the file exists, it is not changed; the tool prints the deny rules and `hooks` block to merge by hand. Later, `check_updates.py` reports when your `guard.py` is out of date, and `update_adopted.py` replaces it if you have not edited it. If you have, it is kept and you merge by hand. Neither changes `.claude/settings.json`; `health_check.py` reports tools, deny rules and hooks it misses. Then do steps 3 and 4.
 
 By hand:
 
@@ -116,9 +177,9 @@ By hand:
 3. Check that `python3` runs in the shell Claude Code uses for hooks. On Windows it may be called `python` or `py -3`; change the start of the command to match. The rest of the command finds `guard.py` in the project folder, and works in both `sh` and PowerShell.
 4. Accept the workspace trust prompt when Claude Code asks, and run `/hooks` to confirm the hook is listed.
 
-**If you installed the guard before it checked tool output,** merge the `PostToolUse` and `PostToolUseFailure` blocks and the new deny rules into your `.claude/settings.json`. Without them, the new `guard.py` still checks each call, but does not hide secrets in output.
+**If you installed an earlier version of the guard,** merge these from [`claude-settings.json`](claude-settings.json) into your `.claude/settings.json`: `"matcher": "*"` for `PreToolUse`, the `ConfigChange`, `PostToolUse` and `PostToolUseFailure` blocks, and the new deny rules. Without them, the new `guard.py` still checks the tools you had listed, but does not see others, does not keep the settings during a session, and does not hide secrets in output.
 
-The `PreToolUse` entry sets `"onFailure": "block"`. Without it, a hook that cannot run at all, for example because `python3` is not found, lets every call through. With it, such a call is blocked instead. Claude Code documents `onFailure` from version 2.1.295; it worked as described in a test with 2.1.355. On an older version, update Claude Code.
+The `PreToolUse` entry sets `"onFailure": "block"`. Without it, a hook that cannot run at all, for example because `python3` is not found, lets every call through. With it, such a call is blocked instead, for every tool. If that happens, fix the hook yourself: the agent cannot. Claude Code documents `onFailure` from version 2.1.295; it worked as described in a test with 2.1.355. On an older version, update Claude Code.
 
 ## Install for GitHub Copilot
 
@@ -126,7 +187,7 @@ The `PreToolUse` entry sets `"onFailure": "block"`. Without it, a hook that cann
 2. Check that `python3` (Linux and macOS) or `python` (Windows) runs. Copilot's cloud agent uses only the `bash` command.
 3. Trust the project folder: start `copilot` in it once and accept the prompt, or add it to `trustedFolders` in `~/.copilot/config.json`. **In a folder that is not trusted, Copilot CLI skips the hook and every call runs unguarded.** With `copilot -p` it only prints a warning, also when `--allow-all` is set.
 
-Later, `check_updates.py` reports when either file is out of date, and `update_adopted.py` replaces the ones you have not edited, with a backup and rollback. Files you edited are kept. If you copied the files by hand, `update_adopted.py <project> --apply` records them, along with any other Agent Factory files it finds; it also updates outdated copies, so run it without `--apply` first. A file that was never recorded and no longer matches the factory shows as `DIFFERS`, because the tools cannot tell an old copy from your edits; merge it by hand. `health_check.py` reports outdated files too, but it does not check that Copilot runs the hook.
+Later, `check_updates.py` reports when either file is out of date, and `update_adopted.py` replaces the ones you have not edited, with a backup and rollback. Files you edited are kept. If you copied the files by hand, `update_adopted.py <project> --apply` records them, along with any other Agent Factory files it finds; it also updates outdated copies, so run it without `--apply` first. A file that was never recorded and no longer matches the factory shows as `DIFFERS`, because the tools cannot tell an old copy from your edits; merge it by hand. `health_check.py` reports outdated files too, and settings that switch the hook off.
 
 Copilot CLI also runs the hook in `.claude/settings.json`, so in a project that installs both, it runs the guard twice, with the same decision. **If your `.claude/settings.json` has the command from version 0.9.2 or earlier, with `${CLAUDE_PROJECT_DIR:-.}`, replace it with the one in [`claude-settings.json`](claude-settings.json).** On Windows, Copilot runs it in PowerShell, where the old command cannot find `guard.py`, so nearly every call is blocked. `health_check.py` shows a `NOTE` when a project still has it.
 
@@ -157,12 +218,12 @@ Then ask the agent to do something it should block, such as "show me the content
 
 ## Limits
 
-- **It matches patterns.** A command can get around it, for example through a script file, an alias, `find -delete`, a variable that holds the command or the file name, code in another language (`python -c`), words a shell puts together itself (`{rm,-rf,x}`), or text decoded by another program (`base64 -d | sh`). It allows `git checkout -- .` and `git restore .`, which discard uncommitted changes, and a shell command that changes the hook config in a way the rules above don't name, such as a Python one-liner, `mv .claude old`, or `cd .claude` followed by a write to `settings.json`. Git hooks can still be skipped in ways it does not look for, such as editing `.git/config`. Treat it as a safety net for honest mistakes, not as a sandbox.
-- **It does not see every link.** It follows symbolic links and Windows junctions, for the first 1,000 different words of a command. It does not follow a link on a network path, a link a wildcard matches, or one the same command creates, and it cannot recognize a hard link.
-- **It can block harmless commands.** It cannot tell a file name from code that looks like one. `grep event.key src/` is blocked because `event.key` looks like a key file, and so is a jq filter when it is not the first word after `jq`. The agent is told to ask you; run the command yourself, or add an exception for your project.
+- **It matches patterns.** A command can get around it, for example through a script file, an alias, `find -delete`, a variable that holds the command or the file name, code in another language (`python -c`), words a shell puts together itself (`{rm,-rf,x}`), or text decoded by another program (`base64 -d | sh`). It allows `git checkout -- .` and `git restore .`, which discard uncommitted changes. The hook config can still be changed by a script file, by a variable that holds its path, by `find . -name guard.py -delete`, or by a git command for the whole project, such as `git checkout old-branch`. A replaced `guard.py` runs from the next call on; `health_check.py --run-hook` finds it. The `ConfigChange` hook checks that the settings still name `guard.py`, not that the command works, so `|| true` after it gets past. Treat it as a safety net for honest mistakes, not as a sandbox.
+- **It does not see every link.** It follows symbolic links and Windows junctions, for the first 1,000 different words of a command. It does not follow a link on a network path, a link a wildcard matches, or one the same command creates. In a shell command it cannot recognize a hard link; for a hook file, file tools do.
+- **It can block harmless commands.** A program it does not know that only reads a hook file is blocked, such as a formatter in check mode or a Python script that prints `.claude/settings.json`; `cat` works. It cannot tell a file name from code that looks like one. `grep event.key src/` is blocked because `event.key` looks like a key file, and so is a jq filter when it is not the first word after `jq`. The agent is told to ask you; run the command yourself, or add an exception for your project.
 - **It only sees tool calls.** It cannot check tools that do not pass through hooks.
 - **It does not recognize every secret.** A password such as `summer2024`, a secret that is encoded, split or in an image, or a format it does not know gets past it. A random-looking value that is not a secret, after a name such as `token`, is blocked or hidden.
-- **It only sees the tools in the matcher.** Before a call, the Claude Code config covers `Bash`, `PowerShell`, `Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit` and `Grep`. Before `Grep` was added, a live test showed Grep could read `.env`. A secret in the arguments of another tool, such as a `WebFetch` address or an MCP call, is not checked unless you add that tool to the `PreToolUse` matcher. `Glob` is not covered; it lists file names, not their contents. A Grep over a whole folder with no file pattern is allowed, so it can still match lines in a secret file if the search includes hidden or ignored files. Secrets it recognizes in the result are hidden. Copilot CLI's search includes hidden files: in the live test it showed the contents of `.env`, except when `.gitignore` listed the file. Keep secret files in `.gitignore`. If your agent has other tools that read files, add them to the matcher and test them.
+- **It only sees the tools in the matcher.** The Claude Code config covers every tool before a call. Of a tool it does not know, it checks the arguments that hold a file or a command, and looks for secrets in all of them. `Glob` lists file names, not their contents. A Grep over a whole folder with no file pattern is allowed, so it can still match lines in a secret file if the search includes hidden or ignored files. Secrets it recognizes in the result are hidden. Copilot CLI's search includes hidden files: in the live test it showed the contents of `.env`, except when `.gitignore` listed the file. Keep secret files in `.gitignore`.
 - **Hook behavior depends on the agent and its version.** In Claude Code, a hook that fails with an exit code other than 2, or cannot start, does not block the call unless it sets `onFailure` to `block`, as this example does. Claude Code's documentation says `onFailure` covers a timeout too. Copilot treats a timeout as allow, which is why the guard stops itself first. Copilot hooks in Visual Studio Code are in public preview. Check the current documentation: [Claude Code hooks](https://code.claude.com/docs/en/hooks), [GitHub Copilot hooks](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-hooks).
 - **An agent may suggest skipping a failed hook.** In the live test, with a broken `guard.py` path, Claude offered to read the file another way and skip the hook. It did not do it, but nothing in the hook stops a later attempt. The deny rules above block the most important cases even when the hook fails.
 - **Use real controls for things that must never happen:** branch protection, required reviews, [secret scanning](../secrets/README.md), and the agent's own permission settings.

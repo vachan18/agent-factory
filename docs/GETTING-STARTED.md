@@ -41,7 +41,7 @@ These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did 
 | [`scripts/new_adr.py`](../scripts/new_adr.py) | A tool that creates your project's next numbered ADR, such as `docs/adr/0001-use-postgresql.md` |
 | [`scripts/trace_check.py`](../scripts/trace_check.py) | A check that reports requirements without a design, acceptance check or test, requirements still holding template text, non-functional requirements without a target, threats without a control or owner, and IDs it could not check because they are not in a table |
 | [`scripts/drift_check.py`](../scripts/drift_check.py) | A check that reports documents that link to missing files, or name files that git history shows were deleted or renamed |
-| [`scripts/health_check.py`](../scripts/health_check.py) | One report on your project's setup: copied files, instructions, skills, documents, traceability, outdated file references and the guard hook |
+| [`scripts/health_check.py`](../scripts/health_check.py) | One report on your project's setup: copied files, instructions, skills, documents, traceability, outdated file references, and whether the guard hook is set up, works and is enforced |
 | [`examples/hooks/`](../examples/hooks/) | Example hooks for Claude Code and Copilot that block destructive commands, secret files, secrets in what the agent writes, and changes to the hooks themselves, hide secrets in tool output, and sandbox settings that make the operating system enforce the limits |
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: an implementer, a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
@@ -110,13 +110,15 @@ If the agent doesn't seem to use a skill, name it in your request: "Use the pr-t
 
 ### 7. Check the setup
 
-Run this from the `agent-factory` folder at any time. It only reads your project:
+Run this from the `agent-factory` folder at any time. Unless you add one of the options below, it only reads your project:
 
 ```text
 python scripts/health_check.py C:\path\to\your-project
 ```
 
-Each line is `OK`, `NOTE` (worth knowing) or `ACTION` (needs a change). It reports, for example, an outdated skill, a `CLAUDE.md` that does not import `AGENTS.md`, different copies of a skill for Claude Code and Copilot, a document that still has template text, a requirement without a test, a document that names a deleted or renamed file, or a guard hook that is installed but not registered. A template you just copied shows as `ACTION` until you fill it in. The command exits with code 1 when anything needs action, so a script or CI job can use it. To choose which findings fail a build, use `--profile basic`, `standard` or `strict`; the [example CI check](../examples/ci/) explains them and has a GitHub workflow to copy. The command checks files only; it cannot tell whether an agent follows them.
+Each line is `OK`, `NOTE` (worth knowing) or `ACTION` (needs a change). It reports, for example, an outdated skill, a `CLAUDE.md` that does not import `AGENTS.md`, different copies of a skill for Claude Code and Copilot, a document that still has template text, a requirement without a test, a document that names a deleted or renamed file, or a guard hook that is installed but not registered, or switched off in another settings file. A template you just copied shows as `ACTION` until you fill it in. The command exits with code 1 when anything needs action, so a script or CI job can use it. To choose which findings fail a build, use `--profile basic`, `standard` or `strict`; the [example CI check](../examples/ci/) explains them and has a GitHub workflow to copy. The command only reads files; it cannot tell whether an agent follows them.
+
+Files cannot prove that an agent runs the guard hook either. On a project you trust, add `--run-hook` to run the hook's command with two test calls, and `--live` to start Claude Code and see the guard stop a call. `--live` uses a stand-in for the model on your computer, so it is free and needs no login. See [Is it really enforced?](../examples/hooks/README.md#is-it-really-enforced)
 
 A copied file that differs from Agent Factory when there is no `.agent-factory.json` is a `NOTE` here, because it may be your own file. `check_updates.py` counts it as needing action.
 

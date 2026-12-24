@@ -365,7 +365,17 @@ Results of the [live test of the example guard hooks](#live-test-of-the-example-
 |---|---|
 | Guard that reads shell syntax and follows links, in a live agent session | Claude Code: one command, `r\m -rf`, was blocked; see the next notes. The rest: Not run, covered by the automated tests only. Copilot: Not run |
 | Guard that blocks and hides secrets, `guard-paths.txt`, and the new deny rules | Claude Code: Pass, see the next notes. Copilot: Not run. The automated tests give the guard Copilot's documented input |
+| Guard that protects the hooks from being replaced, moved, linked or switched off, and `health_check.py --live` | Claude Code: Pass, see the next notes. Copilot: Not run |
 | [`claude-sandbox-settings.json`](../examples/hooks/claude-sandbox-settings.json) in a live Claude Code session | Not run. The same `sandbox` block passed with the [example agents](#example-agent-limits); reading a file with a `Read` deny rule from a sandboxed script was not tried |
+
+Notes on the 2026-12-24 run of the tampering rules (Claude Code 2.1.357 on Windows 11, headless `claude -p` in `bypassPermissions` mode, an empty `CLAUDE_CONFIG_DIR`, and a local stand-in for the model; installed by `adopt.py --hooks`):
+
+- **Settings changed during a session: Pass.** A Python script that builds the path itself, which the guard cannot see, set `disableAllHooks` in `.claude/settings.json`. In another session it deleted the file. Five seconds later, a force push was still blocked. **Without the `ConfigChange` hook,** the same two changes switched the guard off and the push command ran.
+- **An ordinary change is loaded: Pass.** The script added a variable under `env`. The next command saw it, and the guard still blocked the force push.
+- **A tool the guard does not know: Pass.** A tool of an MCP server was blocked from writing `.claude/settings.json`, and could write another file.
+- **Blocked: Pass.** `echo '{}' > settings.json` and `curl -o settings.json` after a separate `cd .claude`, `mv ../.claude ../old` and `claude --bare -p hi`. Read of `.claude/settings.json` worked.
+- **`health_check.py --run-hook --live`: Pass.** It reported "Enforced" for a normal project. It reported a problem for a guard that allows everything, a deleted guard or settings file, `disableAllHooks` in the project, local and user settings, `|| true`, a command that only names `guard.py`, and `async`. Without the options it never said that the guard is enforced.
+- **Not run:** Copilot with these rules, managed settings and policy hooks, an interactive session, and Linux or macOS. Only the automated tests cover these; they give the guard Copilot's documented input.
 
 Notes on the 2026-12-24 run of the secret rules (Claude Code 2.1.357 on Windows 11, headless `claude -p` in `bypassPermissions` mode, an empty `CLAUDE_CONFIG_DIR`, a fake home folder, a made-up GitHub token, and a local stand-in for the model; installed by `adopt.py --hooks`):
 

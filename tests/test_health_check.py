@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 
@@ -29,6 +30,13 @@ class HealthCheckCliTests(unittest.TestCase):
     def setUp(self) -> None:
         self.target = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.target)
+        # The settings of the person who runs the tests must not count.
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.home)
+        environment = {"CLAUDE_CONFIG_DIR": str(self.home / "claude"), "COPILOT_HOME": str(self.home / "copilot")}
+        patcher = unittest.mock.patch.dict(os.environ, environment)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def adopt(self, *arguments: str) -> None:
         result = subprocess.run(
@@ -177,6 +185,113 @@ class HealthCheckCliTests(unittest.TestCase):
         self.edit_hook(lambda s: s.pop("disableAllHooks"))
         self.write(".claude/settings.local.json", '{"disableAllHooks": true}')
         self.assert_action(self.check(1), ".claude/settings.local.json sets disableAllHooks")
+
+    def test_guard_hook_that_is_switched_off_in_the_user_settings(self) -> None:
+        self.adopt("--agent", "claude-code", "--agent", "copilot", "--hooks")
+        for folder in ("claude", "copilot"):
+            (self.home / folder).mkdir()
+        (self.home / "claude/settings.json").write_text('{"disableAllHooks": true}', encoding="utf-8")
+        self.assert_action(self.check(1), "your user settings.json sets disableAllHooks")
+        self.edit_hook(lambda s: s.update(disableAllHooks=False))  # the project's settings win over the user's
+        self.check(0)
+        (self.home / "copilot/settings.json").write_text('{"disableAllHooks": true}', encoding="utf-8")
+        self.assert_action(self.check(1), "your user settings.json for Copilot sets disableAllHooks")
+
+    def test_managed_settings_count_most(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        managed = self.home / "managed"
+        (managed / "managed-settings.d").mkdir(parents=True)
+        sys.path.insert(0, str(HEALTH.parent))
+        self.addCleanup(sys.path.remove, str(HEALTH.parent))
+        import health_check
+
+        guard = {"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "python3 /opt/guard.py", "onFailure": "block"}]}]}}
+        cases = (
+            ({"disableAllHooks": True}, "managed-settings.json sets disableAllHooks"),
+            ({"allowManagedHooksOnly": True}, "allows only managed hooks"),
+            ({"strictPluginOnlyCustomization": ["hooks"]}, "allows only managed hooks"),
+            ({**guard, "allowManagedHooksOnly": True}, None),
+        )
+        with unittest.mock.patch.object(health_check, "MANAGED_SETTINGS", managed):
+            for settings, message in cases:
+                for name in ("managed-settings.json", "managed-settings.d/10-a.json"):
+                    with self.subTest(settings=settings, name=name):
+                        (managed / name).write_text(json.dumps(settings), encoding="utf-8")
+                        actions = [text for status, text in health_check.check_guard(self.target) if status == "ACTION"]
+                        (managed / name).unlink()
+                        if message:
+                            self.assertTrue(any(message.replace("managed-settings.json", Path(name).name) in text for text in actions), actions)
+                        else:
+                            self.assertEqual(actions, [])
+            # A project cannot switch off a managed hook.
+            (managed / "managed-settings.json").write_text(json.dumps(guard), encoding="utf-8")
+            self.edit_hook(lambda s: s.update(disableAllHooks=True))
+            self.assertFalse([text for status, text in health_check.check_guard(self.target) if status == "ACTION"])
+
+    def test_guard_hook_that_cannot_block_or_leads_elsewhere(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        original = self.read(SETTINGS)
+        for key, value, message in (("async", True, "in the background"), ("if", "Bash(git *)", "does not run for every call")):
+            with self.subTest(key=key):
+                self.edit_hook(lambda s: s["hooks"]["PreToolUse"][0]["hooks"][0].update({key: value}))
+                self.assert_action(self.check(1), message)
+                self.write(SETTINGS, original)
+        shutil.move(self.target / ".claude", self.home / "elsewhere")
+        if os.name == "nt":
+            command = ["cmd", "/c", "mklink", "/J", str(self.target / ".claude"), str(self.home / "elsewhere")]
+            subprocess.run(command, check=True, capture_output=True)
+            self.addCleanup(os.rmdir, self.target / ".claude")  # the link only
+        else:
+            os.symlink(self.home / "elsewhere", self.target / ".claude", target_is_directory=True)
+            self.addCleanup(os.unlink, self.target / ".claude")
+        self.assert_action(self.check(1), "outside the project")
+
+    def test_copilot_guard_hook_that_does_not_run(self) -> None:
+        self.adopt("--agent", "copilot", "--hooks")
+        config = ".github/hooks/copilot-guard.json"
+        original = self.read(config)
+        self.assertIn("The guard hook is registered for Copilot", self.check(0))
+        for name in (".github/copilot/settings.json", ".github/copilot/settings.local.json"):
+            with self.subTest(name=name):
+                self.write(name, '{"disableAllHooks": true}')
+                self.assert_action(self.check(1), f"{name} sets disableAllHooks")
+                (self.target / name).unlink()
+        self.write(config, json.dumps({**json.loads(original), "disableAllHooks": True}))
+        self.assert_action(self.check(1), f"{config} sets disableAllHooks")
+        self.write(config, '{"version": 1, "hooks": {}}')
+        self.assert_action(self.check(1), "no preToolUse hook")
+        self.write(config, original)
+        (self.target / ".github/hooks/guard.py").unlink()
+        self.assert_action(self.check(1), ".github/hooks/guard.py does not exist")
+
+    def test_files_alone_never_prove_that_the_guard_is_enforced(self) -> None:
+        self.adopt("--agent", "claude-code", "--agent", "copilot", "--hooks")
+        output = self.check(0)
+        self.assertIn("NOTE    Not proven that Claude Code enforces the guard", output)
+        self.assertIn("NOTE    Not proven that Copilot enforces the guard", output)
+        self.assertNotIn("Enforced:", output)
+        # A guard that lets everything through looks the same in the settings. Only running it shows the difference.
+        for name in (".claude/hooks/guard.py", ".github/hooks/guard.py"):
+            self.write(name, "import sys\nsys.exit(0)\n")
+        self.assertIn("The guard hook is registered", self.check(0))
+        output = self.check(1, "--run-hook")
+        self.assert_action(output, "command for Claude Code does not work")
+        self.assert_action(output, "command for Copilot does not work")
+        self.assertIn("  FAIL    The guard hook's command", self.check(1, "--run-hook", "--profile", "basic"))
+
+    def test_a_probe_without_a_guard_needs_action(self) -> None:
+        self.assert_action(self.check(1, "--run-hook"), "no guard hook to test")
+        self.adopt("--agent", "copilot", "--hooks")
+        self.assert_action(self.check(1, "--live"), "no guard hook is registered for it")
+
+    def test_an_older_matcher_and_a_missing_config_change_hook_are_notes(self) -> None:
+        self.adopt("--agent", "claude-code", "--hooks")
+        self.assertNotIn("names its tools", self.check(0))
+        self.edit_hook(lambda s: s["hooks"]["PreToolUse"][0].update(matcher="Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|Grep"))
+        self.edit_hook(lambda s: s["hooks"].pop("ConfigChange"))
+        output = self.check(0)
+        self.assertRegex(output, "NOTE    .*names its tools")
+        self.assertRegex(output, "NOTE    No ConfigChange hook")
 
     def test_switched_off_hooks_without_the_guard_are_not_reported(self) -> None:
         self.write(SETTINGS, '{"disableAllHooks": true}')

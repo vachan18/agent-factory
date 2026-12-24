@@ -185,7 +185,7 @@ class AdoptCliTests(unittest.TestCase):
             settings = target / ".claude" / "settings.json"
             self.assertEqual(guard.read_bytes(), (ROOT / "examples" / "hooks" / "guard.py").read_bytes())
             matcher = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["matcher"]
-            self.assertIn("Grep", matcher.split("|"))
+            self.assertEqual(matcher, "*")
 
     def test_hooks_print_the_block_instead_of_changing_existing_settings(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

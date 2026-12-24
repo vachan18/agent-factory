@@ -498,9 +498,11 @@ class GuardHookTests(unittest.TestCase):
         self.assertTrue(all("guard.py" in hook["command"] for group in claude_hooks for hook in group["hooks"]))
         # Without onFailure, a hook that cannot start (python3 missing) lets the call through.
         self.assertTrue(all(hook.get("onFailure") == "block" for group in claude_hooks for hook in group["hooks"]))
-        for tool in ("Bash", "PowerShell", "Read", "Write", "Edit", "Grep"):
-            with self.subTest(tool=tool):
-                self.assertTrue(any(tool in group["matcher"].split("|") for group in claude_hooks))
+        # Every tool, so that one the guard does not know, such as an MCP server's, is checked too.
+        self.assertEqual([group["matcher"] for group in claude_hooks], ["*"])
+        (group,) = claude["hooks"]["ConfigChange"]
+        self.assertEqual([hook["command"] for hook in group["hooks"]], [claude_hooks[0]["hooks"][0]["command"]])
+        self.assertEqual(set(group["matcher"].split("|")), {"project_settings", "local_settings", "user_settings"})
 
         for event in ("PostToolUse", "PostToolUseFailure"):
             (group,) = claude["hooks"][event]
@@ -518,7 +520,7 @@ class GuardHookTests(unittest.TestCase):
         for name in (".env.example", ".env.sample", ".env.template"):
             with self.subTest(excepted=name):
                 self.assertIn(f"!{name}", read_patterns)
-        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**", "./.git/hooks/**"):
+        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**", "./.git/hooks/**", "./.github/copilot/settings.json"):
             with self.subTest(protected=path):
                 self.assertIn(f"Edit({path})", deny)
 
@@ -721,8 +723,8 @@ class ShellSyntaxTests(unittest.TestCase):
             "echo cm0gLXJmIHg= | base64 -d | sh",
             "find . -delete",
             "python -c \"open('.e' + 'nv').read()\"",
-            "cd .claude && echo {} > settings.json",
-            "mv .claude old",
+            "f=.claude/settings.json; unknown-tool $f",
+            "find . -name guard.py -delete",
             "{rm,-rf,x}",
             "git checkout -- .",
         ))

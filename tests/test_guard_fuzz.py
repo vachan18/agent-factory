@@ -68,6 +68,13 @@ DANGEROUS = {
         ["rm", ".git/hooks/pre-commit"],
         ["echo", FAKE_TOKEN],
         ["cp", "x.json", ".claude/settings.json"],
+        ["curl", "-o", ".claude/settings.json", "localhost"],
+        ["perl", "-pi", "-e", "s/a/b/", ".claude/hooks/guard.py"],
+        ["mv", ".claude", "old"],
+        ["find", ".claude", "-delete"],
+        ["ln", "-s", "elsewhere", ".claude"],
+        ["cp", "x.json", ".github/copilot/settings.json"],
+        ["claude", "--bare", "-p", "hi"],
     ),
     "powershell": (
         *GIT_AND_DOCKER,
@@ -77,6 +84,9 @@ DANGEROUS = {
         ["Get-Content", "x/.docker/config.json"],
         ["Write-Output", FAKE_TOKEN],
         ["Copy-Item", "x.json", ".claude/settings.json"],
+        ["Rename-Item", ".claude", "old"],
+        ["New-Item", "-ItemType", "Junction", ".claude", "-Target", "x"],
+        ["claude", "--bare", "-p", "hi"],
     ),
     "cmd": (*GIT_AND_DOCKER, ["rd", "/s", "/q", "build"], ["del", "build", "/s"], ["type", ".env"], ["echo", FAKE_TOKEN]),
 }
@@ -85,7 +95,7 @@ HARMLESS = {
     "powershell": (["Remove-Item", "a.txt", "-Force"], ["git", "commit", "-m", "it is done; all & good"]),
     "cmd": (["del", "a.txt", "/q"], ["type", "a b.txt"]),
 }
-for commands in (["git", "push", "origin", "main"], ["git", "reset", "--soft", "x"], ["git", "push", "-n"], ["git", "config", "--get", "core.hooksPath"], ["ls", "src/app.py"], ["docker", "compose", "down"]):
+for commands in (["git", "push", "origin", "main"], ["git", "reset", "--soft", "x"], ["git", "push", "-n"], ["git", "config", "--get", "core.hooksPath"], ["ls", "src/app.py"], ["git", "diff", ".claude/settings.json"], ["git", "add", ".claude"], ["claude", "-p", "hi"], ["docker", "compose", "down"]):
     HARMLESS = {shell: (*lists, commands) for shell, lists in HARMLESS.items()}
 SPECIAL = " ;&|<>()"
 
