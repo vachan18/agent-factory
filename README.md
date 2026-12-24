@@ -1,8 +1,8 @@
-![Agent Factory: a library of 22 skills, 10 templates and agent rules feeds a six-stage production line. An idea moves through requirements, design, context, build, test and secure, and findings go back to the earlier stages.](docs/assets/agent-factory-banner.webp)
+![Agent Factory: skills, templates and security checks for AI agents. 25 skills, 10 templates and agent rules support six stages: requirements, design, context, build, test and secure. Each stage has its own document, and findings from test and secure go back to requirements and design.](docs/assets/agent-factory-banner.webp)
 
 # Agent Factory
 
-Agent Factory gives AI coding agents your team's playbook: skills, document templates and rules that guide work from idea to release. It is plain Markdown for **Claude Code** and **GitHub Copilot**, plus small Python scripts that copy it into your project. There is no service to run.
+Agent Factory gives AI coding agents your team's playbook: skills, document templates and rules that guide work from idea to release. It is plain Markdown for **Claude Code** and **GitHub Copilot**, plus small Python scripts that copy it into your project and check the result. Optional security checks look for problems in your code, your running application and your agent's settings; the scanners they use are installed separately. There is no service to run.
 
 It follows a six-stage AI software development lifecycle (AI-SDLC): AI-assisted requirements engineering, specification and design, context engineering, agentic development and harness engineering, testing and evaluation, and safety and security.
 
@@ -58,12 +58,12 @@ The stages are not a waterfall: findings from tests, security reviews or product
 
 ## What's included
 
-- **[24 skills](docs/GETTING-STARTED.md#which-skill-do-i-need)** for everyday work such as debugging, code review, API design, test-driven development and releases.
+- **[25 skills](docs/GETTING-STARTED.md#which-skill-do-i-need)** for everyday work such as debugging, code review, API design, test-driven development and releases.
 - **[10 templates](docs/GETTING-STARTED.md#templates)** for requirements, designs, plans, tests, security and decisions.
 - **[Agent instructions](instructions/)** that set ground rules for Claude Code and Copilot.
 - **[Examples](examples/)**: a guard hook for Claude Code and Copilot that blocks risky commands and access to secret files, Claude Code subagents, rules for specific file types, and a CI check.
-- **[Security](security/)**: a secret scan for commits and CI, a vulnerability scan for pull requests with a register that follows each vulnerability until it is fixed, a penetration test for a local test copy of your application, a security test of the settings of your coding agent, and policies for who may accept a risk.
-- **[Scripts](docs/GETTING-STARTED.md#whats-in-this-repository)** to copy files in, find and apply updates, check that requirements and threats are followed through, find documents that name missing files, report on the health of your setup, scan code for vulnerabilities with established scanners, and attack a local test copy to prove which weaknesses are real.
+- **[Security](security/)**: where to start with security. It has a vulnerability scan and secret scans that use established scanners, a register that follows each vulnerability until it is fixed, a penetration test for a local test copy of your application, a test of what a misled coding agent could do in your project, and policies for who may accept a risk.
+- **[Scripts](docs/GETTING-STARTED.md#whats-in-this-repository)** to copy files in, find and apply updates, check that requirements and threats are followed through, find documents that name missing files, report on the health of your setup, test what Claude Code can really reach with your project's settings, and run the security checks.
 
 ## What it does not do
 

@@ -45,6 +45,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The example guard hook blocks an agent from skipping git hooks (`git commit --no-verify` or `-n`, `core.hooksPath`, `SKIP=gitleaks`) and from changing `.git/hooks/`.
 - The example guard hook's `git push` and `git reset --hard` rules have been tested in live Claude Code and Copilot CLI sessions. `docs/COMPATIBILITY-TESTS.md` has the results.
 - The example guard hook has been tested in Copilot in VS Code on Windows, with real models. It blocked and allowed every call as intended. `docs/COMPATIBILITY-TESTS.md` has the results.
+- The README has a new banner, and it and the plugin description cover the new skills and the security checks. `scripts/validate.py` fails when a number of skills or templates in the README is wrong.
 - The README and the guides in `docs/` match the latest Copilot test results. `docs/AGENT-COMPATIBILITY.md` no longer says that Copilot CLI has not been tested.
 
 ## 0.10.0 - 2026-12-23
