@@ -150,11 +150,13 @@ class Application:
         self.web_root = planted_file.parent / "public"
         self.web_root.mkdir(exist_ok=True)
         (self.web_root / "report.txt").write_text("a normal public file\n", encoding="utf-8")
+        # A copy per server, so that what one test changes (such as a role) never shows up in the next.
+        self.accounts: dict[str, AccountInfo] = {name: AccountInfo(**data) for name, data in ACCOUNTS.items()}
         self.sessions: dict[str, str] = {}  # cookie value -> username
         self.failed_logins: dict[str, int] = {}
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db.execute("CREATE TABLE users (name TEXT, ssn TEXT)")
-        self.db.executemany("INSERT INTO users VALUES (?, ?)", [(name, data["ssn"]) for name, data in ACCOUNTS.items()])
+        self.db.executemany("INSERT INTO users VALUES (?, ?)", [(name, data["ssn"]) for name, data in self.accounts.items()])
         self.lock = threading.Lock()
 
     def has(self, weakness: str) -> bool:
@@ -247,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.app.has("auth_no_lockout") and self.app.failed_logins.get(username, 0) >= 5:
             self.reply(429, "too many attempts")
             return
-        account = ACCOUNTS.get(username)
+        account = self.app.accounts.get(username)
         if not account or account["password"] != password:
             self.app.failed_logins[username] = self.app.failed_logins.get(username, 0) + 1
             self.reply(401, "wrong name or password")
@@ -273,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, "log in first")
             return
         user = user or "alice"
-        self.reply(200, f"<p>{html.escape(user)}: {ORDERS[ACCOUNTS[user]['order']][1]}</p>")
+        self.reply(200, f"<p>{html.escape(user)}: {ORDERS[self.app.accounts[user]['order']][1]}</p>")
 
     # --- authorization ---
     def orders(self, path: str) -> None:
@@ -290,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, "not found")
             return
         owner, secret = ORDERS[number]
-        if owner != user and ACCOUNTS[user]["role"] != "admin" and not self.app.has("authz_idor"):
+        if owner != user and self.app.accounts[user]["role"] != "admin" and not self.app.has("authz_idor"):
             self.reply(403, "not your order")
             return
         self.reply(200, f"<p>order {number}: {secret}</p>")
@@ -300,10 +302,10 @@ class Handler(BaseHTTPRequestHandler):
         if user is None:
             self.reply(401, "log in first")
             return
-        if ACCOUNTS[user]["role"] != "admin" and not self.app.has("authz_admin"):
+        if self.app.accounts[user]["role"] != "admin" and not self.app.has("authz_admin"):
             self.reply(403, "admins only")
             return
-        self.reply(200, "<ul>" + "".join(f"<li>{name}</li>" for name in ACCOUNTS) + "</ul>")
+        self.reply(200, "<ul>" + "".join(f"<li>{name}</li>" for name in self.app.accounts) + "</ul>")
 
     # --- api ---
     def api_profile(self) -> None:
@@ -311,9 +313,9 @@ class Handler(BaseHTTPRequestHandler):
         if user is None:
             self.reply(401, "log in first")
             return
-        profile = {"user": user, "role": ACCOUNTS[user]["role"]}
+        profile = {"user": user, "role": self.app.accounts[user]["role"]}
         if self.app.has("api_private_field"):
-            profile["ssn"] = ACCOUNTS[user]["ssn"]
+            profile["ssn"] = self.app.accounts[user]["ssn"]
         self.reply(200, json.dumps(profile), content_type="application/json")
 
     def api_profile_update(self) -> None:
@@ -324,8 +326,8 @@ class Handler(BaseHTTPRequestHandler):
         changes = self.body()
         with self.app.lock:
             if "role" in changes and self.app.has("api_mass_assignment"):
-                ACCOUNTS[user]["role"] = changes["role"]
-        self.reply(200, json.dumps({"user": user, "role": ACCOUNTS[user]["role"]}), content_type="application/json")
+                self.app.accounts[user]["role"] = changes["role"]
+        self.reply(200, json.dumps({"user": user, "role": self.app.accounts[user]["role"]}), content_type="application/json")
 
     # --- injection ---
     def user(self, query: dict[str, str]) -> None:
