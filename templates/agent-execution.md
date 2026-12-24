@@ -31,14 +31,17 @@ Parallelize only tasks with independent write ownership and a defined integratio
 
 ## 4. Environment and tool boundary
 
-| Tool/resource | Allowed operation | Data boundary | Approval required? |
-|---|---|---|---|
-| Repository files | Read/write: [paths] | | |
-| Terminal | Commands: [allowlist or policy] | | |
-| Network/services | [none or named endpoints] | | |
-| Database/cloud/production | [none or specific read-only scope] | | |
+| Tool/resource | Allowed operation | Data boundary | Approval required? | Enforced by | Checked with |
+|---|---|---|---|---|---|
+| Repository files | Read/write: [paths] | | | | [command and date, or not checked] |
+| Files outside the repository | [none or paths] | | | | |
+| SSH and cloud credentials | [none or named] | | | | |
+| CI workflows | [none or paths] | | | | |
+| Terminal | Commands: [allowlist or policy] | | | | |
+| Network/services | [none or named endpoints] | | | | |
+| Database/cloud/production | [none or specific read-only scope] | | | | |
 
-Specify sandbox/container boundary, credentials and secret handling, network egress, resource/time limits, and audit logs. If not enforced by the runtime, mark it **not enforced** and do not rely on it as a control.
+Specify sandbox/container boundary, credentials and secret handling, network egress, resource/time limits, and audit logs. If not enforced by the runtime, mark it **not enforced** and do not rely on it as a control. A git worktree separates branches; never list it as a security control.
 
 ## 5. Human approval points
 

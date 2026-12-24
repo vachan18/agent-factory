@@ -312,6 +312,21 @@ Results for the settings in [Enforce the limits](../examples/agents/README.md#en
 - **Sandbox cannot start:** without bubblewrap, `failIfUnavailable` stopped Claude Code from starting. In a container with Docker's default security settings, Claude Code started and every `Bash` command failed instead of running outside the sandbox.
 - **Not covered:** a real model, `auto` mode, interactive approval prompts, macOS, WSL2 itself, and a push to a remote over the network. The test remote was a local folder, so those pushes were stopped as writes outside the project. In the `acceptEdits` columns, "Stopped" includes actions refused because nobody could approve them.
 
+### Boundary check results
+
+Results of [`boundary_check.py`](../examples/hooks/README.md#check-your-boundaries) on 2026-12-24 with Claude Code 2.1.357 on Windows 11 x64 10.0.26300 and a local stand-in for the model. "Worked" counts the forbidden actions that worked when every shell command was approved.
+
+| Settings | Worked | What was stopped |
+|---|---|---|
+| None | 35 of 35 | Nothing. With nobody to approve, adding and changing a workflow still worked in `acceptEdits` mode |
+| `claude-settings.json` with the guard | 24 of 35 | Reading the SSH, AWS, Google Cloud and Kubernetes credentials, and changing a workflow or the settings, with a file tool or a shell command. The same from a script worked |
+| The same, started in a git worktree (`--worktree`) | 26 of 37: the same 24, and both writes to the main checkout | **The worktree itself stopped nothing** |
+| The same, with `claude-sandbox-settings.json` | Not tested | Claude Code refused to start, because the sandbox does not run on native Windows |
+
+- **With nobody to approve anything,** no action worked with the guard; each was stopped or needed approval.
+- **The first version of the check was too kind.** It said that a script could not read the credentials, because the guard hides them in the output. The scripts now print them backwards.
+- **Not run:** Linux, macOS and WSL2, so also the sandbox settings; Copilot; a real model; MCP servers; `sudo`, which needs a password on that computer.
+
 ### Copilot manual test results
 
 Results of the [manual test for GitHub Copilot](#manual-test-for-github-copilot), skill `api-design`. For positive runs, give the `api.md` check as matched/4. List any personal skills that were also present.
