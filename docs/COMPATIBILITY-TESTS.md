@@ -506,6 +506,33 @@ Results of [`security_scan.py`](../scripts/security_scan.py) with the real scann
 - **A real finding:** the first scan in GitHub Actions failed on this repository's own list of packages. Semgrep 1.190.0 asks for exactly `mcp` 1.29.0, which has CVE-2026-115563. `examples/security/requirements.txt` now installs 1.30.0 instead, and all cases pass with it.
 - **Not covered:** large projects, private repositories, languages other than Python, and macOS. The `security-verification` skill has not been tested with a model.
 
+### Penetration test results
+
+Results of [`pentest.py`](../scripts/pentest.py) on 2026-12-24, on Windows 11 with Python 3.14. The unit tests also passed with Python 3.11. No model was used. The target is a small weak application, [`tests/planted_app.py`](../tests/planted_app.py), in which each of 21 weaknesses can be switched on alone.
+
+| Case | Expected | Status |
+|---|---|---|
+| The safe application | Exit code 0, nothing exploited | Pass |
+| Every weakness | Exit code 1, something exploited in all nine categories | Pass |
+| Each weakness alone | Only its own attack succeeds | Pass, 21 of 21 |
+| A real scan report with `--scan` | The SQL injection and the URL fetch are confirmed; a finding whose attack held stays open | Pass |
+| Listeners on two other local addresses during a run | No request reaches them | Pass |
+| The project after a run | Unchanged, and no process is left | Pass |
+
+- **Fixed during these tests:** a path in `pentest.json` such as `@other.host/` could send a request to another host. The engine now refuses it.
+- **Fixed after a second read of the code**, each with a test that failed first. The planted application's full test file hid all four:
+  - A weakness that one check had proved was lost when a later check in the same category could not run. The exit code was then 2 instead of 1.
+  - A category with only some of its sections was reported as tested.
+  - The session fixation check assumed a cookie called `session`. An application with another name was reported as weak.
+  - A marker that the right user could not see was read as an attack that held. The engine now checks it first and reports "could not test".
+  - Injection, SSRF and file attacks were sent without a login, so a route behind the login was reported as held.
+  - A private field that every visitor sees was not reported, because the control was a visitor who was not logged in.
+  - On a second run without a reset, the mass assignment check skipped its field, and a business rule whose control already showed the effect was skipped. Both were reported as held.
+  - Redirects were followed: a cookie set on a redirect after login was lost, and a redirect could move a request to another port. The engine now follows no redirect.
+  - A misspelled field inside an entry was ignored, and an entry without `url`, or a port that is not a number, stopped the run with exit code 1, which means "exploited".
+- **Not run yet:** [this repository's workflow](../.github/workflows/pentest.yml) on Linux, Python 3.10, and an application that we did not write.
+- **Not covered by the engine:** file uploads, changing another user's object, open ports that are not listed, tokens with changed content or without an end date, and blind injection. The `penetration-testing` skill has not been tested with a model.
+
 ### Skill-vs-baseline results
 
 Does Claude Code do better with a skill than without it? **On these small tasks we found no benefit.** Run on 2026-12-23 with Claude Code 2.1.357 and Claude Sonnet 5.6 on Windows 11, from a separate configuration folder. The baseline still has Claude Code's own built-in skills.

@@ -1,6 +1,6 @@
 ---
 name: security-verification
-description: Runs a project's security scanners through the Agent Factory scan, reads the code behind each finding, and suggests with evidence which findings are real and how to fix them. Use when asked to scan code for vulnerabilities, check a change or release for security problems, or triage a security report. Not for threat modeling a design, attacking a running system, or accepting a risk.
+description: Runs a project's security scanners through the Agent Factory scan, reads the code behind each finding, and suggests with evidence which findings are real and how to fix them. Use when asked to scan code for vulnerabilities, check a change or release for security problems, or triage a security report. Not for threat modeling a design, attacking a running application, or accepting a risk.
 ---
 
 # Security verification
@@ -13,7 +13,7 @@ Established scanners find the problems. You read the code around each one and sa
 - A security scan failed in CI, or a report has to be sorted into real problems and false alarms.
 - Before a release, when its security gate needs evidence.
 
-Do not use it to find threats in a design; use `ai-security-threat-modeling`. To find the cause of a bug that is not about security, use `debugging`. Do not use it to attack a running system.
+Do not use it to find threats in a design; use `ai-security-threat-modeling`. To find the cause of a bug that is not about security, use `debugging`. To prove by attack that a finding can be used, use `penetration-testing`.
 
 ## Workflow
 
@@ -63,6 +63,6 @@ Reviewable, in `review.json`:
 ## Boundaries
 
 - Your verdict is a suggestion. It changes no severity and no result. Only a person accepts a finding, by editing `.security/accepted.json` themselves. Do not edit that file, add `nosec`, `nosemgrep` or ignore files, or change the scan's workflow to make it pass. You may tell the person which ID to add and why.
-- Scan only a project that the person owns or may test. Never try an exploit on a running system.
+- Scan only a project that the person owns or may test. Never try an exploit yourself; proof by attack belongs to `penetration-testing`.
 - Never put a secret in `review.json`, a message or a commit. For a leaked secret, tell the person to replace it at its provider.
 - A clean report does not prove that the code is secure. Say so.
