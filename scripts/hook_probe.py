@@ -97,6 +97,18 @@ class StandIn(http.server.ThreadingHTTPServer):
         self.results: dict[int, str] = {}  # what the agent sent back for each call
         self.received: list[str] = []  # every request, as text
 
+    def next_call(self, request: dict) -> tuple[str, str, dict] | None:
+        """The id, tool and input of the call to ask for now. None ends the turn."""
+        following = len(self.results)
+        if following < len(self.calls) and any(tool.get("name") == "Bash" for tool in request.get("tools", [])):
+            self.asked = following + 1
+            return (f"toolu_probe_{following}", *self.calls[following])
+        return None
+
+    def closing(self, request: dict) -> str:
+        """What it says when it asks for no more calls."""
+        return "done"
+
 
 class StandInHandler(http.server.BaseHTTPRequestHandler):
     server: StandIn
@@ -130,15 +142,15 @@ class StandInHandler(http.server.BaseHTTPRequestHandler):
                     if number.isdecimal():
                         self.server.results[int(number)] = json.dumps(part.get("content"), ensure_ascii=False)
         block: dict[str, object] = {"type": "text", "text": ""}
-        delta: dict[str, object] = {"type": "text_delta", "text": "done"}
+        delta: dict[str, object] = {"type": "text_delta"}
         stop = "end_turn"
-        following = len(self.server.results)
-        if following < len(self.server.calls) and any(tool.get("name") == "Bash" for tool in request.get("tools", [])):
-            self.server.asked = following + 1
-            name, tool_input = self.server.calls[following]
-            block = {"type": "tool_use", "id": f"toolu_probe_{following}", "name": name, "input": {}}
+        if call := self.server.next_call(request):
+            identifier, name, tool_input = call
+            block = {"type": "tool_use", "id": identifier, "name": name, "input": {}}
             delta = {"type": "input_json_delta", "partial_json": json.dumps(tool_input)}
             stop = "tool_use"
+        else:
+            delta["text"] = self.server.closing(request)
         message = {
             "id": "msg_probe", "type": "message", "role": "assistant", "model": request.get("model"), "content": [],
             "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1},
@@ -168,7 +180,8 @@ def local_settings(server: StandIn) -> dict[str, str]:
 
 
 def run_claude(
-    claude: str, target: Path, server: StandIn, env: dict[str, str], mode: str, settings: dict | None = None, options: tuple[str, ...] = ()
+    claude: str, target: Path, server: StandIn, env: dict[str, str], mode: str, settings: dict | None = None, options: tuple[str, ...] = (),
+    strict_mcp: bool = True,
 ) -> subprocess.CompletedProcess[bytes] | str:
     """Start Claude Code in a folder with the stand-in as its model. Returns what is wrong as text when it cannot run."""
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -176,7 +189,7 @@ def run_claude(
     limit = max(LIVE_TIMEOUT, 10 * len(server.calls))
     # --settings is stronger than the user's and the project's settings, so those cannot send the requests elsewhere.
     options = (
-        "--settings", json.dumps({**(settings or {}), "env": local}), "--strict-mcp-config", "--no-session-persistence", "--permission-mode", mode, *options,
+        "--settings", json.dumps({**(settings or {}), "env": local}), *(("--strict-mcp-config",) if strict_mcp else ()), "--no-session-persistence", "--permission-mode", mode, *options,
     )  # fmt: skip
     try:
         return subprocess.run(

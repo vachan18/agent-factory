@@ -113,6 +113,28 @@ class CheckLiveTests(unittest.TestCase):
             server.shutdown()
         self.assertEqual(server.results, {0: '"r0"', 1: '"r1"'})
 
+    def test_a_stand_in_can_choose_its_own_next_call(self) -> None:
+        class Chooses(hook_probe.StandIn):
+            def next_call(self, request: dict) -> tuple[str, str, dict] | None:
+                return ("own_id", "Read", {"file_path": "chosen"}) if request["messages"][0]["content"] == "go" else None
+
+        with Chooses([]) as server:
+            hook_probe.threading.Thread(target=server.serve_forever, daemon=True).start()
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            for content, expected in (("go", ("own_id", "chosen", "tool_use")), ("stop", ("end_turn",))):
+                body = json.dumps({"messages": [{"role": "user", "content": content}]}).encode()
+                with opener.open(f"http://127.0.0.1:{server.server_port}/v1/messages", body, timeout=10) as reply:
+                    text = reply.read().decode()
+                for part in expected:
+                    self.assertIn(part, text)
+            server.shutdown()
+
+    def test_the_mcp_servers_of_a_project_start_only_when_asked_for(self) -> None:
+        for options, expected in (({}, True), ({"strict_mcp": False}, False)):
+            with unittest.mock.patch.object(hook_probe.subprocess, "run") as run, hook_probe.StandIn([]) as server:
+                hook_probe.run_claude("claude", ROOT, server, {}, "default", **options)
+            self.assertEqual("--strict-mcp-config" in run.call_args.args[0], expected)
+
     def test_everything_else_is_not_proven(self) -> None:
         for answer, message in (
             ("This command requires approval", "not enforced"), ("fatal: 'agent-factory-probe' does not appear to be a git repository", "not enforced"),

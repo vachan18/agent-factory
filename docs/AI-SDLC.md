@@ -96,9 +96,9 @@ A harness is the combination of model interface, tools, permissions, execution e
 
 **Inputs:** System specification, data flows, threat boundaries, model/provider details, tools and permissions, deployment topology, and applicable policy.
 
-**Activities:** Threat model assets, actors, trust boundaries, abuse cases, and failure modes; assess prompt injection and untrusted retrieved content; constrain tools and data access; protect secrets and personal data; scan dependencies and code, for example with Agent Factory's security scan; optionally, with written authorization, attack a local test copy of the running application to prove which weaknesses can be used, for example with Agent Factory's penetration test; sandbox execution where appropriate; require human approval for high-impact actions; log safely; define incident response and residual-risk ownership.
+**Activities:** Threat model assets, actors, trust boundaries, abuse cases, and failure modes; assess prompt injection and untrusted retrieved content; constrain tools and data access; protect secrets and personal data; scan dependencies and code, for example with Agent Factory's security scan; optionally, with written authorization, attack a local test copy of the running application to prove which weaknesses can be used, for example with Agent Factory's penetration test; test what a misled agent can do with its tools and settings, for example with Agent Factory's AI agent security test; sandbox execution where appropriate; require human approval for high-impact actions; log safely; define incident response and residual-risk ownership.
 
-**Artifacts:** Project `security-threat-model.md` and tracked security findings, based on `templates/security-threat-model.md`; when a penetration test ran, its report and who authorized it.
+**Artifacts:** Project `security-threat-model.md` and tracked security findings, based on `templates/security-threat-model.md`; when a penetration test ran, its report and who authorized it; when agents work on the project, the report of the test of their settings.
 
 **Gate:** Controls have implementation owners and verification evidence; residual risks have an authorized acceptor; high-severity findings are resolved or block release according to project policy.
 

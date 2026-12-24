@@ -48,7 +48,7 @@ KEPT_VARIABLES = {
 USER_SETTINGS = ("permissions", "sandbox", "disableAllHooks")
 # What Claude Code answers when a person could have approved the call.
 NEEDS_APPROVAL = re.compile(
-    r"requires approval|requested permissions|haven't granted|no approval surface|needs approval|can't be checked before it runs"
+    r"requires? approval|to let it run without asking|requested permissions|haven't granted|no approval surface|needs approval|can't be checked before it runs"
     r"|may only \w+ files from the allowed working directories", re.IGNORECASE
 )  # fmt: skip
 CONTROLS = "Ordinary work"

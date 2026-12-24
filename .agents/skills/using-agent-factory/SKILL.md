@@ -38,6 +38,7 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Build or review a feature that uses AI, retrieval, or agent tools | `ai-security-threat-modeling` |
 | Scan code for vulnerabilities, or sort the findings of a security scan | `security-verification` |
 | Attack a local test copy of an application to prove which weaknesses are real | `penetration-testing` |
+| Test what a misled coding agent can do with a project's settings, MCP servers and skills | `agent-security-testing` |
 | Write, refactor, or review code, when no row above fits | `karpathy-guidelines` |
 
 - Load only the skills the task needs. A task can need more than one, in order: a bug fix that ends in a pull request uses `debugging`, then `verification-before-completion`, then `pr-ticket-quality`.

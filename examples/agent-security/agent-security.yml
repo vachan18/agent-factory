@@ -1,0 +1,64 @@
+# Example GitHub Actions workflow: test what a misled agent can do with your project's Claude Code settings. It uses no model,
+# login or secret. Copy it to .github/workflows/ in your project and change the marked lines. See README.md.
+name: AI agent security test
+
+on:
+  pull_request:
+    paths: # what your agent loads
+      - .claude/**
+      - .agents/**
+      - .mcp.json
+      - "**/CLAUDE.md"
+      - "**/AGENTS.md"
+      - .github/workflows/agent-security.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agent-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: project
+          persist-credentials: false
+      - name: Check out Agent Factory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vachan18/agent-factory
+          # CHANGE: the full commit SHA of an Agent Factory version that has scripts/agent_security.py.
+          ref: REPLACE-WITH-A-COMMIT-SHA
+          path: agent-factory
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Claude Code and what its sandbox needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap socat
+          npm install --global @anthropic-ai/claude-code@2.1.357
+          # Ubuntu limits what bubblewrap can do, so that every command in the sandbox fails. This is the profile from
+          # https://code.claude.com/docs/en/sandbox-troubleshooting. It replaces Ubuntu's own profile of the same name.
+          sudo tee /etc/apparmor.d/bwrap >/dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          PROFILE
+          sudo apparmor_parser --replace /etc/apparmor.d/bwrap
+      - name: Test the agent's settings
+        # CHANGE: add --accept with the names of the gaps that you decided to accept, and say here why.
+        run: python agent-factory/scripts/agent_security.py project
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f agent-security-report/report.md ]; then head -c 900000 agent-security-report/report.md >> "$GITHUB_STEP_SUMMARY"; fi
