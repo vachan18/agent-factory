@@ -112,8 +112,8 @@ def test_scan(folder: Path) -> None:
     alerts = json.loads((output / "report.sarif").read_text(encoding="utf-8"))["runs"][0]["results"]
     sbom = json.loads((output / "sbom.cdx.json").read_text(encoding="utf-8"))
     packages = {(item["name"], item.get("version")) for item in sbom["components"]}
-    if len(alerts) != len(found) or ("django", "3.2.0") not in packages or sbom["metadata"]["component"]["name"] != "project":
-        sys.exit(f"The SARIF file or the SBOM is wrong: {len(alerts)} of {len(found)} findings, {packages}")
+    if len(alerts) != sum(item["severity"] != "low" for item in found) or ("django", "3.2.0") not in packages or sbom["metadata"]["component"]["name"] != "project":
+        sys.exit(f"The SARIF file or the SBOM is wrong: {len(alerts)} alerts for {len(found)} findings, {packages}")
     git("add", "-A", "-f")
     git("commit", "-q", "-m", "Planted")
     (project / "app.py").write_text("import os\n\n" + APP, encoding="utf-8")

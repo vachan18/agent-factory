@@ -618,9 +618,9 @@ class FileTests(ScanTest):
     def results(self) -> list[dict]:
         return self.read("report.sarif")["runs"][0]["results"]
 
-    def test_sarif_holds_every_finding_and_no_secret(self) -> None:
+    def test_sarif_holds_old_and_new_findings_and_no_secret(self) -> None:
         self.commit({"app.py": "x\nBANDIT-HIGH\n"})
-        self.write({"b.py": f"SEMGREP-LOW {planted.token()}\n"})
+        self.write({"b.py": f"SEMGREP-MEDIUM {planted.token()}\n"})
         self.against_base()
         self.assertEqual({item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for item in self.results()}, {"app.py", "b.py"})
         self.assertNotIn(planted.token()[4:], (self.report / "report.sarif").read_text(encoding="utf-8"))

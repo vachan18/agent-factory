@@ -21,9 +21,8 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn(": write", text)
                 # It runs nothing of the project, no scanner and no command.
                 self.assertNotIn("run:", upload)
-                self.assertEqual([re.sub("@.*", "", name) for name in re.findall(r"uses: (\S+)", upload)], ["actions/checkout", "actions/download-artifact", "github/codeql-action/upload-sarif"])
-                self.assertEqual(len(re.findall(r"uses: \S+@[0-9a-f]{40} # v\d", upload)), 3)
-                self.assertIn("persist-credentials: false", upload)
+                self.assertEqual([re.sub("@.*", "", name) for name in re.findall(r"uses: (\S+)", upload)], ["actions/download-artifact", "github/codeql-action/upload-sarif"])
+                self.assertEqual(len(re.findall(r"uses: \S+@[0-9a-f]{40} # v\d", upload)), 2)
                 for words in ("needs: security-scan", "!cancelled()", "needs.security-scan.outputs.sarif", "head.repo.full_name == github.repository", "dependabot[bot]"):
                     self.assertIn(words, upload)
                 self.assertNotIn("secrets.", upload)
