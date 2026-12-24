@@ -363,7 +363,7 @@ def as_data(problem: Problem) -> dict[str, Any]:
         "id": first.id, "ids": problem.ids, "kind": first.kind, "severity": problem.severity, "title": first.title, "file": first.file, "line": first.line,
         "cwe": problem.cwe, "owasp": problem.owasp, "cve": first.cve, "package": first.package, "installed": first.installed, "fixed": first.fixed,
         "tools": problem.tools, "rules": [f"{item.tool}: {item.rule}" for item in problem.findings], "validation": problem.validation, "place": first.place,
-        "code": first.code, "fix": next((item.fix for item in problem.findings if item.fix), ""), "links": sorted({item.link for item in problem.findings if item.link}),
+        "code": first.code, "fix": problem.fix, "links": sorted({item.link for item in problem.findings if item.link}),
         "new": problem.new, "moved_from": problem.moved_from, "accepted": problem.accepted, "blocks": problem.blocks, "review": problem.review,
     }  # fmt: skip
 

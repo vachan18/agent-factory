@@ -38,6 +38,11 @@ class ReaderTests(unittest.TestCase):
         self.assertTrue(item.title)
         self.assertTrue(item.link.startswith("https://semgrep.dev/r/python.flask"))
 
+    def test_a_long_message_becomes_a_title_and_a_fix(self) -> None:
+        item = self.one("Semgrep", rule="ai.ai-best-practices.claude-settings-bypass-permissions.claude-settings-bypass-permissions.claude-settings-bypass-permissions-generic")
+        self.assertEqual(item.title, "Dangerous permission bypass detected in Claude Code or Cursor settings.")
+        self.assertIn("Remove these settings", item.fix)
+
     def test_semgrep_rules_about_agents_are_ai_security(self) -> None:
         items = [item for item in sf.read("Semgrep", output("Semgrep"), "") if item.kind == sf.AI]
         self.assertEqual([(item.file, item.line, item.cwe) for item in items], [(".claude/settings.json", 3, ["CWE-862"]), (".claude/settings.json", 5, ["CWE-862"])])
@@ -253,6 +258,8 @@ class MergeTests(unittest.TestCase):
         self.assertEqual([(item.tools, item.severity) for item in weak], [(["Bandit", "Semgrep"], "high")])
         self.assertEqual({item.place for item in findings}, {"found"})
         self.assertEqual(merged[0].severity, "critical")
+        self.assertEqual([item.first.rule for item in merged if not item.fix], [], "every problem needs a fix")
+        self.assertIn("without a shell", shell[0].fix)
 
 
 class SecretTests(unittest.TestCase):

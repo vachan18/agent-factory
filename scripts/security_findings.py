@@ -42,6 +42,19 @@ OWASP_OF = {
     "CWE-295": AUTHENTICATION, "CWE-319": CRYPTOGRAPHY, "CWE-326": CRYPTOGRAPHY, "CWE-327": CRYPTOGRAPHY, "CWE-330": CRYPTOGRAPHY,
     "CWE-502": "A08:2021 - Software and Data Integrity Failures", "CWE-798": AUTHENTICATION,
 }  # fmt: skip
+# What to do about it, for scanners that only say what is wrong.
+FIX_OF = {
+    "CWE-22": "Resolve the path, and check that it is still inside the folder it must be in.",
+    "CWE-78": "Pass the command as a list, without a shell, and allow only known values for what comes from outside.",
+    "CWE-79": "Let the template engine escape the value, and do not mark it as safe.",
+    "CWE-89": "Use a parameterized query, so that the value never becomes part of the SQL text.",
+    "CWE-94": "Do not run text as code. Choose from known actions, or parse it as data.",
+    "CWE-295": "Leave the check of certificates on, and add your own certificate authority if you need one.",
+    "CWE-327": "Use a current algorithm: SHA-256 for a checksum, and Argon2, scrypt or bcrypt for a password.",
+    "CWE-330": "Use a random generator that is made for security, such as the secrets module in Python.",
+    "CWE-502": "Read the data in a format that cannot hold code, such as JSON.",
+    "CWE-798": "Replace the secret at its provider, because it stays in the Git history. Then read it from the environment or a secret store.",
+}
 OUTDATED = ["A06:2021 - Vulnerable and Outdated Components", "A03:2025 - Software Supply Chain Failures"]
 MISCONFIGURED = ["A05:2021 - Security Misconfiguration", "A02:2025 - Security Misconfiguration"]
 IAC_RULES = ("dockerfile.", "terraform.", "yaml.")
@@ -103,6 +116,10 @@ def owasp_of(cwe: list[str]) -> list[str]:
     return list(dict.fromkeys(OWASP_OF[name] for name in map(same_cwe, cwe) if name in OWASP_OF))
 
 
+def fix_of(cwe: list[str], otherwise: str) -> str:
+    return next((FIX_OF[name] for name in map(same_cwe, cwe) if name in FIX_OF), otherwise)
+
+
 def inside(name: str, folder: str) -> str:
     """The name of a file as seen from the scanned folder."""
     name = name.replace("\\", "/")
@@ -129,10 +146,12 @@ def read_semgrep(data: Any, folder: str) -> list[Finding]:
         owasp = about.get("owasp") or []
         owasp = [name for name in ([owasp] if isinstance(owasp, str) else owasp) if ":2017" not in name]
         cwe = cwes(about.get("cwe"))
+        message = " ".join(extra["message"].split())
+        title = re.split(r"(?<=[.!?]) (?=[A-Z])", message)[0]
         findings.append(
             Finding(
-                "Semgrep", rule, kind, extra["message"], level, inside(item["path"], folder), int(item["start"]["line"]), int(item["end"]["line"]),
-                cwe=cwe, owasp=owasp or owasp_of(cwe), link=about.get("source", ""), confidence=confidence,
+                "Semgrep", rule, kind, title, level, inside(item["path"], folder), int(item["start"]["line"]), int(item["end"]["line"]),
+                cwe=cwe, owasp=owasp or owasp_of(cwe), link=about.get("source", ""), confidence=confidence, fix=fix_of(cwe, message),
             )
         )  # fmt: skip
     return findings
@@ -147,6 +166,7 @@ def read_bandit(data: Any, folder: str) -> list[Finding]:
             Finding(
                 "Bandit", item["test_id"], SAST, item["issue_text"], severity("Bandit", item["issue_severity"]), inside(item["filename"], folder),
                 min(lines), max(lines), cwe=cwe, owasp=owasp_of(cwe), link=item.get("more_info", ""), confidence=item["issue_confidence"].lower(),
+                fix=fix_of(cwe, "Read what the scanner advises at the link below."),
             )
         )  # fmt: skip
     return findings
@@ -159,7 +179,7 @@ def read_gitleaks(data: Any, folder: str) -> list[Finding]:
         Finding(
             "Gitleaks", item["RuleID"], SECRETS, item["Description"], "critical", inside(item["File"], folder), int(item["StartLine"]), int(item["EndLine"]),
             cwe=[HARDCODED], owasp=owasp_of([HARDCODED]),
-            fix="Replace the secret at its provider, because it stays in the Git history. Then read it from the environment or a secret store.",
+            fix=FIX_OF[HARDCODED],
         )
         for item in data
     ]  # fmt: skip
@@ -288,6 +308,10 @@ class Problem:
     @property
     def owasp(self) -> list[str]:
         return list(dict.fromkeys(name for item in self.findings for name in item.owasp))
+
+    @property
+    def fix(self) -> str:
+        return next((item.fix for item in self.findings if item.fix), "")
 
     @property
     def ids(self) -> list[str]:

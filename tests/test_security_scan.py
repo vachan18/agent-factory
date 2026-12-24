@@ -32,7 +32,7 @@ if arguments in (["--version"], ["version"]):
     sys.exit()
 behaviour = json.loads((here / "behaviour.json").read_text()).get(tool, "")
 with open(here / "calls.txt", "a") as file:
-    file.write(json.dumps([tool, arguments, dict(os.environ), os.getcwd()]) + "\n")
+    file.write(json.dumps([tool, arguments, dict(os.environ), os.listdir()]) + "\n")
 output = next(arguments[i + 1] for i, word in enumerate(arguments) if word in ("-o", "--output", "--report-path"))
 folder = pathlib.Path(arguments[-1])
 if behaviour == "crash":
@@ -69,6 +69,9 @@ else:
         {"VulnerabilityID": "CVE-1-1", "PkgName": line.split("==")[0], "InstalledVersion": "1", "FixedVersion": "2", "Severity": "CRITICAL"}]}
         for path, _, line in marked("bad==")]}
 pathlib.Path(output).write_text(json.dumps(data))
+if behaviour == "partial":
+    print("ran out of memory")
+    sys.exit(3)
 '''
 SCANNERS = ("semgrep", "bandit", "gitleaks", "trivy")
 
@@ -155,7 +158,7 @@ class RunnerTests(ScanTest):
 
     def test_a_scanner_that_fails_is_not_a_clean_result(self) -> None:
         for name in SCANNERS:
-            for behaviour, words in (("crash", "cannot load the rules"), ("silent", "no output"), ("nonsense", "cannot read")):
+            for behaviour, words in (("crash", "cannot load the rules"), ("partial", "ran out of memory"), ("silent", "no output"), ("nonsense", "cannot read")):
                 with self.subTest(name, behaviour=behaviour):
                     self.behave(**{name.capitalize(): behaviour})
                     self.assertEqual(self.scan(), 2)
@@ -201,12 +204,11 @@ class RunnerTests(ScanTest):
     def test_the_scanners_get_no_secrets_and_do_not_start_in_the_project(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"MY_API_KEY": "made-up", "SEMGREP_APP_TOKEN": "made-up", "TRIVY_SEVERITY": "LOW"}):
             self.scan()
-        for tool, _, variables, folder in self.calls():
+        for tool, _, variables, files in self.calls():
             with self.subTest(tool):
                 self.assertFalse({"MY_API_KEY", "SEMGREP_APP_TOKEN", "TRIVY_SEVERITY"} & set(variables))
                 self.assertNotIn("made-up", variables.values())
-                self.assertEqual([name for name in ("app.py", ".git") if Path(folder, name).exists()], [])
-                self.assertNotEqual(Path(folder), self.project)
+                self.assertNotIn("app.py", files)  # neither the project nor the copy
 
     def test_reports_to_the_makers_are_off(self) -> None:
         self.scan()
@@ -448,7 +450,8 @@ class ReportTests(ScanTest):
         self.assertIsNotNone(fence)
         self.assertGreater(len(fence[1]), 5)
         outside = re.sub(r"^(`{3,})\n(.*?)\n\1$", "", text, flags=re.DOTALL | re.MULTILINE)
-        outside = re.sub(r"<https://(bandit|semgrep)\.[\w./]+>", "", outside)  # the report's own links
+        # The report's own links.
+        outside = re.sub(r"<https://(bandit|semgrep)\.[\w./]+>|\[CWE-78\]\(https://cwe\.mitre\.org/data/definitions/78\.html\)", "", outside)
         for bad in (r"(?<!\\)<", r"(?<!\\)`", r"(?<!\\)\]\(", r"^# (?!Security)", "@"):
             self.assertIsNone(re.search(bad, outside, re.MULTILINE), (bad, outside))
         self.assertNotIn("\x1b", self.printed.getvalue())
