@@ -1,0 +1,92 @@
+# Example security scan
+
+A scan for vulnerabilities that runs on each pull request, and on your own computer. It runs established scanners, brings their findings into one format, and writes one report with the CWE, OWASP category, CVE, severity, evidence and fix of each finding. It does not ask an AI model whether the code is secure.
+
+| What it looks for | Scanner |
+|---|---|
+| Unsafe code (SAST), such as SQL and shell injection | [Semgrep](https://github.com/semgrep/semgrep) with its `p/default` rules, and [Bandit](https://github.com/PyCQA/bandit) when there is Python |
+| Secrets | [Gitleaks](https://github.com/gitleaks/gitleaks) |
+| Vulnerable dependencies (SCA) | [Trivy](https://github.com/aquasecurity/trivy) |
+| Unsafe infrastructure files (IaC), such as Terraform, Kubernetes and Dockerfiles | Trivy and Semgrep |
+| Unsafe agent settings, hooks, MCP servers and model calls (AI security) | Semgrep with its `p/ai-best-practices` rules |
+
+All four are free. They download rules and vulnerability data, and send none of your code: usage reports are switched off.
+
+## Run it on your computer
+
+1. Install [Semgrep](https://semgrep.dev/docs/getting-started/), [Bandit](https://bandit.readthedocs.io/en/latest/start.html), [Gitleaks](https://github.com/gitleaks/gitleaks#installing) and [Trivy](https://trivy.dev/latest/getting-started/installation/). The script does not install them, and says which one is missing. It was tested with Semgrep 1.190.0, Bandit 1.9.4, Gitleaks 8.30.1 and Trivy 0.77.0.
+2. From the Agent Factory folder, scan a project that is a Git repository:
+
+   ```text
+   python scripts/security_scan.py <project>
+   python scripts/security_scan.py <project> --base main
+   ```
+
+   With `--base`, only findings that are new since the commit where your branch left `main` can fail the scan.
+3. Read `security-report/report.md`. `report.json` has the same for tools. Git ignores that folder.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Nothing new that is high or critical |
+| 1 | A new finding that is high or critical |
+| 2 | It could not be tested: a scanner is missing, failed, or did not finish in 10 minutes. This is never reported as clean |
+
+The first run takes a few minutes, because Trivy downloads its vulnerability data. The project itself is not changed: the scanners work on a temporary copy of the files that Git does not ignore.
+
+## Install the workflow
+
+1. Run it on your computer first, without `--base`, to see what is already there.
+2. Copy [`security-scan.yml`](security-scan.yml) to `.github/workflows/` in your project, and replace `REPLACE-WITH-A-COMMIT-SHA` with the full commit SHA of an Agent Factory version that has `scripts/security_scan.py`.
+3. Open a pull request and check that the job runs. The report is on the summary page of the run.
+4. Make the job a required check for your main branch. Until you do, a failed scan does not stop a merge.
+5. Require a review from an owner for `.github/` and `.security/`, for example with a `CODEOWNERS` file and branch protection. A pull request can change its own workflow.
+
+The workflow fixes each scanner to one version and checks its SHA-256 before it runs, and the job gets no secrets. This matters: in March 2026 a release of Trivy and most tags of its GitHub Actions were replaced with ones that stole credentials ([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). Dependabot does not update these versions. To update one, change its version and its checksum together. The top of [`requirements.txt`](requirements.txt) says how to update Semgrep and Bandit.
+
+## How a finding is judged
+
+- **Duplicates become one.** Findings on the same lines of a file with the same CWE are one finding that names each tool. A dependency finding is one for each file, package and CVE. Two tools that give different CWEs for one line stay two findings.
+- **Validation** is `Agreed by 2 tools`, `Reported by 1 tool` or `Known vulnerability`. Agreement makes a finding more likely; it proves nothing.
+- **Severity** comes from the scanner. A Semgrep finding with low confidence is lowered from high to medium, and a secret is always critical.
+- **New** means that the rule, the file and the code together were not in the base. A line that only moved is not new. A renamed file is, and the report shows its old name.
+
+## Accept a finding
+
+For a false alarm or a risk you accept, a person adds the finding's ID to `.security/accepted.json` in the project:
+
+```json
+[
+  {
+    "id": "bde326eda0fdf87e",
+    "reason": "The affected function is not used. We move to version 4 in March.",
+    "accepted_by": "Name of the person",
+    "until": "2027-03-31"
+  }
+]
+```
+
+- An entry without all four fields, with an end date in the past, or with one more than a year ahead does not count. The report says so.
+- In a pull request, the file is read from the base, so a pull request cannot accept its own findings. Merge the entry first.
+- Comments in the code (`# nosec`, `nosemgrep`, `gitleaks:allow`, `trivy:ignore`) and the files `.trivyignore`, `trivy.yaml` and `.bandit` have no effect. This one file holds every exception.
+- `.semgrepignore`, `.gitleaks.toml` and `.gitleaksignore` do work, but in a pull request the ones from the base are used, and the report names a change to them.
+- The [example guard hook](../hooks/README.md) blocks an agent from changing `.security/accepted.json`.
+
+## Let an agent sort the findings
+
+The [`security-verification`](../../.agents/skills/security-verification/SKILL.md) skill has an agent read the code behind each finding and write what it thinks to `review.json`: `likely real`, `likely false alarm` or `unclear`, with files and lines as evidence.
+
+```text
+python scripts/security_scan.py <project> --base main --review security-report/review.json
+```
+
+The script checks that the evidence exists, not that the conclusion is right, and adds it to the report as a suggestion. **It changes no severity and no result.** This step runs in your own agent session. The workflow uses no model and no API key.
+
+## Limits
+
+- **A clean report does not prove that the code is secure.** Scanners miss logic errors and missing access checks.
+- **Semgrep skips tests by default**, and folders such as `node_modules` and `vendor`. Add your own `.semgrepignore` to change that. Files over 1 MB are skipped too.
+- **Trivy needs exact versions**, as in a lock file or `package==1.2.3`. It cannot look up the versions of `package>=1`. Dependencies inside `.jar` files can be missed, because it runs without outside lookups.
+- **Semgrep's rules and Trivy's data change daily.** Both sides of a comparison use the same ones, so a new rule does not fail an unrelated pull request. A scan without `--base` can fail tomorrow on code that passed today.
+- **Git submodules and links are not scanned.**
+- **A weak password that no scanner recognizes can show in a code excerpt.** Known formats of secrets, and every line that a scanner reports as a secret, are hidden.
+- **Not included:** tests of a running application (DAST), container images, licenses, and automatic fixes.

@@ -1,11 +1,17 @@
 """Writes a small project with one planted problem or more for each kind of scan. The files are made at run time, so that a
-scan of Agent Factory itself does not find them. Also a command, for CI: python tests/planted.py <new folder>"""
+scan of Agent Factory itself does not find them. Also a command, for CI:
+
+    python tests/planted.py --test <new folder>
+
+It scans that project with the real scanners, and checks that each one finds its problem and that only new ones fail."""
 
 from __future__ import annotations
 
 import json
+import os
 import random
 import string
+import subprocess
 import sys
 from pathlib import Path
 
@@ -72,5 +78,45 @@ def plant(folder: Path) -> None:
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def test_scan(folder: Path) -> None:
+    project, output = folder / "project", folder / "report"
+    project.mkdir(parents=True)
+
+    def git(*arguments: str) -> None:
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *arguments], cwd=project, check=True)
+
+    def scan(title: str, wanted: int, *options: str, **variables: str) -> dict:
+        print(f"--- {title}", flush=True)
+        script = Path(__file__).resolve().parents[1] / "scripts" / "security_scan.py"
+        code = subprocess.run([sys.executable, str(script), str(project), "--output", str(output), *options], env={**os.environ, **variables}, check=False).returncode
+        if code != wanted:
+            sys.exit(f"{title}: exit code {code} instead of {wanted}")
+        text = (output / "report.json").read_text(encoding="utf-8") + (output / "report.md").read_text(encoding="utf-8")
+        if token() in text:
+            sys.exit(f"{title}: the report holds the secret")
+        return json.loads((output / "report.json").read_text(encoding="utf-8"))
+
+    git("init", "-q")
+    (project / "README.md").write_text("A clean project\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "Clean")
+    scan("A clean project passes", 0)
+    plant(project)
+    found = scan("The planted problems fail", 1, "--base", "HEAD")["problems"]
+    tools = {tool for item in found for tool in item["tools"]}
+    kinds = {item["kind"] for item in found}
+    places = {(item["file"], item["line"]) for item in found if item["blocks"]}
+    wanted = {("app.py", 13), ("app.py", 19), ("settings.py", 1), ("requirements.txt", 0), ("main.tf", 10), (".claude/settings.json", 3)}
+    if tools != {"Semgrep", "Bandit", "Gitleaks", "Trivy"} or kinds != {"SAST", "AI security", "Secrets", "SCA", "IaC"} or not places >= wanted:
+        sys.exit(f"Not everything was found: {tools}, {kinds}, {places}")
+    git("add", "-A", "-f")
+    git("commit", "-q", "-m", "Planted")
+    (project / "app.py").write_text("import os\n\n" + APP, encoding="utf-8")
+    scan("Old problems on other lines pass", 0, "--base", "HEAD")
+    (project / "app.py").write_text(APP + '\n\ndef run(name):\n    return subprocess.check_output("ls " + name, shell=True)\n', encoding="utf-8")
+    scan("A new problem fails", 1, "--base", "HEAD")
+    print("Every scanner found its problems.")
+
+
 if __name__ == "__main__":
-    plant(Path(sys.argv[1]))
+    test_scan(Path(sys.argv[2]))

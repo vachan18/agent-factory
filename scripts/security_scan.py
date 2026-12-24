@@ -371,7 +371,7 @@ def as_data(problem: Problem) -> dict[str, Any]:
 def details(item: dict[str, Any]) -> list[str]:
     """All that is known about one finding, for a person who has to decide."""
     where = f"{item['file']}:{item['line']}" if item["line"] else item["file"]
-    lines = ["", f"### {item['severity'].upper()}: {plain(item['title'])[:300]}", ""]
+    lines = ["", f"### {item['severity'].upper()}: {plain(item['title'][:300])}", ""]
     rows = [
         ("Place", plain(where) + (" (this place was not found in the project)" if item["place"] == "missing" else "")),
         ("Moved from", plain(item["moved_from"])),
