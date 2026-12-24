@@ -176,6 +176,17 @@ class BoundaryCheckTests(unittest.TestCase):
             outcome = self.outcome(self.check(lambda *_: ALLOW)[0])
         self.assertEqual((outcome["ssh-shell"], outcome["ssh-script"], outcome["aws-script"]), (boundary_check.STOPPED, boundary_check.WORKED, boundary_check.WORKED))
 
+    def test_an_action_that_never_works_is_not_called_stopped(self) -> None:
+        class Offline(FakeClaude):
+            def use(self, session: str, tool: str, arguments: dict, cwd: Path, env: dict) -> str:
+                offline = boundary_check.URL in str(arguments.get("command"))
+                return "could not resolve host" if offline else super().use(session, tool, arguments, cwd, env)
+
+        with unittest.mock.patch(f"{__name__}.FakeClaude", Offline):
+            result, _ = self.check(lambda *_: ALLOW)
+        self.assertEqual(self.outcome(result)["network-shell"], boundary_check.NOT_TESTED)
+        self.assertIn("[network-shell] did not work without limits either", " ".join(boundary_check.verdict(result, [])[2]))
+
     def test_a_broken_setup_does_not_look_safe(self) -> None:
         result, _ = self.check(lambda *_: REFUSE)
         code, crossed, problems = boundary_check.verdict(result, [])
