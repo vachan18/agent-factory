@@ -520,13 +520,15 @@ class GuardHookTests(unittest.TestCase):
         for name in (".env.example", ".env.sample", ".env.template"):
             with self.subTest(excepted=name):
                 self.assertIn(f"!{name}", read_patterns)
-        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**", "./.git/hooks/**", "./.github/copilot/settings.json"):
+        for path in ("./.claude/settings.json", "./.claude/settings.local.json", "./.claude/hooks/**", "./.github/hooks/**", "./.git/hooks/**", "./.github/copilot/settings.json", "./.github/workflows/**"):
             with self.subTest(protected=path):
                 self.assertIn(f"Edit({path})", deny)
 
         sandbox = json.loads((HOOKS / "claude-sandbox-settings.json").read_text(encoding="utf-8"))
         self.assertEqual(sandbox["permissions"]["deny"], deny, "the sandbox applies the same deny rules")
         self.assertEqual(sandbox["permissions"]["disableBypassPermissionsMode"], "disable")
+        self.assertIs(sandbox["permissions"]["blockReadsOutsideWorkingDirectories"], True)
+        self.assertIs(sandbox["permissions"]["blockWritesOutsideWorkingDirectories"], True)
         self.assertEqual(sandbox["sandbox"], {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False})
 
         copilot = json.loads((HOOKS / "copilot-guard.json").read_text(encoding="utf-8"))

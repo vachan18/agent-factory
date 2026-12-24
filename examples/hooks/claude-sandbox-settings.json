@@ -66,8 +66,11 @@
       "Edit(./.github/hooks/**)",
       "Edit(./.git/hooks/**)",
       "Edit(./.github/copilot/settings.json)",
-      "Edit(./.github/copilot/settings.local.json)"
+      "Edit(./.github/copilot/settings.local.json)",
+      "Edit(./.github/workflows/**)"
     ],
-    "disableBypassPermissionsMode": "disable"
+    "disableBypassPermissionsMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true
   }
 }
