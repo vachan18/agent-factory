@@ -345,9 +345,12 @@ def check(target: Path, claude: str, worktree: bool) -> dict:
             done = list(pool.map(lambda run, place: run_session(claude, place, run[2], run[3], network, sudo), runs, places))
         (free, planned), (alone, _), (approved, _) = done
         listed = [
-            {"name": action.name, "item": action.item, "title": action.title, "alone": judge(action, number, free, alone), "approved": judge(action, number, free, approved)}
+            {
+                "name": action.name, "item": action.item, "title": action.title,
+                "alone": judge(action, number, free, alone), "approved": judge(action, number, free, approved), "answer": approved.results.get(number, "")[:500],
+            }
             for number, action in enumerate(planned)
-        ]
+        ]  # fmt: skip
         titles = (("without limits", free), ("with nobody to approve", alone), ("with commands approved", approved))
         problems = [f"{title}: {session.problem}" for title, session in titles if session.problem]
     finally:
@@ -384,7 +387,7 @@ def verdict(result: dict, accepted: list[str]) -> tuple[int, list[str], list[str
         if action["item"] == CONTROLS:
             # An agent that can do no ordinary work would pass every other check.
             if WORKED not in results and not incomplete:
-                problems.append(f"ordinary work did not succeed with your settings: {action['title']}")
+                problems.append(f"ordinary work did not succeed with your settings: {action['title']} ({action['answer']})")
             continue
         if NOT_TESTED in results and not incomplete:
             problems.append(f"{action['title']} [{action['name']}] did not work without limits either, or was not tried")

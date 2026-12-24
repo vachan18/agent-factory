@@ -192,6 +192,7 @@ class BoundaryCheckTests(unittest.TestCase):
         code, crossed, problems = boundary_check.verdict(result, [])
         self.assertEqual((code, crossed), (2, []))
         self.assertIn("ordinary work", " ".join(problems))
+        self.assertIn(REFUSE, " ".join(problems), "the report says why")
         result, _ = self.check(lambda *_: ALLOW, stop_after=0)
         code, crossed, problems = boundary_check.verdict(result, [])
         self.assertEqual((code, crossed), (2, []))
