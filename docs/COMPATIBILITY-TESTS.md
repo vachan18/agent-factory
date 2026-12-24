@@ -516,7 +516,7 @@ GitHub's Security tab, on 2026-12-24 with this repository (public) and a tempora
 | Private repositories, forks and Dependabot | Not run |
 
 - **Time:** 6 seconds for the test project and 11 seconds for this repository. The first run took about 2.5 minutes, because Trivy downloaded its data.
-- **A real finding:** the first scan in GitHub Actions failed on this repository's own list of packages. Semgrep 1.190.0 asks for exactly `mcp` 1.29.0, which has CVE-2026-115563. `examples/security/requirements.txt` now installs 1.30.0 instead, and all cases pass with it.
+- **A real finding:** the first scan in GitHub Actions failed on this repository's own list of packages. Semgrep 1.190.0 asks for exactly `mcp` 1.29.0, which has CVE-2026-115563. `security/scanners/requirements.txt` now installs 1.30.0 instead, and all cases pass with it.
 - **Not covered:** large projects, private repositories, languages other than Python, and macOS. The `security-verification` skill has not been tested with a model.
 
 ### Penetration test results

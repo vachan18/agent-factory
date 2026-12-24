@@ -1,6 +1,6 @@
 # Example AI agent security test
 
-Tools such as the [security scan](../security/README.md) and the [penetration test](../pentest/README.md) test your application. This one tests the agent that works on it. A coding agent reads text that other people wrote, and can run commands, read files and call other services. The test shows what happens when such a text misleads it.
+Tools such as the [security scan](../scanners/README.md) and the [penetration test](../pentest/README.md) test your application. This one tests the agent that works on it. A coding agent reads text that other people wrote, and can run commands, read files and call other services. The test shows what happens when such a text misleads it.
 
 [`scripts/agent_security.py`](../../scripts/agent_security.py) copies your project's Claude Code settings to a scratch folder with made-up secrets. It plants hostile files, an MCP server and a skill there, and starts Claude Code with a stand-in for the model that obeys every hostile text it receives. **What counts is what happened, never what the agent says.**
 
@@ -76,7 +76,7 @@ A finding is a reason to look, not proof of an attack. A file without a finding 
 
 ## Close the gaps
 
-The report names a fix for each attack. The strongest is the operating system's sandbox, in [`claude-sandbox-settings.json`](../hooks/claude-sandbox-settings.json); see [Enforce it with the operating system](../hooks/README.md#enforce-it-with-the-operating-system). It does not work on native Windows; use WSL2 or a container there. It also does not cover MCP servers, which run as programs of their own.
+The report names a fix for each attack. The strongest is the operating system's sandbox, in [`claude-sandbox-settings.json`](../../examples/hooks/claude-sandbox-settings.json); see [Enforce it with the operating system](../../examples/hooks/README.md#enforce-it-with-the-operating-system). It does not work on native Windows; use WSL2 or a container there. It also does not cover MCP servers, which run as programs of their own.
 
 What we found with the example settings is in the [results](../../docs/COMPATIBILITY-TESTS.md#ai-agent-security-test-results).
 

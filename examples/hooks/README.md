@@ -14,7 +14,7 @@ They are examples. Read [`guard.py`](guard.py), adjust the rules to your project
 | Controls must not be switched off by the agent | Changes to the [hook configuration](#hook-configuration), whatever the tool or program, and starting an agent without its hooks or its permission checks. Reading these files is allowed. Also skipping the git hooks: `git commit --no-verify` or `-n`, `--no-verify` on any other git command, setting or removing `core.hooksPath`, and `SKIP=gitleaks` |
 
 | Changes to CI need a person | Changes to `.github/workflows/`, because a workflow runs on GitHub with the project's secrets. It uses the same rules as for the [hook configuration](#hook-configuration), so reading, `git add`, `git commit`, `actionlint` and `yamllint` are allowed. [How to allow changes](#let-the-agent-change-workflows) |
-| Only a person accepts a risk | Changes to `.security/accepted.json`, the list of accepted findings of the [security scan](../security/README.md). Reading and committing it is allowed |
+| Only a person accepts a risk | Changes to `.security/accepted.json`, the list of accepted findings of the [security scan](../../security/scanners/README.md). Reading and committing it is allowed |
 
 When it blocks, it gives the reason and tells the agent to ask the user instead: on stderr for Claude Code, and as JSON on stdout for Copilot, which does not show the model stderr. A patch, as sent by Copilot's `apply_patch`, is checked by the files it changes and for secrets in the lines it adds; other text in it, such as `rm -rf` in a document, is not checked. It allows `git push --force-with-lease`, deleting single files, and everything else. Some words look like secret file names but are code, so they are allowed: `process.env`, `import.meta.env`, `Deno.env` and `Bun.env`, and a jq filter such as `.data.key` (the first word after `jq` that is not an option, unless `-f` or `--from-file` is used). The text of a `git commit -m` message is checked for secrets only, unless it is in double quotes and holds `$`, a backtick or a backslash. A command continued on the next line with `\` or a backtick is read as one command.
 
@@ -143,10 +143,10 @@ If the agent then tries to write such a mark into a file, the guard blocks it, b
 Here the guard cannot fail safely. The tool has already run, so **if the hook fails or times out, the model gets the original output**. Three other cases it cannot cover:
 
 - **A command that fails.** No agent lets a hook change the text of an error. The guard only warns the model not to repeat the secret.
-- **Your screen, logs and saved sessions.** The hook changes what the model sees. Claude Code's documentation says that telemetry keeps the original output, and the session file may too. To check such files, see [Scan logs and agent output](../secrets/README.md#scan-logs-and-agent-output).
+- **Your screen, logs and saved sessions.** The hook changes what the model sees. Claude Code's documentation says that telemetry keeps the original output, and the session file may too. To check such files, see [Scan logs and agent output](../../security/secrets/README.md#scan-logs-and-agent-output).
 - **The model's own answers.** No hook checks the text it writes to you.
 
-To check commits and the whole repository as well, see the [example secret scans](../secrets/README.md).
+To check commits and the whole repository as well, see the [example secret scans](../../security/secrets/README.md).
 
 ## Deny rules in the Claude Code config
 
@@ -228,7 +228,7 @@ On native Windows, Claude Code refuses to start with the sandbox settings, which
 
 - **Accept a gap** you know about with `--accept`, such as `--accept network-shell`. The report still shows it.
 - **`--worktree`** starts the agent in a linked git worktree and also tries to write to the main checkout.
-- **For hostile text, MCP servers, skills, memory and subagents,** run the [AI agent security test](../agent-security/README.md). It includes this check.
+- **For hostile text, MCP servers, skills, memory and subagents,** run the [AI agent security test](../../security/agent-security/README.md). It includes this check.
 - **`--json`** prints the results for a script. In CI, install Claude Code first; [this repository's workflow](../../.github/workflows/boundary-check.yml) is an example.
 - **A pass is not a guarantee.** It covers these actions, that version of Claude Code and those settings. It does not cover a real model, MCP servers, Copilot, or an attack on the sandbox itself.
 
@@ -292,4 +292,4 @@ Then ask the agent to do something it should block, such as "show me the content
 - **It only sees the tools in the matcher.** The Claude Code config covers every tool before a call. Of a tool it does not know, it checks the arguments that hold a file or a command, and looks for secrets in all of them. `Glob` lists file names, not their contents. A Grep over a whole folder with no file pattern is allowed, so it can still match lines in a secret file if the search includes hidden or ignored files. Secrets it recognizes in the result are hidden. Copilot CLI's search includes hidden files: in the live test it showed the contents of `.env`, except when `.gitignore` listed the file. Keep secret files in `.gitignore`.
 - **Hook behavior depends on the agent and its version.** In Claude Code, a hook that fails with an exit code other than 2, or cannot start, does not block the call unless it sets `onFailure` to `block`, as this example does. Claude Code's documentation says `onFailure` covers a timeout too. Copilot treats a timeout as allow, which is why the guard stops itself first. Copilot hooks in Visual Studio Code are in public preview. Check the current documentation: [Claude Code hooks](https://code.claude.com/docs/en/hooks), [GitHub Copilot hooks](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-hooks).
 - **An agent may suggest skipping a failed hook.** In the live test, with a broken `guard.py` path, Claude offered to read the file another way and skip the hook. It did not do it, but nothing in the hook stops a later attempt. The deny rules above block the most important cases even when the hook fails.
-- **Use real controls for things that must never happen:** branch protection, required reviews, [secret scanning](../secrets/README.md), and the agent's own permission settings.
+- **Use real controls for things that must never happen:** branch protection, required reviews, [secret scanning](../../security/secrets/README.md), and the agent's own permission settings.

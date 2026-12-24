@@ -51,10 +51,12 @@ These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did 
 | [`examples/agents/`](../examples/agents/) | Example Claude Code subagents made from the subagent template: an implementer, a reviewer, a verifier and a researcher |
 | [`examples/rules/`](../examples/rules/) | Example Claude Code rules that load only for matching files: tests, database migrations, CI workflows |
 | [`examples/ci/`](../examples/ci/) | An example GitHub workflow that fails a pull request when the project's Agent Factory setup breaks the rules you pick |
-| [`examples/secrets/`](../examples/secrets/) | An example git hook and GitHub workflow that look for passwords, tokens and keys in commits with Gitleaks |
-| [`examples/security/`](../examples/security/) | An example GitHub workflow that runs the vulnerability scan on each pull request and every week, shows the findings in GitHub's Security tab and keeps an SBOM, and how to read, accept, sort and follow the findings |
-| [`examples/pentest/`](../examples/pentest/) | How to write the tests for the penetration test, run it, read its report, and run it by hand in GitHub Actions |
-| [`examples/agent-security/`](../examples/agent-security/) | What the AI agent security test covers, how to read its report and close the gaps, and an example GitHub workflow |
+| [`security/`](../security/) | Where to start with security: which check to use for what, and what each one needs |
+| [`security/secrets/`](../security/secrets/) | An example git hook and GitHub workflow that look for passwords, tokens and keys in commits with Gitleaks |
+| [`security/scanners/`](../security/scanners/) | An example GitHub workflow that runs the vulnerability scan on each pull request and every week, shows the findings in GitHub's Security tab and keeps an SBOM, and how to read, accept, sort and follow the findings |
+| [`security/pentest/`](../security/pentest/) | How to write the tests for the penetration test, run it, read its report, and run it by hand in GitHub Actions |
+| [`security/agent-security/`](../security/agent-security/) | What the AI agent security test covers, how to read its report and close the gaps, and an example GitHub workflow |
+| [`security/policies/`](../security/policies/) | What blocks a change, who may accept a risk, and example files for both |
 | [`docs/`](.) | Deeper guides: adoption, compatibility, versioning |
 
 ## Quick start (about 10 minutes)
@@ -130,7 +132,7 @@ Files cannot prove that an agent runs the guard hook either. On a project you tr
 
 To see what an agent can still do with your settings, run `python scripts/boundary_check.py C:\path\to\your-project`. It tries to read made-up credentials, change workflows, reach the network and more, in a scratch copy, and lists what worked. It is free too. See [Check your boundaries](../examples/hooks/README.md#check-your-boundaries).
 
-`python scripts/agent_security.py C:\path\to\your-project` does that too, and also tests ten threats that only agents have: it plants hostile text, an MCP server and a skill, and reports what got through and how to close it. See the [AI agent security test](../examples/agent-security/).
+`python scripts/agent_security.py C:\path\to\your-project` does that too, and also tests ten threats that only agents have: it plants hostile text, an MCP server and a skill, and reports what got through and how to close it. See the [AI agent security test](../security/agent-security/).
 
 A copied file that differs from Agent Factory when there is no `.agent-factory.json` is a `NOTE` here, because it may be your own file. `check_updates.py` counts it as needing action.
 

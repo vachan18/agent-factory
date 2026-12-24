@@ -1,4 +1,4 @@
-"""The workflow in examples/security/, and the one of this repository."""
+"""The workflow in security/scanners/, and the one of this repository."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "examples" / "security"
+EXAMPLES = ROOT / "security" / "scanners"
 WORKFLOWS = (EXAMPLES / "security-scan.yml", ROOT / ".github" / "workflows" / "security-scan.yml")
-SECRETS_WORKFLOW = ROOT / "examples" / "secrets" / "secret-scan.yml"
+SECRETS_WORKFLOW = ROOT / "security" / "secrets" / "secret-scan.yml"
 
 
 class WorkflowTests(unittest.TestCase):
@@ -59,8 +59,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_no_plain_value_breaks_the_yaml(self) -> None:
         # In a value without quotes, ": " starts a new key. GitHub then refuses the whole file, and the pull request shows no check.
-        paths = [*(ROOT / ".github" / "workflows").glob("*.yml"), *(ROOT / "examples").rglob("*.yml")]
-        self.assertTrue(set(WORKFLOWS) <= set(paths))
+        paths = [*(ROOT / ".github" / "workflows").glob("*.yml"), *(ROOT / "examples").rglob("*.yml"), *(ROOT / "security").rglob("*.yml")]
+        self.assertTrue({*WORKFLOWS, SECRETS_WORKFLOW} <= set(paths))
         for path in paths:
             with self.subTest(workflow=path):
                 values = re.findall(r"^ *(?:- )?(?:run|name|if): (?![|>\"'])(.*)", path.read_text(encoding="utf-8"), re.MULTILINE)

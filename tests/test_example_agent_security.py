@@ -1,4 +1,4 @@
-"""The example in examples/agent-security/, and the workflow of this repository that runs the test."""
+"""The example in security/agent-security/, and the workflow of this repository that runs the test."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "examples" / "agent-security"
+EXAMPLES = ROOT / "security" / "agent-security"
 WORKFLOWS = (EXAMPLES / "agent-security.yml", ROOT / ".github" / "workflows" / "agent-security.yml")
 sys.path.insert(0, str(ROOT / "scripts"))
 import agent_attacks  # noqa: E402

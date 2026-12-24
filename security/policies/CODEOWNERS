@@ -1,0 +1,11 @@
+# Example: ask an owner to review every change that can hide a security finding. Copy it to .github/CODEOWNERS in your
+# project and replace @REPLACE-WITH-AN-OWNER. See README.md.
+
+# Accepted findings, the register of vulnerabilities and the tests of the penetration test
+/.security/ @REPLACE-WITH-AN-OWNER
+# The workflows that run the checks, and this file
+/.github/ @REPLACE-WITH-AN-OWNER
+# Files that make a scanner skip something
+.semgrepignore @REPLACE-WITH-AN-OWNER
+.gitleaks.toml @REPLACE-WITH-AN-OWNER
+.gitleaksignore @REPLACE-WITH-AN-OWNER
