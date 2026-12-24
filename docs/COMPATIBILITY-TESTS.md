@@ -489,7 +489,7 @@ Results of the [example CI check](../examples/ci/) in the GitHub Actions of a se
 
 ### Security scan results
 
-Results of [`security_scan.py`](../scripts/security_scan.py) with the real scanners on 2026-12-24, on Windows 11 with Python 3.14, Semgrep 1.190.0, Bandit 1.9.4, Gitleaks 8.30.1 and Trivy 0.77.0. No model was used. The test project is written by [`tests/planted.py`](../tests/planted.py), and [this repository's workflow](../.github/workflows/security-scan.yml) repeats the first four cases on Linux.
+Results of [`security_scan.py`](../scripts/security_scan.py) with the real scanners on 2026-12-24, on Windows 11 with Python 3.14, Semgrep 1.190.0, Bandit 1.9.4, Gitleaks 8.30.1 and Trivy 0.77.0. No model was used. The test project is written by [`tests/planted.py`](../tests/planted.py), and [this repository's workflow](../.github/workflows/security-scan.yml) repeats the first four cases on Linux. They passed there too, on Ubuntu in GitHub Actions with Python 3.12.
 
 | Case | Expected | Status |
 |---|---|---|
@@ -497,10 +497,13 @@ Results of [`security_scan.py`](../scripts/security_scan.py) with the real scann
 | Planted problems: shell and SQL injection, a made-up token, an old Django, SSH open to the internet, a container that runs as root, unsafe agent settings | Fails; each scanner finds its problem, and the token is not in the report | Pass |
 | The same problems, already in the base, on other lines | Passes | Pass |
 | One more shell injection | Fails on that one only | Pass |
-| This repository | Passes: nothing high or critical | Pass |
+| This repository | Passes: nothing high or critical | Pass, after the fix below |
+| On Linux, a pull request that adds a shell injection | Fails on that one only | Pass |
+| On Linux, a pull request that adds a harmless function | Passes | Pass |
 | `TEMP` with a long path | Semgrep crashes, and the scan says that it could not test | Pass |
 
 - **Time:** 6 seconds for the test project and 11 seconds for this repository. The first run took about 2.5 minutes, because Trivy downloaded its data.
+- **A real finding:** the first scan in GitHub Actions failed on this repository's own list of packages. Semgrep 1.190.0 asks for exactly `mcp` 1.29.0, which has CVE-2026-115563. `examples/security/requirements.txt` now installs 1.30.0 instead, and all cases pass with it.
 - **Not covered:** large projects, private repositories, languages other than Python, and macOS. The `security-verification` skill has not been tested with a model.
 
 ### Skill-vs-baseline results
