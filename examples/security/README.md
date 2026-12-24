@@ -87,6 +87,7 @@ The script checks that the evidence exists, not that the conclusion is right, an
 - **Semgrep skips tests by default**, and folders such as `node_modules` and `vendor`. Add your own `.semgrepignore` to change that. Files over 1 MB are skipped too.
 - **Trivy needs exact versions**, as in a lock file or `package==1.2.3`. It cannot look up the versions of `package>=1`. Dependencies inside `.jar` files can be missed, because it runs without outside lookups.
 - **Semgrep's rules and Trivy's data change daily.** Both sides of a comparison use the same ones, so a new rule does not fail an unrelated pull request. A scan without `--base` can fail tomorrow on code that passed today.
+- **On Windows, Semgrep fails when the path of your temporary folder is longer than about 65 characters.** The scan then says that it could not test. Set `TEMP` and `TMP` to a shorter folder.
 - **Git submodules and links are not scanned.**
 - **A weak password that no scanner recognizes can show in a code excerpt.** Known formats of secrets, and every line that a scanner reports as a secret, are hidden.
 - **Not included:** tests of a running application (DAST), container images, licenses, and automatic fixes.

@@ -168,6 +168,9 @@ def scanner_env(command: list[str], home: Path) -> dict[str, str]:
     # Semgrep starts a second program from its own folder.
     env["PATH"] = os.pathsep.join([str(Path(command[0]).parent), env.get("PATH", "")])
     env.update(HOME=str(home), USERPROFILE=str(home), PYTHONUTF8="1", PYTHONUSERBASE=site.getuserbase(), NoDefaultCurrentDirectoryInExePath="1")
+    # The folder of this scan, so that what they leave is deleted too. On Windows, Semgrep fails when this path is long.
+    temp = str(home.parents[2])
+    env.update(TMP=temp, TEMP=temp, TMPDIR=temp)
     return env
 
 
@@ -488,7 +491,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--review", type=Path, help="a review.json from the security-verification skill, to add to the report")
     options = parser.parse_args(arguments)
     try:
-        with tempfile.TemporaryDirectory(prefix="security-scan-") as name:
+        with tempfile.TemporaryDirectory(prefix="scan-") as name:
             data = assess(options.project.resolve(), options.base, options.review, Path(name).resolve())
         write_report(data, options.output)
     except CannotTest as error:

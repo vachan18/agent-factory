@@ -47,6 +47,7 @@ if behaviour == "silent":
 if behaviour == "nonsense":
     pathlib.Path(output).write_text("Segmentation fault")
     sys.exit()
+pathlib.Path(os.environ["TEMP"], "left-behind").mkdir(exist_ok=True)
 hits = []
 for path in sorted(folder.rglob("*")):
     if path.is_file():
@@ -61,7 +62,7 @@ if tool == "Bandit":
 elif tool == "Semgrep":
     data = {"version": "1.2.3", "paths": {"scanned": []}, "errors": [{"level": "error", "message": "rule failed"}] if behaviour == "error" else [], "results": [
         {"check_id": "python.shell", "path": path, "start": {"line": number}, "end": {"line": number}, "extra": {"message": "message for " + line, "severity": level,
-         "metadata": {"cwe": ["CWE-78: x"], "source": "https://semgrep.dev/r/python.shell"}}} for level in levels for path, number, line in marked("SEMGREP-" + level)]}
+         "metadata": {"cwe": ["CWE-78: x"], "source": "https://semgrep.dev/r/python.shell"}}} for level in levels for path, number, line in marked("SEMGREP-" + level) + (marked("SINK") if level == "HIGH" and marked("SOURCE") else [])]}
 elif tool == "Gitleaks":
     data = [{"RuleID": "github-pat", "Description": "A token", "StartLine": number, "EndLine": number, "File": path} for path, number, _ in marked("ghp_")]
 else:
@@ -297,9 +298,11 @@ class GateTests(ScanTest):
         self.assertEqual([(item["new"], item["severity"]) for item in self.data["problems"]], [(True, "medium")])
 
     def test_a_second_scanner_on_an_old_line_is_new(self) -> None:
-        self.base = self.commit({"app.py": "BANDIT-HIGH\n"})
-        self.write({"app.py": "BANDIT-HIGH SEMGREP-HIGH\n"})
+        """The line did not change, but a change in another file made it reachable."""
+        self.base = self.commit({"app.py": "BANDIT-HIGH SINK\n"})
+        self.write({"input.py": "SOURCE\n"})
         self.assertEqual(self.against_base(), 1)
+        self.assertEqual([item["tools"] for item in self.data["problems"]], [["Bandit", "Semgrep"]])
 
     def test_a_renamed_file_is_new_and_its_old_name_is_shown(self) -> None:
         self.base = self.commit({"app.py": "BANDIT-HIGH\n"})
