@@ -1,0 +1,106 @@
+{
+ "errors": [],
+ "generated_at": "2026-12-24T05:27:04Z",
+ "results": [
+  {
+   "code": "2 import sqlite3\n3 import subprocess\n4 \n",
+   "col_offset": 0,
+   "end_col_offset": 17,
+   "filename": ".\\app.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Consider possible security implications associated with the subprocess module.",
+   "line_number": 3,
+   "line_range": [
+    3
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
+   "test_id": "B404",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "12     host = request.args.get(\"host\")\n13     return subprocess.check_output(\"ping -c 1 \" + host, shell=True)\n14 \n",
+   "col_offset": 11,
+   "end_col_offset": 67,
+   "filename": ".\\app.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "subprocess call with shell=True identified, security issue.",
+   "line_number": 13,
+   "line_range": [
+    13
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b602_subprocess_popen_with_shell_equals_true.html",
+   "test_id": "B602",
+   "test_name": "subprocess_popen_with_shell_equals_true"
+  },
+  {
+   "code": "18     name = request.args.get(\"name\")\n19     rows = sqlite3.connect(\"app.db\").execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")\n20     return str(rows.fetchall())\n",
+   "col_offset": 45,
+   "end_col_offset": 81,
+   "filename": ".\\app.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 19,
+   "line_range": [
+    19
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "code": "23 def digest(password):\n24     return hashlib.md5(password.encode()).hexdigest()\n",
+   "col_offset": 11,
+   "end_col_offset": 41,
+   "filename": ".\\app.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 327,
+    "link": "https://cwe.mitre.org/data/definitions/327.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "Use of weak MD5 hash for security. Consider usedforsecurity=False",
+   "line_number": 24,
+   "line_range": [
+    24
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b324_hashlib.html",
+   "test_id": "B324",
+   "test_name": "hashlib"
+  },
+  {
+   "code": "1 GITHUB_TOKEN = \"made-up-value\"\n",
+   "col_offset": 15,
+   "end_col_offset": 57,
+   "filename": ".\\settings.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: 'made-up-value'",
+   "line_number": 1,
+   "line_range": [
+    1
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  }
+ ]
+}

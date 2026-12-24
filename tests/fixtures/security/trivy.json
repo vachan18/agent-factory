@@ -1,0 +1,122 @@
+{
+ "SchemaVersion": 2,
+ "Trivy": {
+  "Version": "0.77.0"
+ },
+ "Results": [
+  {
+   "Target": "requirements.txt",
+   "Class": "lang-pkgs",
+   "Type": "pip",
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2021-35042",
+     "PkgName": "django",
+     "InstalledVersion": "3.2.0",
+     "FixedVersion": "3.2.5, 3.1.13",
+     "Status": "fixed",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-35042",
+     "Title": "django: potential SQL injection via unsanitized QuerySet.order_by() input",
+     "Description": "Django 3.1.x before 3.1.13 and 3.2.x before 3.2.5 allows QuerySet.order_by SQL injection if order_by is untrusted input from a client of a web application.",
+     "Severity": "CRITICAL",
+     "CweIDs": [
+      "CWE-89"
+     ]
+    },
+    {
+     "VulnerabilityID": "CVE-2021-32052",
+     "PkgName": "django",
+     "InstalledVersion": "3.2.0",
+     "FixedVersion": "2.2.22, 3.1.10, 3.2.2",
+     "Status": "fixed",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-32052",
+     "Title": "django: header injection possibility since URLValidator accepted newlines in input on Python 3.9.5+",
+     "Description": "In Django 2.2 before 2.2.22, 3.1 before 3.1.10, and 3.2 before 3.2.2 (with Python 3.9.5+), URLValidator does not prohibit newlines and tabs (unless the URLField form field is used). If an application uses values with newlines in an HTTP response, header injection can occur. Django itself is unaffected because HttpResponse prohibits newlines in HTTP headers.",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-79"
+     ]
+    }
+   ]
+  },
+  {
+   "Target": ".",
+   "Class": "config",
+   "Type": "terraform",
+   "MisconfSummary": {
+    "Successes": 70,
+    "Failures": 0
+   }
+  },
+  {
+   "Target": "Dockerfile",
+   "Class": "config",
+   "Type": "dockerfile",
+   "MisconfSummary": {
+    "Successes": 25,
+    "Failures": 2
+   },
+   "Misconfigurations": [
+    {
+     "Type": "Dockerfile Security Check",
+     "ID": "DS-0002",
+     "Title": "Image user should not be 'root'",
+     "Description": "Running containers with 'root' user can lead to a container escape situation. It is a best practice to run containers as non-root users, which can be done by adding a 'USER' statement to the Dockerfile.",
+     "Message": "Specify at least 1 USER command in Dockerfile with non-root user as argument",
+     "Resolution": "Add 'USER <non root user name>' line to the Dockerfile",
+     "Severity": "HIGH",
+     "PrimaryURL": "https://avd.aquasec.com/misconfig/ds-0002",
+     "Status": "FAIL",
+     "CauseMetadata": {
+      "Provider": "Dockerfile",
+      "Service": "general"
+     }
+    },
+    {
+     "Type": "Dockerfile Security Check",
+     "ID": "DS-0026",
+     "Title": "No HEALTHCHECK defined",
+     "Description": "You should add HEALTHCHECK instruction in your docker container images to perform the health check on running containers.",
+     "Message": "Add HEALTHCHECK instruction in your Dockerfile",
+     "Resolution": "Add HEALTHCHECK instruction in Dockerfile",
+     "Severity": "LOW",
+     "PrimaryURL": "https://avd.aquasec.com/misconfig/ds-0026",
+     "Status": "FAIL",
+     "CauseMetadata": {
+      "Provider": "Dockerfile",
+      "Service": "general"
+     }
+    }
+   ]
+  },
+  {
+   "Target": "main.tf",
+   "Class": "config",
+   "Type": "terraform",
+   "MisconfSummary": {
+    "Successes": 0,
+    "Failures": 1
+   },
+   "Misconfigurations": [
+    {
+     "Type": "Terraform Security Check",
+     "ID": "AWS-0107",
+     "Title": "Security groups should not allow unrestricted ingress to SSH or RDP from any IP address.",
+     "Description": "Security groups provide stateful filtering of ingress and egress network traffic to AWS\nresources. It is recommended that no security group allows unrestricted ingress access to\nremote server administration ports, such as SSH to port 22 and RDP to port 3389.\n",
+     "Message": "Security group rule allows unrestricted ingress from any IP address.",
+     "Resolution": "Set a more restrictive CIDR range",
+     "Severity": "HIGH",
+     "PrimaryURL": "https://avd.aquasec.com/misconfig/aws-0107",
+     "Status": "FAIL",
+     "CauseMetadata": {
+      "Resource": "aws_security_group.open",
+      "Provider": "AWS",
+      "Service": "ec2",
+      "StartLine": 10,
+      "EndLine": 10
+     }
+    }
+   ]
+  }
+ ]
+}
