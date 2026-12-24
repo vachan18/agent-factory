@@ -530,6 +530,7 @@ Results of [`pentest.py`](../scripts/pentest.py) on 2026-12-24, on Windows 11 wi
   - On a second run without a reset, the mass assignment check skipped its field, and a business rule whose control already showed the effect was skipped. Both were reported as held.
   - Redirects were followed: a cookie set on a redirect after login was lost, and a redirect could move a request to another port. The engine now follows no redirect.
   - A misspelled field inside an entry was ignored, and an entry without `url`, or a port that is not a number, stopped the run with exit code 1, which means "exploited".
+  - Without a `marker`, a redirect counted as the page being served, so a page that sends visitors to the login was reported as open. Only a 2xx answer counts now.
 - **Not run yet:** [this repository's workflow](../.github/workflows/pentest.yml) on Linux, Python 3.10, and an application that we did not write.
 - **Not covered by the engine:** file uploads, changing another user's object, open ports that are not listed, tokens with changed content or without an end date, and blind injection. The `penetration-testing` skill has not been tested with a model.
 
