@@ -27,6 +27,10 @@ class WorkflowTests(unittest.TestCase):
                     self.assertIn(words, upload)
                 self.assertNotIn("secrets.", upload)
 
+    def test_the_register_is_checked_even_when_the_scan_fails(self) -> None:
+        for path in WORKFLOWS:
+            self.assertRegex(path.read_text(encoding="utf-8"), r"        if: always\(\)\n        run: python (agent-factory/)?scripts/vulnerabilities\.py check (\.|project)\n")
+
     def test_the_main_branch_is_scanned_too(self) -> None:
         # GitHub needs it to compare, and an exception that has expired fails only there.
         for path in WORKFLOWS:

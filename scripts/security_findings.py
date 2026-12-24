@@ -309,9 +309,11 @@ def identify(findings: list[Finding], folder: Path) -> None:
             item.code = "\n".join([*lines[:MAX_CODE_LINES], f"... and {len(lines) - MAX_CODE_LINES} more lines"])
 
 
-def status_of(proven: bool, accepted: dict[str, str] | None) -> str:
+def status_of(proven: bool, accepted: dict[str, str] | None, returned: bool) -> str:
     if accepted:
         return f"Accepted until {accepted['until']}"
+    if returned:
+        return "Returned after a fix"
     return VALIDATED if proven else "Needs verification"
 
 
@@ -328,6 +330,8 @@ class Problem:
     review: dict[str, Any] | None = None
     # What a penetration test did with it: "exploited", "held", or "" when it was not attacked.
     attack: str = ""
+    # Its entry in the register of vulnerabilities.
+    entry: dict[str, Any] | None = None
 
     @property
     def first(self) -> Finding:
@@ -358,6 +362,14 @@ class Problem:
         return list(dict.fromkeys(item.id for item in self.findings))
 
     @property
+    def same_code(self) -> list[str]:
+        return list(dict.fromkeys(item.same_code for item in self.findings if not item.cve))
+
+    @property
+    def validated(self) -> bool:
+        return self.attack == "exploited" or bool(self.entry and self.entry["status"] == "validated")
+
+    @property
     def validation(self) -> str:
         if self.first.cve:
             return "Known vulnerability"
@@ -377,11 +389,15 @@ class Problem:
 
     @property
     def status(self) -> str:
-        return status_of(self.attack == "exploited", self.accepted)
+        return status_of(self.validated, self.accepted, self.returned)
+
+    @property
+    def returned(self) -> bool:
+        return bool(self.entry and self.entry["status"] == "fixed")
 
     @property
     def blocks(self) -> bool:
-        return self.new and not self.accepted and self.severity in BLOCKING
+        return not self.accepted and (self.returned or (self.new and self.severity in BLOCKING))
 
     def fits(self, item: Finding) -> bool:
         if self.first.cve or item.cve:

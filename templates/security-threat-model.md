@@ -81,4 +81,4 @@ Do not treat prompt wording as an authorization control. Enforce access and appr
 |---|---|---|---|---|
 | | | | | |
 
-List accepted scan findings and penetration-test weaknesses here too, with the ID from `.security/accepted.json`.
+List accepted scan findings and penetration-test weaknesses here too, with the ID from `.security/accepted.json`, and the `AF-VULN` number if the project keeps a register of vulnerabilities.

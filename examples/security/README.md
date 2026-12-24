@@ -28,7 +28,7 @@ All four are free. They download rules and vulnerability data, and send none of 
 | Exit code | Meaning |
 |---|---|
 | 0 | Nothing new that is high or critical |
-| 1 | A new finding that is high or critical |
+| 1 | A new finding that is high or critical, or one that [was fixed](#follow-a-vulnerability-until-it-is-fixed) and is back |
 | 2 | It could not be tested: a scanner is missing, failed, or did not finish in 10 minutes. This is never reported as clean |
 
 The first run takes a few minutes, because Trivy downloads its vulnerability data. The project itself is not changed: the scanners work on a temporary copy of the files that Git does not ignore.
@@ -36,7 +36,7 @@ The first run takes a few minutes, because Trivy downloads its vulnerability dat
 ## Install the workflow
 
 1. Run it on your computer first, without `--base`, to see what is already there.
-2. Copy [`security-scan.yml`](security-scan.yml) to `.github/workflows/` in your project, and replace `REPLACE-WITH-A-COMMIT-SHA` with the full commit SHA of an Agent Factory version that has `scripts/security_scan.py`.
+2. Copy [`security-scan.yml`](security-scan.yml) to `.github/workflows/` in your project, and replace `REPLACE-WITH-A-COMMIT-SHA` with the full commit SHA of an Agent Factory version that has `scripts/vulnerabilities.py`.
 3. If your main branch is not called `main`, change that too.
 4. Open a pull request and check that the job runs. The report is on the summary page of the run.
 5. Make the `security-scan` job a required check for your main branch. Until you do, a failed scan does not stop a merge.
@@ -87,7 +87,7 @@ Every finding has all of these fields. One that does not apply says so.
 | Location and evidence | File, line and code, read from your files |
 | Component | The package and its version, the cloud resource, the name from an agent's review, or else the file |
 | Exploitability | `Shown by an attack`, `Attacked without success, still open`, `AI suggestion: ...` or `Not assessed` |
-| Status | `Needs verification`, `Validated` after a proven attack, or `Accepted until` a date |
+| Status | `Needs verification`, `Validated` after a proven attack or by a person, `Accepted until` a date, or `Returned after a fix` |
 
 Exploitability and status change no severity and no result. To fill them in with attacks on a test copy of your application, run the [penetration test](../pentest/README.md) between two scans:
 
@@ -114,11 +114,41 @@ For a false alarm or a risk you accept, a person adds the finding's ID to `.secu
 ]
 ```
 
+- The report warns when an entry ends within 14 days. The last day still counts.
 - An entry without all four fields, with an end date in the past, or with one more than a year ahead does not count. The report says so.
 - In a pull request, the file is read from the base, so a pull request cannot accept its own findings. Merge the entry first.
 - Comments in the code (`# nosec`, `nosemgrep`, `gitleaks:allow`, `trivy:ignore`) and the files `.trivyignore`, `trivy.yaml` and `.bandit` have no effect. This one file holds every exception.
 - `.semgrepignore`, `.gitleaks.toml` and `.gitleaksignore` do work, but in a pull request the ones from the base are used, and the report names a change to them.
 - The [example guard hook](../hooks/README.md) blocks an agent from changing `.security/accepted.json`.
+
+## Follow a vulnerability until it is fixed
+
+The ID in the report changes when the code changes. To give each vulnerability a number that stays, such as `AF-VULN-001`, keep a register. It is optional.
+
+```text
+python scripts/security_scan.py <project>
+python scripts/vulnerabilities.py record <project> --scan security-report/report.json
+python scripts/vulnerabilities.py validate <project> AF-VULN-001 --by "Name of the person"
+```
+
+`record` writes `.security/vulnerabilities.json`. Commit it. The next scan shows the numbers. Add `--pentest pentest-report/report.json` to record the weaknesses that an attack has proven, which are then validated. Findings of low severity get no number.
+
+After the fix, with its regression test, is committed, scan again and close the entry:
+
+```text
+python scripts/security_scan.py <project>
+python scripts/vulnerabilities.py fixed <project> AF-VULN-001 --scan security-report/report.json --commit <sha of the fix> --test tests/test_users.py::test_name_is_a_parameter --summary "The user search put text into SQL" --component "User search" --cwe CWE-89
+```
+
+- **It refuses** when the finding is still there, when the scan was incomplete, of another commit or had changes that were not committed, and when the commit or the test does not exist. It does not run the test: your own test run does.
+- For a vulnerable package, `--cve CVE-2027-12345 --test scan` is enough, because each scan tests it again.
+- A weakness that only the penetration test found needs `--pentest pentest-report/report.json --category "<name in the report>"` instead of `--scan`.
+- **From then on, the scan and the penetration test fail when it is back,** at any severity, unless a person accepted it. In a pull request the register is read from the base, like the accepted findings. This recognizes the same code. The regression test is what notices the same mistake in other code.
+- `fixed` also writes `SECURITY-CHANGELOG.md`, which lists only what was fixed. Commit it too.
+- `check`, which the workflow runs, fails when a regression test was removed or the changelog does not match.
+- **An open entry holds no title, file or detail,** because everyone can read it in a public repository. It does show that something of that severity is open. The scan's report shows the details, and in a public repository everyone can read that too.
+- Nothing is closed by itself. `record` names entries that a scan no longer finds, but changed code can still be unsafe.
+- Record on the main branch, or in one pull request at a time. Two branches can take the same number, and the scan then says so and stops.
 
 ## Let an agent sort the findings
 
