@@ -4,7 +4,7 @@ Three checks for passwords, tokens and private keys, each at a different moment.
 
 | When | Check | What it stops |
 |---|---|---|
-| While the agent works | The [example guard hook](../hooks/README.md) | The agent reading a secret file, writing a secret into a file or command, and reading a secret in the output of a tool |
+| While the agent works | The [example guard hook](../../examples/hooks/README.md) | The agent reading a secret file, writing a secret into a file or command, and reading a secret in the output of a tool |
 | At each commit | [`pre-commit`](pre-commit), a git hook that runs Gitleaks on the staged changes | A secret entering the git history on your computer |
 | On each push and pull request | [`secret-scan.yml`](secret-scan.yml), a GitHub workflow that runs Gitleaks on every commit | A merge that would add a secret, whoever made the commit. It cannot undo the push |
 
@@ -18,7 +18,7 @@ If your repository is on GitHub, also turn on [push protection](https://docs.git
 2. From your project, copy the hook and make it executable:
 
    ```text
-   cp <agent-factory>/examples/secrets/pre-commit .git/hooks/pre-commit
+   cp <agent-factory>/security/secrets/pre-commit .git/hooks/pre-commit
    chmod +x .git/hooks/pre-commit
    ```
 

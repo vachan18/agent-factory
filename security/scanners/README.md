@@ -40,7 +40,7 @@ The first run takes a few minutes, because Trivy downloads its vulnerability dat
 3. If your main branch is not called `main`, change that too.
 4. Open a pull request and check that the job runs. The report is on the summary page of the run.
 5. Make the `security-scan` job a required check for your main branch. Until you do, a failed scan does not stop a merge.
-6. Require a review from an owner for `.github/` and `.security/`, for example with a `CODEOWNERS` file and branch protection. A pull request can change its own workflow.
+6. Require a review from an owner for `.github/` and `.security/`, for example with the [`CODEOWNERS`](../policies/CODEOWNERS) file and branch protection. A pull request can change its own workflow.
 
 The workflow fixes each scanner to one version and checks its SHA-256 before it runs, and the job gets no secrets. This matters: in March 2026 a release of Trivy and most tags of its GitHub Actions were replaced with ones that stole credentials ([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). Dependabot does not update these versions. To update one, change its version and its checksum together. The top of [`requirements.txt`](requirements.txt) says how to update Semgrep and Bandit.
 
@@ -101,25 +101,7 @@ An entry in `pentest.json` must name the ID of the finding it attacks, in its `f
 
 ## Accept a finding
 
-For a false alarm or a risk you accept, a person adds the finding's ID to `.security/accepted.json` in the project:
-
-```json
-[
-  {
-    "id": "bde326eda0fdf87e",
-    "reason": "The affected function is not used. We move to version 4 in March.",
-    "accepted_by": "Name of the person",
-    "until": "2027-03-31"
-  }
-]
-```
-
-- The report warns when an entry ends within 14 days. The last day still counts.
-- An entry without all four fields, with an end date in the past, or with one more than a year ahead does not count. The report says so.
-- In a pull request, the file is read from the base, so a pull request cannot accept its own findings. Merge the entry first.
-- Comments in the code (`# nosec`, `nosemgrep`, `gitleaks:allow`, `trivy:ignore`) and the files `.trivyignore`, `trivy.yaml` and `.bandit` have no effect. This one file holds every exception.
-- `.semgrepignore`, `.gitleaks.toml` and `.gitleaksignore` do work, but in a pull request the ones from the base are used, and the report names a change to them.
-- The [example guard hook](../hooks/README.md) blocks an agent from changing `.security/accepted.json`.
+For a false alarm or a risk you accept, a person adds the finding's ID to `.security/accepted.json`, with a reason, their name and an end date. See [policies](../policies/README.md#accept-a-finding).
 
 ## Follow a vulnerability until it is fixed
 

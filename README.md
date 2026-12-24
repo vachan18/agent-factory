@@ -61,7 +61,8 @@ The stages are not a waterfall: findings from tests, security reviews or product
 - **[24 skills](docs/GETTING-STARTED.md#which-skill-do-i-need)** for everyday work such as debugging, code review, API design, test-driven development and releases.
 - **[10 templates](docs/GETTING-STARTED.md#templates)** for requirements, designs, plans, tests, security and decisions.
 - **[Agent instructions](instructions/)** that set ground rules for Claude Code and Copilot.
-- **[Examples](examples/)**: a guard hook for Claude Code and Copilot that blocks risky commands and access to secret files, a secret scan for commits and CI, a vulnerability scan for pull requests with a register that follows each vulnerability until it is fixed, a penetration test for a local test copy of your application, a security test of the settings of your coding agent, Claude Code subagents, rules for specific file types, and a CI check.
+- **[Examples](examples/)**: a guard hook for Claude Code and Copilot that blocks risky commands and access to secret files, Claude Code subagents, rules for specific file types, and a CI check.
+- **[Security](security/)**: a secret scan for commits and CI, a vulnerability scan for pull requests with a register that follows each vulnerability until it is fixed, a penetration test for a local test copy of your application, a security test of the settings of your coding agent, and policies for who may accept a risk.
 - **[Scripts](docs/GETTING-STARTED.md#whats-in-this-repository)** to copy files in, find and apply updates, check that requirements and threats are followed through, find documents that name missing files, report on the health of your setup, scan code for vulnerabilities with established scanners, and attack a local test copy to prove which weaknesses are real.
 
 ## What it does not do

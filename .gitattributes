@@ -1,2 +1,2 @@
 # Git runs this file with sh, which cannot read Windows line ends.
-examples/secrets/pre-commit text eol=lf
+security/secrets/pre-commit text eol=lf

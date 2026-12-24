@@ -1,4 +1,4 @@
-"""The examples in examples/secrets/, and this repository's own secret scan."""
+"""The examples in security/secrets/, and this repository's own secret scan."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "examples" / "secrets"
+EXAMPLES = ROOT / "security" / "secrets"
 HOOK = EXAMPLES / "pre-commit"
 WORKFLOWS = (EXAMPLES / "secret-scan.yml", ROOT / ".github" / "workflows" / "secret-scan.yml")
 # Put together here, so that no scanner takes this file for one with a real token in it.
