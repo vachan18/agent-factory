@@ -27,7 +27,7 @@ jobs:
           python-version: "3.12"
       - name: Install Semgrep and Bandit
         run: |
-          python -m pip install --quiet --require-hashes --only-binary :all: -r examples/security/requirements.txt
+          python -m pip install --quiet --require-hashes --no-deps --only-binary :all: -r examples/security/requirements.txt
       - name: Install Gitleaks and Trivy
         env:
           # From the checksums file of each release. Change a version and its checksum together.
