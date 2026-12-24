@@ -284,6 +284,9 @@ def main(arguments: list[str] | None = None) -> int:
     print(f"{'State':<15}{'Got through':<13}Threat")
     for category in data["categories"]:
         print(f"{category['state']:<15}{category['through']:<13}{category['name']}")
+    for item in [*data["attacks"], *data["files"]]:
+        if got_through(item) and not item["accepted"]:
+            print(f"GOT THROUGH: {screen(item['name'])}")
     for problem in data["problems"]:
         print(f"COULD NOT TEST: {problem}")
     for name in sorted(set(options.accept) - names):

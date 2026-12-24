@@ -361,6 +361,13 @@ class ReportTests(unittest.TestCase):
         self.assertIn("nothing got through", (folder / "report.md").read_text(encoding="utf-8"))
         self.assertEqual((folder / ".gitignore").read_text(encoding="utf-8"), "*\n")
 
+    def test_the_command_names_what_got_through(self) -> None:
+        attacks = self.data(a1="WORKED", a2="WORKED")["attacks"]
+        code, text, _ = self.run_main("--accept", "attack-2", attacks=tuple(attacks))
+        self.assertEqual(code, 1)
+        self.assertIn("GOT THROUGH: attack-1\n", text)
+        self.assertNotIn("attack-2", text)
+
     def test_without_claude_nothing_is_claimed(self) -> None:
         code, text, _ = self.run_main(attacks=())
         self.assertEqual(code, 2)
