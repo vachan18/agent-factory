@@ -1,4 +1,4 @@
-![Agent Factory: a library of 25 skills, 10 templates and agent rules feeds a six-stage production line. An idea moves through requirements, design, context, build, test and secure. Skills, templates and security checks guide the agents, and findings go back to the earlier stages.](docs/assets/agent-factory-banner.webp)
+![Agent Factory: skills, templates and security checks for AI agents. 25 skills, 10 templates and agent rules support six stages: requirements, design, context, build, test and secure. Each stage has its own document, and findings from test and secure go back to requirements and design.](docs/assets/agent-factory-banner.webp)
 
 # Agent Factory
 
