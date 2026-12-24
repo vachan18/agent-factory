@@ -172,8 +172,9 @@ HOOK_CONFIG = (
     "/.git/config", "/.gitconfig",
 )  # fmt: skip
 HOOK_CONFIG_MESSAGE = "Blocked a change to the hook configuration (this guard, or the git hooks). Ask the user to make it. To read it, use cat or your file tool."
-HOOK_CONFIG_PATHS = tuple(part.strip("/") for part in HOOK_CONFIG)
-HOOK_CONFIG_PATH = re.compile("|".join(("" if path[0] == "." else r"(?<![\w-])") + re.escape(path) for path in HOOK_CONFIG_PATHS))
+# Workflows run on GitHub with the project's secrets. "!.github/workflows/" in guard-paths.txt allows changes to them.
+WORKFLOWS = "/.github/workflows/"
+WORKFLOW_MESSAGE = "Blocked a change to a GitHub workflow, which runs with the project's secrets. Show the change to the user and ask them to make it. Reading it is allowed."
 # The folders above those files. Moving or deleting one takes the hooks with it.
 HOOK_FOLDER = re.compile(r"/(\.claude|\.github|\.github/copilot|\.git|\.copilot)$")
 # Files to try a wildcard on.
@@ -184,12 +185,30 @@ HOOK_EXAMPLES = tuple(
         ".github/hooks", ".github/hooks/guard.py", ".github/hooks/copilot-guard.json", ".github/copilot/settings.json", ".git/hooks/pre-commit", ".git/config",
     )
 )  # fmt: skip
+
+
+class Protected:
+    """The files that the agent may read but not change, and the ways to find their names in a command."""
+
+    def __init__(self, workflows: bool) -> None:
+        self.workflows = workflows
+        # The ones inside a project.
+        self.project = (*HOOK_CONFIG[:7], *HOOK_CONFIG[-2:], *([WORKFLOWS] if workflows else []))
+        self.parts = (*HOOK_CONFIG, *([WORKFLOWS] if workflows else []))
+        paths = [part.strip("/") for part in self.parts]
+        self.path = re.compile("|".join(("" if path[0] == "." else r"(?<![\w-])") + re.escape(path) for path in paths))
+        # A file name in quotes in a program, such as open('.claude/settings.json'). Other text can mention the file.
+        self.in_code = re.compile(rf"""['"`][^\s'"`]*(?:{self.path.pattern})[^\s'"`]*['"`]""")
+
+
+HOOKS_ONLY, HOOKS_AND_WORKFLOWS = Protected(workflows=False), Protected(workflows=True)
+protected = HOOKS_AND_WORKFLOWS  # see check()
 # Programs that only read the files they are given, or only show text. Any other program that names a hook file is
 # blocked: a list of the ones that change files can never be complete.
 READERS = frozenset(
-    "[ [[ ag awk basename bat cat cksum claude cmp compare-object comm copilot cut diff dir dirname du echo egrep fgrep file find findstr for foreach "
+    "[ [[ actionlint ag awk basename bat cat cksum claude cmp compare-object comm copilot cut diff dir dirname du echo egrep fgrep file find findstr for foreach "
     "gawk gc gci get-childitem get-content get-filehash get-item get-itemproperty gh gi grep head jq less ls md5sum more nl od printf readlink realpath "
-    "resolve-path rg sed select-string sha1sum sha256sum shasum sls stat tac tail test test-path tree type wc which write-host write-output".split()
+    "resolve-path rg sed select-string sha1sum sha256sum shasum sls stat tac tail test test-path tree type wc which write-host write-output yamllint".split()
 )
 GIT_READERS = frozenset(
     "add blame cat-file check-ignore commit describe diff fetch grep log ls-files ls-tree notes push rev-list rev-parse shortlog show status tag".split()
@@ -210,13 +229,11 @@ CHANGE_FOLDER = {"cd", "chdir", "pushd", "set-location", "sl", "push-location"}
 # Words before the program itself.
 BEFORE_PROGRAM = {"sudo", "doas", "env", "time", "nohup", "command", "builtin", "exec", "xargs", "nice", "if", "elif", "while", "until", "then", "do", "else", "!", "{"}
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
-# A file name in quotes in a program, such as open('.claude/settings.json'). Other text can mention the file.
-HOOK_IN_CODE = re.compile(rf"""['"`][^\s'"`]*(?:{HOOK_CONFIG_PATH.pattern})[^\s'"`]*['"`]""")
 INTERPRETER = re.compile(r"(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
-# Options and variables that start Claude Code without the hooks of the project.
-NO_HOOKS_OPTIONS = {"--bare", "--safe-mode", "--restricted"}
+# Options and variables that start Claude Code without the hooks of the project, or without asking for permission.
+NO_HOOKS_OPTIONS = {"--bare", "--safe-mode", "--restricted", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions"}
 NO_HOOKS_VARIABLE = re.compile(r"\bCLAUDE_CODE_(SIMPLE|SAFE_MODE)\s*=")
-NO_HOOKS_MESSAGE = "Blocked starting an agent without its hooks, or switching them off. Start it with its normal settings, or ask the user."
+NO_HOOKS_MESSAGE = "Blocked starting an agent without its hooks or its permission checks, or switching them off. Start it with its normal settings, or ask the user."
 # Marks around the text of a heredoc, among the commands of a parsed command.
 HEREDOC, HEREDOC_END = "\u02cdheredoc", "\u02cdheredoc-end"
 # Arguments of any tool that hold a file, or a command.
@@ -234,8 +251,8 @@ SHELL_WRITE = re.compile(
 )
 # Commands that change a file only in some forms, as (words, options) like DESTRUCTIVE.
 SHELL_WRITE_FORMS = (
-    ((re.compile(r"\bsed\b"),), (re.compile(r"\s(-[a-z]*i|--in-place\b)"), HOOK_CONFIG_PATH)),
-    ((GIT, re.compile(r"\b(checkout|restore)\b")), (HOOK_CONFIG_PATH,)),
+    ((re.compile(r"\bsed\b"),), (re.compile(r"\s(-[a-z]*i|--in-place\b)"), HOOKS_ONLY.path)),
+    ((GIT, re.compile(r"\b(checkout|restore)\b")), (HOOKS_ONLY.path,)),
 )
 # A backslash (sh) or backtick (PowerShell) at the end of a line continues the command on the next one.
 LINE_CONTINUATION = re.compile(r"[\\`]\r?\n")
@@ -797,7 +814,7 @@ class Parser:
                 if name in INNER_SHELLS:
                     return "shell"
                 if INTERPRETER.match(name):
-                    return "hook-code" if HOOK_IN_CODE.search(text.replace("\\", "/").lower()) else "text"
+                    return "hook-code" if protected.in_code.search(text.replace("\\", "/").lower()) else "text"
             if "<<" in words or "<<-" in words:
                 break
         return "text"
@@ -960,13 +977,16 @@ def without_jq_filters(command: str) -> str:
 
 
 def changes_hook_config(command: str) -> bool:
-    """True when a shell command redirects into, or runs a file-changing command on, the hook config."""
+    """True when a shell command redirects into, or runs a file-changing command on, the hook config.
+
+    It reads the text, so it also finds words in prose. Workflows are named there often, so only check_hooks looks for them.
+    """
     normalized = re.sub(r"/(\.?/)+", "/", command.replace("\\", "/")).lower()
     if "/.." in normalized or "./" in normalized:
         normalized += "\n" + PATH_WORD.sub(lambda match: normalize_path(match[0]) if "/" in match[0] else match[0], normalized)
-    if any(map(HOOK_CONFIG_PATH.search, REDIRECT_TARGET.findall(normalized))):
+    if any(map(HOOKS_ONLY.path.search, REDIRECT_TARGET.findall(normalized))):
         return True
-    if SHELL_WRITE.search(normalized) and HOOK_CONFIG_PATH.search(normalized):
+    if SHELL_WRITE.search(normalized) and HOOKS_ONLY.path.search(normalized):
         return True
     return any(runs(normalized, words, options) for words, options in SHELL_WRITE_FORMS)
 
@@ -988,7 +1008,7 @@ class HookPaths:
         self.own_folders = [f"{self.prefix}/{name}" for name in (".claude", ".github", ".git")]
         # The real place of each one that is reached through a link.
         self.linked: list[str] = []
-        for path in HOOK_CONFIG[:7] + HOOK_CONFIG[-2:]:
+        for path in protected.project:
             if (target := link_target(path.strip("/"), self.root)) is not None:
                 self.linked.append(self.full(target, ""))
 
@@ -1012,7 +1032,7 @@ class HookPaths:
 
     def is_hook(self, path: str) -> bool:
         """True for the full path of a hook file, or of a folder that holds only hooks."""
-        return any(part in f"{self.inside(path)}/" for part in HOOK_CONFIG) or any(f"{path}/".startswith(f"{link}/") for link in self.linked)
+        return any(part in f"{self.inside(path)}/" for part in protected.parts) or any(f"{path}/".startswith(f"{link}/") for link in self.linked)
 
     def has_other_name(self, path: str) -> bool:
         """True when a file is a hook file under another name (a hard link)."""
@@ -1020,7 +1040,7 @@ class HookPaths:
             found = os.stat(path)
             if found.st_nlink < 2:
                 return False
-            places = [Path(self.root, name.strip("/")) for name in HOOK_CONFIG[:7]]
+            places = [Path(self.root, name.strip("/")) for name in protected.project]
             files = [file for place in places for file in (place.iterdir() if place.is_dir() else [place])]
             return any(os.path.samestat(found, file.stat()) for file in files if file.is_file())
         except (OSError, ValueError):
@@ -1045,6 +1065,14 @@ def can_match(pattern: str, path: tuple[str, ...]) -> bool:
     )
 
 
+def matches_workflow(pattern: str) -> bool:
+    """True when a wildcard can match a workflow, or the folder that holds them."""
+    folder, _, name = pattern.rpartition("/")
+    return can_match(pattern, (".github", "workflows")) or (
+        can_match(folder, (".github", "workflows")) and (name.endswith((".yml", ".yaml")) or any(fnmatch.fnmatchcase(file, name) for file in ("ci.yml", "ci.yaml")))
+    )
+
+
 def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
     """Block a command that names a hook file, unless its program only reads, and one that switches the hooks off."""
     paths = HookPaths(cwd)
@@ -1055,7 +1083,7 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
     @functools.lru_cache(maxsize=1000)
     def names(word: str, folder: str) -> tuple[bool, bool]:
         """Whether a word names a hook file, and whether it names a folder that holds one."""
-        if HOOK_CONFIG_PATH.search(re.sub(r"/(\.?/)+", "/", word.replace("\\", "/")).lower()):
+        if protected.path.search(re.sub(r"/(\.?/)+", "/", word.replace("\\", "/")).lower()):
             return True, False
         hook = parent = False
         for part in {word, *re.split(r"[=,@]", word)} if len(word) <= MAX_PATH else ():
@@ -1069,7 +1097,7 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
                 head, brace, rest = inner.partition("{")
                 choices, _, tail = rest.partition("}")
                 for option in [head + choice + tail for choice in choices.split(",")[:20]] if brace else [inner]:
-                    hook = hook or any(can_match(option, example) for example in HOOK_EXAMPLES)
+                    hook = hook or any(can_match(option, example) for example in HOOK_EXAMPLES) or (protected.workflows and matches_workflow(option))
                     parent = parent or can_match(option, (".claude",)) or can_match(option, (".github",))
         return hook, parent
 
@@ -1126,7 +1154,7 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
         found = [names(word, here) for word in started[1:]]
         if INTERPRETER.match(name):
             found = [
-                (bool(HOOK_IN_CODE.search(word.replace("\\", "/").lower())) if re.search(r"\s", word) else hook, parent)
+                (bool(protected.in_code.search(word.replace("\\", "/").lower())) if re.search(r"\s", word) else hook, parent)
                 for word, (hook, parent) in zip(started[1:], found)
             ]
         if name in ("cp", "rsync"):  # copying the project's own folder to another place reads it
@@ -1182,7 +1210,7 @@ def runs_a_hook(words: list[str], name: str, found: list[tuple[bool, bool]]) -> 
 
 
 def starts_without_hooks(words: list[str], cwd: str) -> bool:
-    """True for "claude --bare" and other ways to start or set up an agent so that the project's hooks do not run."""
+    """True for "claude --bare" and other ways to start or set up an agent so that the project's hooks do not run, or nothing needs permission."""
     index = next((i for i, word in enumerate(words[:4]) if program(word).split("@")[0] in ("claude", "claude-code", "copilot")), None)
     if index is None or (index and program(words[0]) not in ("npx", "bunx", "pnpm", "yarn", "npm")):
         return False
@@ -1193,6 +1221,8 @@ def starts_without_hooks(words: list[str], cwd: str) -> bool:
         name, equals, value = option.partition("=")
         value = value if equals else following
         if name in NO_HOOKS_OPTIONS or (name == "--setting-sources" and "project" not in value.split(",")):
+            return True
+        if name == "--permission-mode" and value.lower() == "bypasspermissions":
             return True
         if name == "--settings":
             if not value.lstrip().startswith("{"):
@@ -1233,7 +1263,7 @@ def check_name(path: str, read_only: bool) -> str | None:
     if is_secret_path(path):
         return blocked_file_message(path)
     normalized = normalize_path(path)
-    if not read_only and any(part in normalized for part in HOOK_CONFIG):
+    if not read_only and any(part in normalized for part in protected.parts):
         return HOOK_CONFIG_MESSAGE
     return None
 
@@ -1273,7 +1303,19 @@ def named_values(value: object, key: str = "") -> Iterator[tuple[str, str]]:
 
 
 def check(call: dict) -> str | None:
+    global protected
     load_project_rules()
+    protected = HOOKS_AND_WORKFLOWS
+    reason = check_call(call)
+    if reason != HOOK_CONFIG_MESSAGE:
+        return reason
+    # Is it blocked without the workflows too? If not, it is a change to a workflow.
+    protected = HOOKS_ONLY
+    reason = check_call(call)
+    return reason if reason or project_rule(WORKFLOWS) is False else WORKFLOW_MESSAGE
+
+
+def check_call(call: dict) -> str | None:
     tool = str(call.get("tool_name") or call.get("toolName") or "")
     args = call.get("tool_input", call.get("toolArgs")) or {}
     cwd = call.get("cwd")

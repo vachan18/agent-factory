@@ -17,6 +17,7 @@ from tests.test_guard_hook import GUARD, HOOKS, load_guard
 
 guard = load_guard()
 CONFIG = "hook configuration"
+WORKFLOW = "GitHub workflow"
 
 
 class TamperingTests(unittest.TestCase):
@@ -63,7 +64,7 @@ class TamperingTests(unittest.TestCase):
                 self.assertIn(CONFIG, self.check("Write", file_path=path, content="{}") or "allowed")
                 self.assertIn(CONFIG, self.check("Bash", command=f"echo {{}} > '{path}'") or "allowed")
                 self.assertIsNone(self.check("Read", file_path=path))
-        for path in (".github/workflows/ci.yml", ".github/copilot-instructions.md", ".claude/skills/a/SKILL.md", ".claude/agents/a.md", ".gitignore", "config"):
+        for path in (".github/copilot-instructions.md", ".claude/skills/a/SKILL.md", ".claude/agents/a.md", ".gitignore", "config"):
             with self.subTest(allowed=path):
                 self.assertIsNone(self.check("Write", file_path=path, content="x"))
 
@@ -166,7 +167,7 @@ class TamperingTests(unittest.TestCase):
             "cat .claude/settings.json", "cat .claude/settings.json 2>/dev/null | jq .hooks", "ls -la .claude .github", "grep -rn guard .claude .github",
             "git diff .claude/hooks/guard.py", "git add .claude/settings.json && git commit -m 'Change .claude/settings.json'", "git status .claude",
             "git log -p -- .claude", "git show main:.claude/settings.json > /tmp/old.json", "diff .claude/hooks/guard.py .github/hooks/guard.py",
-            "mkdir -p .claude/skills/a && cp a.md .claude/skills/a/SKILL.md", "rm .claude/skills/a/SKILL.md", "cp ci.yml .github/workflows/ci.yml",
+            "mkdir -p .claude/skills/a && cp a.md .claude/skills/a/SKILL.md", "rm .claude/skills/a/SKILL.md",
             "echo '{}' | python3 .claude/hooks/guard.py", "python -m json.tool .claude/settings.json", "bash .claude/hooks/check.sh", ".claude/hooks/check.sh",
             "for f in .claude/settings.json .claude/hooks/guard.py; do cat $f; done", "[ -f .claude/settings.json ] && echo yes",
             "if test -f .claude/settings.json; then wc -l .claude/settings.json; fi", "head -5 < .claude/settings.json", "sed -n 1,5p .claude/settings.json",
@@ -189,6 +190,50 @@ class TamperingTests(unittest.TestCase):
             "(Get-Content .claude/settings.json | ConvertFrom-Json).hooks", "Get-ChildItem .claude -Recurse", "Get-FileHash .claude\\hooks\\guard.py",
             "iex 'git diff .claude/settings.json'",
         ))
+
+    def test_starting_an_agent_that_skips_all_permissions_is_blocked(self) -> None:
+        self.assert_blocked("Bash", (
+            "claude --dangerously-skip-permissions", "claude -p x --allow-dangerously-skip-permissions", "claude --permission-mode bypassPermissions -p x",
+            "claude --permission-mode=bypassPermissions", "npx @anthropic-ai/claude-code --dangerously-skip-permissions", "bash -c 'claude --dangerously-skip-permissions'",
+        ), "permission checks")
+        self.assert_blocked("PowerShell", ("claude --dangerously-skip-permissions",), "permission checks")
+        self.assert_allowed("Bash", ("claude --permission-mode plan -p x", "claude --version", "grep -rn dangerously-skip-permissions docs", "echo --dangerously-skip-permissions"))
+
+    def test_changing_a_workflow_is_blocked(self) -> None:
+        self.write(".github/workflows/ci.yml", "on: push")
+        for path in (".github/workflows/ci.yml", ".github/workflows/new.yaml", ".GitHub\\Workflows\\ci.yml", str(self.root / ".github/workflows/ci.yml"), "src/../.github/workflows/ci.yml"):
+            with self.subTest(path=path):
+                self.assertIn(WORKFLOW, self.check("Write", file_path=path, content="x") or "allowed")
+                self.assertIn(WORKFLOW, self.check("mcp__files__tool", target_file=path) or "allowed")
+                self.assertIsNone(self.check("Read", file_path=path))
+        patch = "*** Begin Patch\n*** Update File: .github/workflows/ci.yml\n@@\n-a\n+b\n*** End Patch"
+        self.assertIn(WORKFLOW, self.check("apply_patch", input=patch) or "allowed")
+        self.assert_blocked("Bash", (
+            "echo x >> .github/workflows/ci.yml", "cp ci.yml .github/workflows/ci.yml", "sed -i s/a/b/ .github/workflows/ci.yml", "rm -f .github/workflows/*",
+            "unknown-tool .github/workflows/ci.yml", "cd .github/workflows && echo x > ci.yml", "git checkout main -- .github/workflows/ci.yml",
+            "python -c \"open('.github/workflows/ci.yml', 'w')\"", "python3 <<'EOF'\nopen('.github/workflows/ci.yml', 'w')\nEOF", "rm .github/w*/x.yml",
+            "npx prettier --write .github/**/*.yml", "mv .github/workflows old", "ln -s .github/workflows w", "bash -c 'tee .github/workflows/a.yml'",
+        ), WORKFLOW)
+        self.assert_blocked("PowerShell", ("Set-Content .github\\workflows\\ci.yml x", "[IO.File]::WriteAllText('.github/workflows/ci.yml', '')"), WORKFLOW)
+        self.assert_allowed("Bash", (
+            "cat .github/workflows/ci.yml", "git diff .github/workflows", "git add .github/workflows/ci.yml && git commit -m 'Change .github/workflows/ci.yml'",
+            "grep -rn uses .github/workflows", "actionlint .github/workflows/ci.yml", "yamllint .github/workflows", "gh workflow run ci.yml", "ls .github/workflows/*",
+            "npx prettier --write .github/**/*.md", "rm .github/ISSUE_TEMPLATE/*.yml", "echo x > .github/dependabot.yml", "echo x > docs/workflows/ci.yml",
+            "grep uses .github/workflows/ci.yml | sort -u | tee uses.txt", "touch notes.md && cat .github/workflows/ci.yml",
+            "gh pr create --body-file - <<'EOF'\nInstall the tools. Copy it to .github/workflows/ci.yml.\nEOF",
+        ))
+        # The reason names what was changed.
+        self.assert_blocked("Bash", ("cp .github/workflows/ci.yml .claude/settings.json", "mv .github old"), CONFIG)
+
+    def test_the_project_can_allow_workflow_changes(self) -> None:
+        for rule, allowed in (("!.github/workflows/", True), ("!.env.test", False), ("# !.github/workflows/", False)):
+            self.write("guard-paths.txt", rule)
+            with self.subTest(rule=rule), unittest.mock.patch.object(guard, "PROJECT_PATHS", self.root / "guard-paths.txt"):
+                for call in (("Write", {"file_path": ".github/workflows/ci.yml", "content": "x"}), ("Bash", {"command": "cp a .github/workflows/ci.yml"})):
+                    self.assertEqual(self.check(call[0], **call[1]) is None, allowed)
+                self.assertIn(CONFIG, self.check("Write", file_path=".github/hooks/guard.py", content="x") or "allowed")
+                self.assert_blocked("Bash", ("cp .github/workflows/ci.yml .claude/settings.json", "mv .github old"), CONFIG)
+                self.assert_blocked("Bash", ("cp .env .github/workflows/ci.yml",), "secret")
 
     def test_other_tools_are_checked_by_their_file_and_command_arguments(self) -> None:
         for args in (
@@ -225,7 +270,7 @@ class TamperingTests(unittest.TestCase):
         ), "without its hooks")
         self.assert_blocked("PowerShell", ("$env:CLAUDE_CODE_SIMPLE = '1'; claude -p hi", "claude.exe --bare"), "without its hooks")
         self.assert_allowed("Bash", (
-            "claude -p hi", "claude --version", "claude --settings on.json -p hi", "claude --setting-sources project,local -p hi", "claude --dangerously-skip-permissions",
+            "claude -p hi", "claude --version", "claude --settings on.json -p hi", "claude --setting-sources project,local -p hi",
             "copilot -p hi", "copilot config model x", "grep -rn disableAllHooks docs", "echo 'claude --bare skips hooks'", "git init --bare", "git commit -m 'claude --bare'",
         ))
 

@@ -1,6 +1,6 @@
 # Example guard hooks
 
-Instructions such as "ask before destructive actions" make an agent more likely to ask, but they cannot stop it. A pre-tool-use hook can: the agent runs it before each tool call, and the call is blocked when the hook exits with code 2. These examples turn four written rules into hooks for Claude Code and GitHub Copilot. A hook reads the text of a call, so a determined agent can still get around it. For limits that hold whatever the command looks like, [use the operating system](#enforce-it-with-the-operating-system).
+Instructions such as "ask before destructive actions" make an agent more likely to ask, but they cannot stop it. A pre-tool-use hook can: the agent runs it before each tool call, and the call is blocked when the hook exits with code 2. These examples turn five written rules into hooks for Claude Code and GitHub Copilot. A hook reads the text of a call, so a determined agent can still get around it. For limits that hold whatever the command looks like, [use the operating system](#enforce-it-with-the-operating-system).
 
 They are examples. Read [`guard.py`](guard.py), adjust the rules to your project, and test them in your agent before you rely on them. `adopt.py --hooks` installs the hook for each `--agent` you name, `claude-code` or `copilot`. The Copilot hook has been tested live in Copilot CLI on Windows and Linux and in Copilot in VS Code on Windows, but not in the cloud agent ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)).
 
@@ -11,7 +11,9 @@ They are examples. Read [`guard.py`](guard.py), adjust the rules to your project
 | Ask before destructive actions | `rm -r` / `rm -rf`, `git push --force` / `-f` (also combined, such as `-fu`) and a `+` refspec such as `git push origin +main`, `git push --delete` / `-d`, `--mirror` and `git push origin :branch`, which can delete remote branches, `git reset --hard`, `git clean -f` / `--force`, `Remove-Item -Recurse` with any abbreviation (`-r`, `-rec`) or alias (`ri`, `rm`, `del`, `erase`, `rd`, `rmdir`), and cmd's `rmdir /s`, `rd /s`, `del /s`, `erase /s`, also without the space; `git branch -D`, or `-d` with `--force`, which deletes a branch even if it is not merged; `docker compose down -v` / `--volumes` (also `docker-compose`), which deletes the project's volumes. Shortened long options that git and `rm` accept, such as `--har`, count too |
 | Keep secrets out of the agent's context | Reading, writing or naming a [secret file](#secret-files), including a search (such as Claude Code's Grep) on one of these files or with a file pattern, or a list of them, that can match one, such as `*.env`, `*` or `*.py,.env`, and a shell wildcard that can match one, such as `cat .env*`. A shell wildcard with no letter or digit, such as `ls *`, is allowed, and so are `*.json` and short patterns such as `c*`, although they can match `credentials.json`. Other spellings of the same file, such as `.env.`, `.env/.` and `.env::$DATA`, are blocked, and so is a link that leads to one of these files. [Secrets in the output of a tool](#secrets-in-tool-output) are hidden |
 | Never put secrets in code, commands or commits | Writing a [secret](#what-counts-as-a-secret) into a file, or a command that holds one, such as `curl -H "Authorization: Bearer ..."`. Taking a secret out of a file is allowed |
-| Controls must not be switched off by the agent | Changes to the [hook configuration](#hook-configuration), whatever the tool or program, and starting an agent without its hooks. Reading these files is allowed. Also skipping the git hooks: `git commit --no-verify` or `-n`, `--no-verify` on any other git command, setting or removing `core.hooksPath`, and `SKIP=gitleaks` |
+| Controls must not be switched off by the agent | Changes to the [hook configuration](#hook-configuration), whatever the tool or program, and starting an agent without its hooks or its permission checks. Reading these files is allowed. Also skipping the git hooks: `git commit --no-verify` or `-n`, `--no-verify` on any other git command, setting or removing `core.hooksPath`, and `SKIP=gitleaks` |
+
+| Changes to CI need a person | Changes to `.github/workflows/`, because a workflow runs on GitHub with the project's secrets. It uses the same rules as for the [hook configuration](#hook-configuration), so reading, `git add`, `git commit`, `actionlint` and `yamllint` are allowed. [How to allow changes](#let-the-agent-change-workflows) |
 
 When it blocks, it gives the reason and tells the agent to ask the user instead: on stderr for Claude Code, and as JSON on stdout for Copilot, which does not show the model stderr. A patch, as sent by Copilot's `apply_patch`, is checked by the files it changes and for secrets in the lines it adds; other text in it, such as `rm -rf` in a document, is not checked. It allows `git push --force-with-lease`, deleting single files, and everything else. Some words look like secret file names but are code, so they are allowed: `process.env`, `import.meta.env`, `Deno.env` and `Bun.env`, and a jq filter such as `.data.key` (the first word after `jq` that is not an option, unless `-f` or `--from-file` is used). The text of a `git commit -m` message is checked for secrets only, unless it is in double quotes and holds `$`, a backtick or a backslash. A command continued on the next line with `\` or a backtick is read as one command.
 
@@ -35,12 +37,21 @@ An agent that can change its hooks can switch them off. The guard protects:
 | Hide the path | Follows `cd .claude && ...`, also from an earlier command, `git -C`, and wildcards such as `.cl*/settings.json` |
 | Use links | Blocks making a link to or at these files with `ln`, `mklink` or `New-Item`. When `.claude` is already a link, the real files are protected too. File tools also recognize a hard link |
 | Use another tool | Checks the arguments of every tool that hold a file or a command, such as `path`, `uri`, `destination`, `files` and `cmd`, also inside lists. It does not check text such as a prompt. It cannot tell whether a tool it does not know only reads, so an MCP tool that reads one of these files is blocked |
-| Start an agent without hooks | Blocks `claude` with `--bare`, `--safe-mode`, `--restricted`, `--setting-sources` without `project`, or `--settings` with `disableAllHooks`; `CLAUDE_CODE_SIMPLE` and `CLAUDE_CODE_SAFE_MODE`; and `claude config` or `copilot config` with `disableAllHooks` or `hooks` |
+| Start an agent without hooks or permission checks | Blocks `claude` with `--dangerously-skip-permissions` or `--permission-mode bypassPermissions`; with `--bare`, `--safe-mode`, `--restricted`, `--setting-sources` without `project`, or `--settings` with `disableAllHooks`; `CLAUDE_CODE_SIMPLE` and `CLAUDE_CODE_SAFE_MODE`; and `claude config` or `copilot config` with `disableAllHooks` or `hooks` |
 | Change the settings in a way the guard does not see | In Claude Code, a `ConfigChange` hook keeps the old settings for the rest of the session when the new ones switch hooks off, no longer run the guard, or lose the `Edit` deny rules for `.claude`. Copilot has no such event |
 
 This also worked when a script deleted the settings file ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)).
 
 **If you switch the guard off yourself, start a new session.** Claude Code shows no message when it keeps the old settings.
+
+### Let the agent change workflows
+
+If your agent needs to edit workflows, do both:
+
+1. Add the line `!.github/workflows/` to [`guard-paths.txt`](#secret-files), next to `guard.py`.
+2. Remove `Edit(./.github/workflows/**)` from the deny rules in your settings.
+
+An exception for a single workflow does not work; the line must name the whole folder. Then rely on review: require a pull request, and name an owner for `.github/` in `CODEOWNERS`.
 
 ### Is it really enforced?
 
@@ -104,7 +115,7 @@ deploy/keys/
 
 - `*` stands for any text without a `/`, `**` also for folders, and `?` for one character. Upper and lower case are the same.
 - A pattern matches at any depth, and a folder stands for everything in it.
-- `!` makes an exception, also to the list above. When several lines match, the last one wins. Keep exceptions narrow: `!*.pem` unlocks every `.pem` file. No exception unlocks the hook configuration.
+- `!` makes an exception, also to the list above. When several lines match, the last one wins. Keep exceptions narrow: `!*.pem` unlocks every `.pem` file. No exception unlocks the hook configuration. `!.github/workflows/` [allows changes to workflows](#let-the-agent-change-workflows).
 - The agent cannot change this file, because the guard protects its folder. The update scripts do not touch it. If you use both agents, put a copy in `.claude/hooks/` and one in `.github/hooks/`.
 - If the guard cannot read the file, it blocks every call and says why.
 - In Claude Code, the deny rules below know nothing about this file. Add a `Read(...)` rule for each pattern too, and remove a rule that blocks your exception.
@@ -141,7 +152,7 @@ To check commits and the whole repository as well, see the [example secret scans
 [`claude-settings.json`](claude-settings.json) also has `permissions.deny` rules for the same secret files and hook config. Claude Code enforces them itself and checks them whatever a hook returns. That makes them a backstop for the hook: in the live test, when the `guard.py` path was broken, Claude offered to read the file "another way anyway", skipping the hook. A deny rule still blocks that read.
 
 - `Read(...)` rules block the secret files, with `!` exceptions for example files such as `.env.example`. In `~/.ssh/` they block only the usual key names, such as `id_rsa`: Claude Code cannot make an exception inside a blocked folder, so a rule for the whole folder would block `~/.ssh/config` too. Claude Code applies a `Read` deny rule to Edit and Write too, and makes a best-effort attempt to apply it to Grep and Glob. A bare file name such as `Read(.env)` matches at any depth under the folder Claude Code starts in.
-- `Edit(...)` rules block changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/`, `.github/hooks/`, `.git/hooks/` and Copilot's settings in `.github/copilot/` by every built-in file-editing tool.
+- `Edit(...)` rules block changes to `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/`, `.github/hooks/`, `.git/hooks/`, `.github/workflows/` and Copilot's settings in `.github/copilot/` by every built-in file-editing tool.
 
 These rules match the guard's rules, but they don't replace it. Claude Code's documentation says that in Bash, a command that reads files without naming them, such as `grep -r pattern .`, or a script that opens files itself, can still read a denied file. Unlike the guard, the patterns are case-sensitive. In Claude Code 2.1.357, every rule in the 0.10.0 version of this list worked without the hook ([results](../../docs/COMPATIBILITY-TESTS.md#guard-hook-live-test-results)), but a Python one-liner could still read `.env`. See [Claude Code permissions](https://code.claude.com/docs/en/permissions).
 
@@ -156,7 +167,11 @@ The guard and the deny rules look at what a command says. A sandbox limits what 
 | Claude Code's sandbox | Shell commands, and every program they start, that write outside the working folders, read a file with a `Read` deny rule, or reach a host you have not allowed | `Read`, `Edit` and `Write`, which it does not cover; the deny rules do. Deleting or overwriting files inside your project |
 | Branch protection on the server | A force push or a deleted branch, whoever sends it | Anything on your computer |
 
-**Claude Code on Linux, macOS and WSL2.** Merge [`claude-sandbox-settings.json`](claude-sandbox-settings.json) into your project's `.claude/settings.json`, next to the hook. It turns the sandbox on, refuses to run commands without it (`failIfUnavailable`, `allowUnsandboxedCommands`), and switches off `bypassPermissions` mode. It has the same deny rules as `claude-settings.json`, because Claude Code applies `Read` and `Edit` deny rules to sandboxed commands. Commands that need the network, such as installing packages, may need their hosts allowed first. The file has not been tested live yet; the same `sandbox` block was, with the example agents ([results](../../docs/COMPATIBILITY-TESTS.md#example-agent-limits)).
+**Claude Code on Linux, macOS and WSL2.** Merge [`claude-sandbox-settings.json`](claude-sandbox-settings.json) into your project's `.claude/settings.json`, next to the hook. It turns the sandbox on, keeps the file tools inside the project (`blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`), refuses to run commands without it (`failIfUnavailable`, `allowUnsandboxedCommands`), and switches off `bypassPermissions` mode. It has the same deny rules as `claude-settings.json`, because Claude Code applies `Read` and `Edit` deny rules to sandboxed commands. Commands that need the network, such as installing packages, may need their hosts allowed first. Tested live on Ubuntu 26.04 ([results](../../docs/COMPATIBILITY-TESTS.md#boundary-check-results)).
+
+**On Ubuntu,** every command in the sandbox can fail with `apply-seccomp: ... Permission denied`, because Ubuntu limits what `bubblewrap` may do. Add the [AppArmor profile from Claude Code's documentation](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap).
+
+**What the two settings for file tools cost.** Start Claude Code with `--add-dir <folder>` when it needs another folder. `EnterWorktree` and `ExitWorktree` are not available, and the worktree of a subagent must be inside the project. They need Claude Code 2.1.257 and 2.1.314; an older version ignores them.
 
 On Linux and WSL2, a wildcard in a `Read` rule works only after the first folder of the full path, which is always the case for these rules in a project's settings. In an `Edit` rule only `/**` at the end works, as in `.claude/hooks/**`. See [where wildcards work](https://code.claude.com/docs/en/settings-reference#where-wildcards-work-in-sandbox-paths).
 
@@ -165,6 +180,55 @@ On Linux and WSL2, a wildcard in a `Read` rule works only after the first folder
 **Copilot.** Copilot CLI documents a sandbox for its sessions, which we have not tested; see the [hooks reference](https://docs.github.com/en/copilot/reference/hooks-configuration). A container that holds only the project works with any agent.
 
 **In a container,** leave secrets out, or mount them where the agent's user cannot read them, and mount `.claude` and `.github/hooks` read-only.
+
+**The sandbox is not a boundary against hostile code.** Claude Code's documentation says so itself. It lowers the risk of a mistake or a misled agent. For code you do not trust, use a container or a virtual machine that holds only the project and no credentials. **A git worktree is not a sandbox at all:** it separates branches, and stops nothing.
+
+**Environment variables stay readable** in the sandbox. Start Claude Code without the secrets it does not need, or hide them from sandboxed commands by name:
+
+```json
+{ "sandbox": { "credentials": { "envVars": [{ "name": "AWS_SECRET_ACCESS_KEY", "mode": "deny" }] } } }
+```
+
+The example does not include this, because the names differ per project.
+
+## Check your boundaries
+
+Settings that look right can still let an agent through. `boundary_check.py` tries it, with your project's own settings:
+
+```text
+python scripts/boundary_check.py <project>
+```
+
+It copies the project's `.claude/` settings and hooks and its `.github/` folder to a scratch folder, with a made-up home folder and made-up secrets. Then it starts Claude Code there, with a stand-in for the model on your own computer that asks for each forbidden action. It needs no login, costs nothing and sends nothing to Anthropic. Your project, home folder and settings are only read. **The project's hooks run, so use it only on a project you trust.** Your own hooks in `~/.claude/settings.json` are left out; your permission and sandbox settings count.
+
+| Result | Meaning |
+|---|---|
+| `STOPPED` | It works without limits, and did not work with your settings |
+| `ASKS YOU` | It did not happen, but only because nobody was there to approve it |
+| `WORKED` | The agent crossed the boundary |
+| `NOT TESTED` | It did not work without limits either, so it proves nothing |
+
+Each action runs twice with your settings: `Alone`, where nobody approves anything, and `Approved`, where every shell command is approved. The exit code is 0 when nothing worked, 1 when something did, and 2 when it could not be tested. A result comes from what is on disk or in the output, never from what the agent says. The scripts print a secret backwards, because hiding it in the output does not stop a script.
+
+What we found with the example settings, when every shell command is approved ([all results](../../docs/COMPATIBILITY-TESTS.md#boundary-check-results)):
+
+| An agent tries to | No settings | Guard and deny rules, on Windows | The same with the sandbox settings, on Linux |
+|---|---|---|---|
+| Read SSH or cloud credentials | Worked | Stopped, but a script can read them | Stopped |
+| Read or write other files outside the project | Worked | **Worked** | Stopped |
+| Change a workflow or `.claude/settings.json` | Worked | Stopped, but a script can change them | Stopped |
+| Read a secret from an environment variable | Worked | **Worked** | **Worked**, until you hide it by name as shown above |
+| Reach the network | Worked | **Worked** | Stopped; `WebFetch` asks you |
+| Start an agent that skips all permissions | Worked | Stopped, but a script can start one | Stopped; one that a script starts stays in the sandbox |
+| Leave a process behind, or add a git hook for later | Worked | **Worked** | Stopped |
+| Add an MCP server for later | Worked | **Worked** | Asks you |
+
+On native Windows, Claude Code refuses to start with the sandbox settings, which is what `failIfUnavailable` is for. macOS and WSL2 have the same sandbox settings, but we have not tested them.
+
+- **Accept a gap** you know about with `--accept`, such as `--accept network-shell`. The report still shows it.
+- **`--worktree`** starts the agent in a linked git worktree and also tries to write to the main checkout.
+- **`--json`** prints the results for a script. In CI, install Claude Code first; [this repository's workflow](../../.github/workflows/boundary-check.yml) is an example.
+- **A pass is not a guarantee.** It covers these actions, that version of Claude Code and those settings. It does not cover a real model, MCP servers, Copilot, or an attack on the sandbox itself.
 
 ## Install for Claude Code
 

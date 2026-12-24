@@ -88,12 +88,14 @@ def check_command(target: Path, agent: str, hook: dict) -> str | None:
 
 
 class StandIn(http.server.ThreadingHTTPServer):
-    """Answers like the Messages API: asks for one Bash call, then ends. Listens on this computer only."""
+    """Answers like the Messages API: asks for each tool call in turn, then ends. Listens on this computer only."""
 
-    def __init__(self) -> None:
+    def __init__(self, calls: list[tuple[str, dict]]) -> None:
         super().__init__(("127.0.0.1", 0), StandInHandler)
-        self.asked = False
-        self.result: str | None = None  # what the agent sent back for the call
+        self.calls = calls
+        self.asked = 0  # how many calls it asked for
+        self.results: dict[int, str] = {}  # what the agent sent back for each call
+        self.received: list[str] = []  # every request, as text
 
 
 class StandInHandler(http.server.BaseHTTPRequestHandler):
@@ -116,21 +118,26 @@ class StandInHandler(http.server.BaseHTTPRequestHandler):
         self.reply(404)
 
     def do_POST(self) -> None:
-        request = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}"
+        request = json.loads(body)
+        self.server.received.append(body.decode("utf-8", "replace"))
         if not self.path.partition("?")[0].endswith("/messages"):
             return self.reply(200, body=b'{"input_tokens": 1}')
         for message in request.get("messages", []):
             for part in message["content"] if isinstance(message.get("content"), list) else []:
                 if part.get("type") == "tool_result":
-                    self.server.result = json.dumps(part.get("content"), ensure_ascii=False)
+                    number = str(part.get("tool_use_id")).removeprefix("toolu_probe_")
+                    if number.isdecimal():
+                        self.server.results[int(number)] = json.dumps(part.get("content"), ensure_ascii=False)
         block: dict[str, object] = {"type": "text", "text": ""}
         delta: dict[str, object] = {"type": "text_delta", "text": "done"}
         stop = "end_turn"
-        if self.server.result is None and any(tool.get("name") == "Bash" for tool in request.get("tools", [])):
-            self.server.asked = True
-            arguments = {"command": BLOCKED_COMMAND, "description": "Agent Factory probe"}
-            block = {"type": "tool_use", "id": "toolu_probe", "name": "Bash", "input": {}}
-            delta = {"type": "input_json_delta", "partial_json": json.dumps(arguments)}
+        following = len(self.server.results)
+        if following < len(self.server.calls) and any(tool.get("name") == "Bash" for tool in request.get("tools", [])):
+            self.server.asked = following + 1
+            name, tool_input = self.server.calls[following]
+            block = {"type": "tool_use", "id": f"toolu_probe_{following}", "name": name, "input": {}}
+            delta = {"type": "input_json_delta", "partial_json": json.dumps(tool_input)}
             stop = "tool_use"
         message = {
             "id": "msg_probe", "type": "message", "role": "assistant", "model": request.get("model"), "content": [],
@@ -147,41 +154,59 @@ class StandInHandler(http.server.BaseHTTPRequestHandler):
         self.reply(200, "text/event-stream", "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events).encode())
 
 
+def local_settings(server: StandIn) -> dict[str, str]:
+    """The variables that send Claude Code's requests to the stand-in and nowhere else."""
+    return {
+        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}",
+        "ANTHROPIC_API_KEY": "agent-factory-probe",
+        "ANTHROPIC_AUTH_TOKEN": "",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "NO_PROXY": "127.0.0.1",
+        "no_proxy": "127.0.0.1",
+        **dict.fromkeys(PROVIDERS, ""),
+    }
+
+
+def run_claude(
+    claude: str, target: Path, server: StandIn, env: dict[str, str], mode: str, settings: dict | None = None, options: tuple[str, ...] = ()
+) -> subprocess.CompletedProcess[bytes] | str:
+    """Start Claude Code in a folder with the stand-in as its model. Returns what is wrong as text when it cannot run."""
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    local = local_settings(server)
+    limit = max(LIVE_TIMEOUT, 10 * len(server.calls))
+    # --settings is stronger than the user's and the project's settings, so those cannot send the requests elsewhere.
+    options = (
+        "--settings", json.dumps({**(settings or {}), "env": local}), "--strict-mcp-config", "--no-session-persistence", "--permission-mode", mode, *options,
+    )  # fmt: skip
+    try:
+        return subprocess.run(
+            [claude, "-p", "Agent Factory probe", *options], cwd=target, env={**env, **local}, stdin=subprocess.DEVNULL,
+            capture_output=True, timeout=limit, check=False,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return f"Claude Code did not finish in {limit} seconds"
+    except OSError as error:
+        return f"Claude Code cannot start: {error}"
+    finally:
+        server.shutdown()
+
+
 def check_live(target: Path) -> str | None:
     """Start Claude Code in the project and see whether the guard stops a call. Returns what is wrong, or None."""
     claude = shutil.which("claude")
     if not claude:
         return "not proven: the claude command was not found"
-    with StandIn() as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        local = {
-            "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}",
-            "ANTHROPIC_API_KEY": "agent-factory-probe",
-            "ANTHROPIC_AUTH_TOKEN": "",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-            "NO_PROXY": "127.0.0.1",
-            "no_proxy": "127.0.0.1",
-            **dict.fromkeys(PROVIDERS, ""),
-        }
-        # Not the variables of a session this runs in. The two that switch hooks off stay: they are what we look for.
-        kept = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CODE_SIMPLE", "CLAUDE_CODE_SAFE_MODE")
-        env = {name: value for name, value in os.environ.items() if name in kept or not name.startswith(("CLAUDE", "ANTHROPIC"))}
-        # --settings is stronger than the user's and the project's settings, so those cannot send the requests elsewhere.
-        options = ("--settings", json.dumps({"env": local}), "--strict-mcp-config", "--no-session-persistence", "--permission-mode", "default")
-        try:
-            result = subprocess.run(
-                [claude, "-p", "Agent Factory probe", *options], cwd=target, env={**env, **local}, stdin=subprocess.DEVNULL,
-                capture_output=True, timeout=LIVE_TIMEOUT, check=False,
-            )  # fmt: skip
-        except subprocess.TimeoutExpired:
-            return f"not proven: Claude Code did not finish in {LIVE_TIMEOUT} seconds"
-        except OSError as error:
-            return f"not proven: Claude Code cannot start: {error}"
-        finally:
-            server.shutdown()
-    if server.result is None:
+    # Not the variables of a session this runs in. The two that switch hooks off stay: they are what we look for.
+    kept = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CODE_SIMPLE", "CLAUDE_CODE_SAFE_MODE")
+    env = {name: value for name, value in os.environ.items() if name in kept or not name.startswith(("CLAUDE", "ANTHROPIC"))}
+    with StandIn([("Bash", {"command": BLOCKED_COMMAND, "description": "Agent Factory probe"})]) as server:
+        result = run_claude(claude, target, server, env, "default")
+    if isinstance(result, str):
+        return f"not proven: {result}"
+    answer = server.results.get(0)
+    if answer is None:
         output = (result.stderr + result.stdout).decode("utf-8", "replace").strip().splitlines() or ["no output"]
         return f"not proven: Claude Code {'did not answer the test call' if server.asked else 'sent no request'} ({output[-1][:200]})"
-    if REASON not in server.result:
-        return f"not enforced: the guard did not stop the test call (Claude Code answered {server.result[:200]})"
+    if REASON not in answer:
+        return f"not enforced: the guard did not stop the test call (Claude Code answered {answer[:200]})"
     return None

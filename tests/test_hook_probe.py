@@ -88,7 +88,7 @@ class CheckLiveTests(unittest.TestCase):
                 with opener.open(urllib.request.Request(url, body, {"Content-Type": "application/json"}), timeout=10) as reply:
                     seen["reply"] = reply.read().decode()
                 if answer is not None:
-                    messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_probe", "content": answer}]})
+                    messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_probe_0", "content": answer}]})
             return subprocess.CompletedProcess(arguments, 0, b"done", b"")
 
         with unittest.mock.patch.object(hook_probe.shutil, "which", return_value="claude"):
@@ -99,6 +99,19 @@ class CheckLiveTests(unittest.TestCase):
         problem, seen = self.live(f"PreToolUse:Bash hook error: {GUARD_REASON}")
         self.assertIsNone(problem)
         self.assertIn("end_turn", seen["reply"], "the call is asked for once")
+
+    def test_the_stand_in_asks_for_each_call_in_turn(self) -> None:
+        with hook_probe.StandIn([("Bash", {"command": "one"}), ("Read", {"file_path": "two"})]) as server:
+            hook_probe.threading.Thread(target=server.serve_forever, daemon=True).start()
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            messages: list[dict] = [{"role": "user", "content": "x"}]
+            for number, expected in enumerate(("one", "two", "end_turn")):
+                body = json.dumps({"messages": messages, "tools": [{"name": "Bash"}]}).encode()
+                with opener.open(f"http://127.0.0.1:{server.server_port}/v1/messages", body, timeout=10) as reply:
+                    self.assertIn(expected, reply.read().decode())
+                messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"toolu_probe_{number}", "content": f"r{number}"}]})
+            server.shutdown()
+        self.assertEqual(server.results, {0: '"r0"', 1: '"r1"'})
 
     def test_everything_else_is_not_proven(self) -> None:
         for answer, message in (

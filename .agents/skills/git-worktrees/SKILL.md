@@ -85,4 +85,4 @@ Tell the user:
 - Do not stash, reset, clean, or commit someone else's changes to make room.
 - Do not use `--force` to remove a worktree unless the user has seen what would be lost and agreed.
 - Do not remove a worktree you did not create, or one another session may be using, without asking.
-- A worktree is not a sandbox. It does not limit what an agent can read, run, or reach.
+- Never treat a worktree as a security sandbox. It does not limit what an agent can read, run, or reach, and a shell command in it can write to the main checkout. Use an operating-system sandbox, a container, or a virtual machine for that.

@@ -28,7 +28,7 @@ A prompt such as "do not push" is a request. These controls are enforced by Clau
 | The `tools` list | Every tool that is not listed | Anything a listed tool can do. It cannot allow only some `Bash` commands |
 | `permissions.deny` in the project's settings, such as `Bash(git push *)` | Matching calls, in the main conversation and in every subagent | The same action written another way, such as in a script |
 | The [example guard hook](../hooks/README.md) | The destructive commands, secret files and hook changes it lists, in subagents too | What its patterns miss; see its limits |
-| `isolation: worktree` in the agent's file | File edits to your main checkout, and most git commands that point at it | Other shell commands that write outside the worktree, such as `cp` or a redirect. It is not a sandbox |
+| `isolation: worktree` in the agent's file | File edits to your main checkout, and most git commands that point at it | Other shell commands that write outside the worktree, such as `cp` or a redirect. **Never treat it as a sandbox** |
 | The sandbox | Shell commands, in subagents too, that write outside the working folders and a few others, such as a temporary folder, or reach hosts you have not allowed | `Read`, `Edit` and `Write`, which it does not cover. Shell commands can still read most files, but not SSH keys. In `bypassPermissions` mode, commands reach any host |
 | `disableBypassPermissionsMode` | `bypassPermissions` mode, in which `Write` and `Read` work anywhere on the computer and the network is open | Anything you approve when Claude Code asks |
 
@@ -48,6 +48,7 @@ For `implementer` and `verifier`, which have `Bash`, use these together. This go
 }
 ```
 
+- To test your settings instead of trusting them, run [`boundary_check.py`](../hooks/README.md#check-your-boundaries).
 - `failIfUnavailable` matters: without it, commands run outside the sandbox when it cannot start.
 - `disableBypassPermissionsMode` matters: without it, someone who starts Claude Code in `bypassPermissions` mode gets an agent that can write to your home folder, read your SSH keys with `Read`, and reach any host.
 - To block other hosts without being asked, even in `bypassPermissions` mode, also set `sandbox.network.strictAllowlist` to `true` in your own `~/.claude/settings.json`. Claude Code ignores it in the project's file.
