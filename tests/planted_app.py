@@ -163,6 +163,11 @@ class Application:
         return weakness in self.weaknesses
 
 
+def one_line(value: str) -> str:
+    """A header value without line breaks, so a value from the request cannot add headers (response splitting)."""
+    return value.replace("\r", "").replace("\n", "")
+
+
 class Handler(BaseHTTPRequestHandler):
     """Routes requests to the application. The application instance is set on the server as `server.app`."""
 
@@ -202,14 +207,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         for cookie in cookies or []:
-            self.send_header("Set-Cookie", cookie)
+            self.send_header("Set-Cookie", one_line(cookie))
         if not self.app.has("config_headers"):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Security-Policy", "default-src 'self'")
             self.send_header("Referrer-Policy", "no-referrer")
         if self.app.has("config_cors"):
-            self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin", "*"))
+            self.send_header("Access-Control-Allow-Origin", one_line(self.headers.get("Origin", "*")))
             self.send_header("Access-Control-Allow-Credentials", "true")
         self.end_headers()
         self.wfile.write(data)
