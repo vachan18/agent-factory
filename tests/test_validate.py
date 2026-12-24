@@ -329,6 +329,26 @@ class ValidateTests(unittest.TestCase):
         validate.validate_getting_started(errors)
         return errors
 
+    def readme_errors(self, text: str) -> list[str]:
+        self.write_skill("demo", "name: demo\ndescription: Does a thing.")
+        self.write("templates/plan.md", "# Plan\n")
+        self.write("templates/spec.md", "# Spec\n")
+        self.write("README.md", text)
+        errors: list[str] = []
+        validate.validate_readme_counts(errors)
+        return errors
+
+    def test_readme_with_the_right_counts_passes(self) -> None:
+        self.assertEqual(self.readme_errors("![1 skills, 2 templates](a.webp)\n\n- **[1 skills](x)**\n"), [])
+
+    def test_readme_with_a_wrong_count_fails_in_alt_text_and_text(self) -> None:
+        errors = self.readme_errors("![3 skills, 2 templates](a.webp)\n\n- **[4 templates](x)**\n")
+
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("README.md:1: says 3 skills, but there are 1", errors[0])
+        self.assertIn("README.md:3: says 4 templates, but there are 2", errors[1])
+        self.assertIn("banner", errors[0])
+
     def test_guide_listing_every_skill_and_template_passes(self) -> None:
         self.write_skill("demo", "name: demo\ndescription: Does a thing.")
         self.write("templates/plan.md", "# Plan\n")

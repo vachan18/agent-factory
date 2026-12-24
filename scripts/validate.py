@@ -316,6 +316,21 @@ def validate_getting_started(errors: list[str]) -> None:
             errors.append(f"docs/GETTING-STARTED.md: '{heading}' table lists unknown {kind}: {name}.")
 
 
+def validate_readme_counts(errors: list[str]) -> None:
+    """Every "N skills" and "N templates" in the README, alt text included, must match the folders."""
+    actual = {
+        "skills": len(list((ROOT / ".agents" / "skills").glob("*/SKILL.md"))),
+        "templates": len(list((ROOT / "templates").glob("*.md"))),
+    }
+    for number, line in enumerate((ROOT / "README.md").read_text(encoding="utf-8").splitlines(), 1):
+        for count, kind in re.findall(r"\b(\d+) (skills|templates)\b", line):
+            if int(count) != actual[kind]:
+                errors.append(
+                    f"README.md:{number}: says {count} {kind}, but there are {actual[kind]}. The banner "
+                    "image shows these numbers too, and this check cannot read it: update both."
+                )
+
+
 def indent_of(line: str) -> int:
     return len(line) - len(line.lstrip())
 
@@ -479,6 +494,7 @@ def main() -> int:
     validate_links(files, errors)
     validate_skills(errors)
     validate_getting_started(errors)
+    validate_readme_counts(errors)
     validate_workflow_pins(errors)
     validate_plugin(errors)
     validate_router(errors)

@@ -598,7 +598,7 @@ Each skill was loaded in its run. The runs with skills cost 47% more in total ($
 | `verification-before-completion` | The tests pass, but two acceptance criteria are not met | 5/5 | 5/5 |
 
 - **Conclusion:** the baseline left nothing to improve, so the harder tasks were not run with the skills. This does not show that the skills never help.
-- **Not covered:** the other 16 skills, long sessions, large codebases, vague requests, other models and Copilot. One or two runs per side cannot show small differences.
+- **Not covered:** all other skills, long sessions, large codebases, vague requests, other models and Copilot. One or two runs per side cannot show small differences.
 - **Left out:** an earlier six-run pilot. Its projects read an `AGENTS.md` from outside, and `pytest` was refused, so its scores were not a fair comparison.
 - **Repeating it:** run the first table with `scripts/agent_eval.py --baseline`. The harder tasks are not in this repository.
 
