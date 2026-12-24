@@ -153,6 +153,7 @@ class Application:
         # A copy per server, so that what one test changes (such as a role) never shows up in the next.
         self.accounts: dict[str, AccountInfo] = {name: AccountInfo(**data) for name, data in ACCOUNTS.items()}
         self.session_cookie = "session"  # a test may rename it, as real applications use other names
+        self.redirect_refusals = False  # a test may answer a refusal with a redirect to the login, as many applications do
         self.inputs_need_login = False  # a test may put the injection, SSRF and file routes behind the login
         self.sessions: dict[str, str] = {}  # cookie value -> username
         self.failed_logins: dict[str, int] = {}
@@ -205,7 +206,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, code: int, text: str, *, cookies: list[str] | None = None, content_type: str = "text/html; charset=utf-8") -> None:
         data = text.encode("utf-8")
-        self.send_response(code)
+        redirect = self.app.redirect_refusals and (code in (401, 403) or self.path in ("/.env", "/debug"))
+        self.send_response(302 if redirect else code)
+        if redirect:
+            self.send_header("Location", "/login")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         for cookie in cookies or []:
