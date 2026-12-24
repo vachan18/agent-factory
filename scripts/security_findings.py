@@ -60,6 +60,8 @@ MISCONFIGURED = ["A05:2021 - Security Misconfiguration", "A02:2025 - Security Mi
 IAC_RULES = ("dockerfile.", "terraform.", "yaml.")
 MAX_CODE_LINES = 12
 SHOWN, VALIDATED = "Shown by an attack", "Validated"
+# Characters that a terminal obeys, or that change the order in which text is shown.
+UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 
 
 class Unreadable(Exception):
@@ -96,6 +98,17 @@ class Finding:
     same_code: str = ""
     # "found", or "missing" when the file or the line does not exist.
     place: str = ""
+
+
+def plain(text: object) -> str:
+    """Text from the project or a scanner, as one line that Markdown shows as it is."""
+    line = " ".join(UNSAFE.sub(" ", str(text)).split())
+    line = re.sub(r"([\\`*_{}\[\]()<>#|~$!])", r"\\\1", line.replace("&", "&amp;"))
+    return line.replace("@", "&#64;").replace("://", "\\://")
+
+
+def screen(text: object) -> str:
+    return " ".join(UNSAFE.sub(" ", str(text)).split())
 
 
 def severity(tool: str, given: str) -> str:

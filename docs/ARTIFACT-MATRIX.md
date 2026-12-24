@@ -7,7 +7,7 @@
 | 3. Context engineering | Current project docs/code/decisions and task | `context-map.md`, selected task context, handoff | Another agent can reconstruct task, sources of truth, constraints, and checks | All agents and reviewers |
 | 4. Agentic development / harness | Specification, task, permissions, context | `agent-execution.md`, implementation plan (`docs/plans/`), code/config changes, verification report | Scope and permissions respected; required checks and human approvals completed | Review, testing, release |
 | 5. Testing and evaluation | Acceptance criteria, code, evaluation data | `test-evaluation.md`, test/eval evidence, regression records | Defined thresholds met; failures and limitations visible; release owner approves | Product owners, developers, operations |
-| 6. Safety and security | Architecture, data flows, threats, deployment | `security-threat-model.md`, controls, findings, residual-risk record; optionally a penetration-test report and an AI agent security report | Controls verified; severe risks resolved or formally accepted | Implementation, release, operations, incident response |
+| 6. Safety and security | Architecture, data flows, threats, deployment | `security-threat-model.md`, controls, findings, residual-risk record; optionally an SBOM, a penetration-test report and an AI agent security report | Controls verified; severe risks resolved or formally accepted | Implementation, release, operations, incident response |
 | Feedback loop | Usage/quality/reliability/security/cost telemetry and incidents | Updated requirements/specs/evaluations and corrective tasks | Findings are triaged, owned, and tracked to closure | Next lifecycle iteration |
 
 ## Traceability convention

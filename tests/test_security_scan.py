@@ -53,6 +53,14 @@ for path in sorted(folder.rglob("*")):
     if path.is_file():
         for number, line in enumerate(path.read_text(errors="replace").split("\n"), 1):
             hits.append((str(path), number, line))
+if "cyclonedx" in arguments:
+    if behaviour == "no sbom":
+        print("cannot make it")
+        sys.exit(4)
+    packages = [{"type": "library", "name": line.split("==")[0], "purl": "pkg:pypi/" + line} for _, _, line in hits if "==" in line]
+    where = str(folder) if behaviour == "leaks" else "requirements.txt"
+    pathlib.Path(output).write_text(json.dumps({"bomFormat": "CycloneDX", "metadata": {"component": {"name": str(folder)}}, "components": [{"type": "application", "name": where}, *packages]}))
+    sys.exit()
 def marked(mark): return [hit for hit in hits if mark in hit[2]]
 levels = ("HIGH", "MEDIUM", "LOW")
 if tool == "Bandit":
@@ -599,6 +607,71 @@ class PentestTests(ScanTest):
                 self.assertEqual(self.give(data)["status"], "Needs verification")
                 self.assertIn("penetration test", " ".join(self.data["warnings"]))
         self.assertEqual(self.scan("--pentest", str(self.root / "none.json")), 1)
+
+
+class FileTests(ScanTest):
+    """The files for other tools: SARIF and the SBOM."""
+
+    def read(self, name: str) -> dict:
+        return json.loads((self.report / name).read_text(encoding="utf-8"))
+
+    def results(self) -> list[dict]:
+        return self.read("report.sarif")["runs"][0]["results"]
+
+    def test_sarif_holds_every_finding_and_no_secret(self) -> None:
+        self.commit({"app.py": "x\nBANDIT-HIGH\n"})
+        self.write({"b.py": f"SEMGREP-LOW {planted.token()}\n"})
+        self.against_base()
+        self.assertEqual({item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for item in self.results()}, {"app.py", "b.py"})
+        self.assertNotIn(planted.token()[4:], (self.report / "report.sarif").read_text(encoding="utf-8"))
+
+    def test_sarif_names_files_from_the_top_of_the_repository(self) -> None:
+        self.write({"sub/app.py": "BANDIT-HIGH\n"})
+        self.project = self.project / "sub"
+        self.scan()
+        self.assertEqual(self.results()[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], "sub/app.py")
+
+    def test_an_incomplete_scan_leaves_no_sarif(self) -> None:
+        """GitHub would close the alerts that are missing in it as fixed."""
+        self.write({"app.py": "BANDIT-HIGH\n"})
+        self.assertEqual(self.scan(), 1)
+        self.assertTrue((self.report / "report.sarif").is_file())
+        self.behave(Semgrep="crash")
+        self.assertEqual(self.scan(), 1)
+        self.assertFalse((self.report / "report.sarif").exists())
+
+    def test_the_sbom_lists_packages_under_the_name_of_the_project(self) -> None:
+        self.write({"requirements.txt": "flask==3.1.0\n"})
+        self.assertEqual(self.scan("--sbom"), 0)
+        data = self.read("sbom.cdx.json")
+        self.assertEqual(data["metadata"]["component"]["name"], "project")
+        self.assertIn("flask", [item["name"] for item in data["components"]])
+        self.assertNotIn(self.temp.name + "/", json.dumps(data).replace("\\\\", "/"))
+        self.assertNotIn("sbom", self.data)
+
+    def test_without_the_option_there_is_no_sbom(self) -> None:
+        self.write({"requirements.txt": "flask==3.1.0\n"})
+        self.scan("--sbom")
+        self.assertEqual(self.scan(), 0)
+        self.assertFalse((self.report / "sbom.cdx.json").exists(), "an old SBOM was left")
+
+    def test_an_sbom_that_fails_is_not_a_pass(self) -> None:
+        for behaviour in ("no sbom", "leaks"):
+            with self.subTest(behaviour):
+                self.behave(Trivy=behaviour)
+                self.write({"requirements.txt": "flask==3.1.0\n"})
+                self.assertEqual(self.scan("--sbom"), 2)
+                self.assertFalse((self.report / "sbom.cdx.json").exists())
+                self.assertIn("SBOM", self.data["result"])
+                self.assertTrue((self.report / "report.sarif").is_file())
+        self.write({"app.py": "BANDIT-HIGH\n"})
+        self.assertEqual(self.scan("--sbom"), 1)
+        self.missing = {"trivy"}
+        self.assertEqual(self.scan("--sbom"), 1)
+
+    def test_an_sbom_without_packages_says_so(self) -> None:
+        self.assertEqual(self.scan("--sbom"), 0)
+        self.assertIn("lock file", " ".join(self.data["warnings"]))
 
 
 class ProgramTests(unittest.TestCase):

@@ -91,7 +91,7 @@ def test_scan(folder: Path) -> None:
         code = subprocess.run([sys.executable, str(script), str(project), "--output", str(output), *options], env={**os.environ, **variables}, check=False).returncode
         if code != wanted:
             sys.exit(f"{title}: exit code {code} instead of {wanted}")
-        text = (output / "report.json").read_text(encoding="utf-8") + (output / "report.md").read_text(encoding="utf-8")
+        text = "".join(path.read_text(encoding="utf-8") for path in output.iterdir())
         if token() in text:
             sys.exit(f"{title}: the report holds the secret")
         return json.loads((output / "report.json").read_text(encoding="utf-8"))
@@ -102,13 +102,18 @@ def test_scan(folder: Path) -> None:
     git("commit", "-q", "-m", "Clean")
     scan("A clean project passes", 0)
     plant(project)
-    found = scan("The planted problems fail", 1, "--base", "HEAD")["problems"]
+    found = scan("The planted problems fail", 1, "--base", "HEAD", "--sbom")["problems"]
     tools = {tool for item in found for tool in item["tools"]}
     kinds = {item["kind"] for item in found}
     places = {(item["file"], item["line"]) for item in found if item["blocks"]}
     wanted = {("app.py", 13), ("app.py", 19), ("settings.py", 1), ("requirements.txt", 0), ("main.tf", 10), (".claude/settings.json", 3)}
     if tools != {"Semgrep", "Bandit", "Gitleaks", "Trivy"} or kinds != {"SAST", "AI security", "Secrets", "SCA", "IaC"} or not places >= wanted:
         sys.exit(f"Not everything was found: {tools}, {kinds}, {places}")
+    alerts = json.loads((output / "report.sarif").read_text(encoding="utf-8"))["runs"][0]["results"]
+    sbom = json.loads((output / "sbom.cdx.json").read_text(encoding="utf-8"))
+    packages = {(item["name"], item.get("version")) for item in sbom["components"]}
+    if len(alerts) != len(found) or ("django", "3.2.0") not in packages or sbom["metadata"]["component"]["name"] != "project":
+        sys.exit(f"The SARIF file or the SBOM is wrong: {len(alerts)} of {len(found)} findings, {packages}")
     git("add", "-A", "-f")
     git("commit", "-q", "-m", "Planted")
     (project / "app.py").write_text("import os\n\n" + APP, encoding="utf-8")
