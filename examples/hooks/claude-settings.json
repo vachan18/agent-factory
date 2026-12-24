@@ -62,7 +62,8 @@
       "Edit(./.git/hooks/**)",
       "Edit(./.github/copilot/settings.json)",
       "Edit(./.github/copilot/settings.local.json)",
-      "Edit(./.github/workflows/**)"
+      "Edit(./.github/workflows/**)",
+      "Edit(./.security/accepted.json)"
     ]
   },
   "hooks": {

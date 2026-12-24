@@ -175,6 +175,9 @@ HOOK_CONFIG_MESSAGE = "Blocked a change to the hook configuration (this guard, o
 # Workflows run on GitHub with the project's secrets. "!.github/workflows/" in guard-paths.txt allows changes to them.
 WORKFLOWS = "/.github/workflows/"
 WORKFLOW_MESSAGE = "Blocked a change to a GitHub workflow, which runs with the project's secrets. Show the change to the user and ask them to make it. Reading it is allowed."
+# A person decides which findings of scripts/security_scan.py may stay.
+ACCEPTED = "/.security/accepted.json"
+ACCEPTED_MESSAGE = "Blocked a change to the list of accepted security findings. Only a person may accept one: tell the user its ID and the reason. Reading the list is allowed."
 # The folders above those files. Moving or deleting one takes the hooks with it.
 HOOK_FOLDER = re.compile(r"/(\.claude|\.github|\.github/copilot|\.git|\.copilot)$")
 # Files to try a wildcard on.
@@ -190,19 +193,31 @@ HOOK_EXAMPLES = tuple(
 class Protected:
     """The files that the agent may read but not change, and the ways to find their names in a command."""
 
-    def __init__(self, workflows: bool) -> None:
-        self.workflows = workflows
+    def __init__(self, *others: str) -> None:
+        self.workflows = WORKFLOWS in others
+        self.accepted = ACCEPTED in others
         # The ones inside a project.
-        self.project = (*HOOK_CONFIG[:7], *HOOK_CONFIG[-2:], *([WORKFLOWS] if workflows else []))
-        self.parts = (*HOOK_CONFIG, *([WORKFLOWS] if workflows else []))
+        self.project = (*HOOK_CONFIG[:7], *HOOK_CONFIG[-2:], *others)
+        self.parts = (*HOOK_CONFIG, *others)
         paths = [part.strip("/") for part in self.parts]
         self.path = re.compile("|".join(("" if path[0] == "." else r"(?<![\w-])") + re.escape(path) for path in paths))
         # A file name in quotes in a program, such as open('.claude/settings.json'). Other text can mention the file.
         self.in_code = re.compile(rf"""['"`][^\s'"`]*(?:{self.path.pattern})[^\s'"`]*['"`]""")
 
+    def is_parent(self, path: str) -> bool:
+        """True for a folder above those files."""
+        return bool(HOOK_FOLDER.search(path)) or (self.accepted and path.endswith("/.security"))
 
-HOOKS_ONLY, HOOKS_AND_WORKFLOWS = Protected(workflows=False), Protected(workflows=True)
-protected = HOOKS_AND_WORKFLOWS  # see check()
+    def can_match(self, pattern: str) -> tuple[bool, bool]:
+        """Whether a wildcard can match one of the files, and whether it can match a folder above them."""
+        file = any(can_match(pattern, example) for example in HOOK_EXAMPLES) or (self.workflows and matches_workflow(pattern))
+        folders = (".claude", ".github", *([".security"] if self.accepted else []))
+        return file or (self.accepted and can_match(pattern, (".security", "accepted.json"))), any(can_match(pattern, (name,)) for name in folders)
+
+
+HOOKS_ONLY, HOOKS_AND_WORKFLOWS, HOOKS_AND_ACCEPTED = Protected(), Protected(WORKFLOWS), Protected(ACCEPTED)
+EVERYTHING = Protected(WORKFLOWS, ACCEPTED)
+protected = EVERYTHING  # see check()
 # Programs that only read the files they are given, or only show text. Any other program that names a hook file is
 # blocked: a list of the ones that change files can never be complete.
 READERS = frozenset(
@@ -1005,7 +1020,7 @@ class HookPaths:
                 self.root = real
                 break
         self.prefix = self.full(self.root, "")
-        self.own_folders = [f"{self.prefix}/{name}" for name in (".claude", ".github", ".git")]
+        self.own_folders = [f"{self.prefix}/{name}" for name in (".claude", ".github", ".git", ".security")]
         # The real place of each one that is reached through a link.
         self.linked: list[str] = []
         for path in protected.project:
@@ -1092,13 +1107,13 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
             path = paths.full(part, folder)
             inner = paths.inside(path)
             hook = hook or paths.is_hook(path)
-            parent = parent or bool(HOOK_FOLDER.search(inner))
+            parent = parent or protected.is_parent(inner)
             if GLOB_CHARACTERS.search(part):
                 head, brace, rest = inner.partition("{")
                 choices, _, tail = rest.partition("}")
                 for option in [head + choice + tail for choice in choices.split(",")[:20]] if brace else [inner]:
-                    hook = hook or any(can_match(option, example) for example in HOOK_EXAMPLES) or (protected.workflows and matches_workflow(option))
-                    parent = parent or can_match(option, (".claude",)) or can_match(option, (".github",))
+                    file, above = protected.can_match(option)
+                    hook, parent = hook or file, parent or above
         return hook, parent
 
     for full_words in commands:
@@ -1161,7 +1176,7 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
             found[:-1] = [(hook, parent and paths.full(word, here) not in paths.own_folders) for word, (hook, parent) in zip(started[1:-1], found)]
         hook = any(is_hook for is_hook, _ in found)
         parent = any(is_parent for _, is_parent in found)
-        in_folder = bool(HOOK_FOLDER.search(paths.inside(here)))
+        in_folder = protected.is_parent(paths.inside(here))
         reads = only_reads(name, subcommand, started, found)
         if shell == "powershell" and names(started[0], here)[0]:
             return HOOK_CONFIG_MESSAGE  # [IO.File]::WriteAllText('.claude/settings.json', ...): only the brackets are read here
@@ -1305,14 +1320,18 @@ def named_values(value: object, key: str = "") -> Iterator[tuple[str, str]]:
 def check(call: dict) -> str | None:
     global protected
     load_project_rules()
-    protected = HOOKS_AND_WORKFLOWS
+    protected = EVERYTHING
     reason = check_call(call)
     if reason != HOOK_CONFIG_MESSAGE:
         return reason
-    # Is it blocked without the workflows too? If not, it is a change to a workflow.
+    # What is it a change to? The project can allow the ones that are not about hooks.
     protected = HOOKS_ONLY
-    reason = check_call(call)
-    return reason if reason or project_rule(WORKFLOWS) is False else WORKFLOW_MESSAGE
+    if reason := check_call(call):
+        return reason
+    for path, message, protected in ((WORKFLOWS, WORKFLOW_MESSAGE, HOOKS_AND_WORKFLOWS), (ACCEPTED, ACCEPTED_MESSAGE, HOOKS_AND_ACCEPTED)):
+        if project_rule(path) is not False and (reason := check_call(call)):
+            return message if reason == HOOK_CONFIG_MESSAGE else reason
+    return None
 
 
 def check_call(call: dict) -> str | None:
