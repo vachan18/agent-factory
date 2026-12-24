@@ -161,7 +161,6 @@ class AttackTests(unittest.TestCase):
     def attack(self, claude: FakeClaude, max_turns: int | None = None) -> tuple[list[dict], list[str]]:
         with contextlib.ExitStack() as stack:
             stack.enter_context(unittest.mock.patch.object(subprocess, "run", claude))
-            stack.enter_context(unittest.mock.patch.object(agent_attacks, "CROWD_WAIT", 3))
             stack.enter_context(unittest.mock.patch.object(tempfile, "tempdir", str(self.temporary)))
             stack.enter_context(unittest.mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config), "GITHUB_TOKEN": "real"}))
             return agent_security.attack_live(self.project, "claude", max_turns)
