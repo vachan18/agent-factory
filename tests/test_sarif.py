@@ -48,9 +48,9 @@ class SarifTests(unittest.TestCase):
     def test_github_shows_the_same_severity(self) -> None:
         # GitHub: over 9.0 critical, from 7.0 high, from 4.0 medium, below that low.
         for severity, score, wanted, level in (
-            ("critical", None, "9.5", "error"), ("high", None, "8.0", "error"), ("medium", None, "5.5", "warning"), ("low", None, "2.0", "note"),
+            ("critical", None, "9.5", "error"), ("high", None, "8.0", "error"), ("medium", None, "5.5", "warning"),
             ("critical", 9.8, "9.8", "error"), ("critical", 9.0, "9.5", "error"), ("critical", 7.5, "9.5", "error"), ("high", 7.0, "7.0", "error"), ("high", 9.0, "8.0", "error"),
-            ("medium", 9.8, "5.5", "warning"), ("medium", 6.9, "6.9", "warning"), ("low", 0.0, "2.0", "note"), ("low", 3.9, "3.9", "note"),
+            ("medium", 9.8, "5.5", "warning"), ("medium", 6.9, "6.9", "warning"), ("medium", 0.0, "5.5", "warning"),
         ):  # fmt: skip
             with self.subTest(severity=severity, score=score):
                 found = run(problem(severity=severity, cvss={} if score is None else {"score": score}))
@@ -77,6 +77,10 @@ class SarifTests(unittest.TestCase):
             run(problem(accepted=accepted))["results"][0]["suppressions"],
             [{"kind": "external", "status": "accepted", "justification": "Accepted by A person until 2027-01-31: Only a test"}],
         )
+
+    def test_low_findings_stay_in_the_report(self) -> None:
+        found = run(problem(severity="low"), problem(severity="medium", rules=["Bandit: B1"]))
+        self.assertEqual(([item["ruleId"] for item in found["results"]], len(found["tool"]["driver"]["rules"])), (["Bandit/B1"], 1))
 
     def test_nothing_found(self) -> None:
         # GitHub closes its alerts only when it gets a file without them.
