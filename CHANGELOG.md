@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-25
+
 ### Added
 
 - **`security/` is the one place to start with security.** It holds the guides and workflows for the vulnerability scan, the secret scans, the penetration test and the AI agent security test, and says which one to use for what. During development they were in `examples/`. **If you copied the vulnerability scan's workflow from the main branch, copy it again and replace the commit SHA:** it installs the scanners from the new path.
