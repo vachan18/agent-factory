@@ -153,6 +153,7 @@ class Application:
         # A copy per server, so that what one test changes (such as a role) never shows up in the next.
         self.accounts: dict[str, AccountInfo] = {name: AccountInfo(**data) for name, data in ACCOUNTS.items()}
         self.session_cookie = "session"  # a test may rename it, as real applications use other names
+        self.inputs_need_login = False  # a test may put the injection, SSRF and file routes behind the login
         self.sessions: dict[str, str] = {}  # cookie value -> username
         self.failed_logins: dict[str, int] = {}
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
@@ -230,7 +231,9 @@ class Handler(BaseHTTPRequestHandler):
             "/greet": lambda: self.greet(query), "/fetch": lambda: self.fetch(query), "/download": lambda: self.download(query),
             "/order-status": self.order_status, "/debug": self.debug, "/.env": self.env_file, "/token-admin": self.token_admin,
         }
-        if path.startswith("/orders/"):
+        if self.app.inputs_need_login and path in ("/user", "/ping", "/greet", "/fetch", "/download") and self.session_user() is None:
+            self.reply(401, "log in first")
+        elif path.startswith("/orders/"):
             self.orders(path)
         elif path in routes:
             routes[path]()
@@ -315,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- api ---
     def api_profile(self) -> None:
-        user = self.session_user()
+        user = self.session_user() or ("alice" if self.app.has("auth_no_login") else None)
         if user is None:
             self.reply(401, "log in first")
             return
