@@ -11,9 +11,11 @@ from urllib.parse import quote
 
 from security_findings import plain, screen
 
-LEVELS = {"critical": "error", "high": "error", "medium": "warning", "low": "note"}
+# Low findings are mostly hints, such as "this imports subprocess". GitHub writes a comment about each new one, and they would
+# hide the others. They are in the report.
+LEVELS = {"critical": "error", "high": "error", "medium": "warning"}
 # The number that stands for a severity, and the CVSS scores that GitHub shows as that severity.
-NUMBERS = {"critical": (9.5, 9.1, 10.0), "high": (8.0, 7.0, 8.9), "medium": (5.5, 4.0, 6.9), "low": (2.0, 0.1, 3.9)}
+NUMBERS = {"critical": (9.5, 9.1, 10.0), "high": (8.0, 7.0, 8.9), "medium": (5.5, 4.0, 6.9)}
 MAX_TEXT = 1000
 
 
@@ -57,7 +59,7 @@ def as_result(problem: dict[str, Any], index: int, prefix: str) -> dict[str, Any
         "partialFingerprints": {"primaryLocationLineHash": problem["id"]},
     }  # fmt: skip
     if accepted := problem["accepted"]:
-        # Left out, it would look fixed.
+        # GitHub does not use this, and shows the finding as open. Left out, it would look fixed.
         why = f"Accepted by {accepted['accepted_by']} until {accepted['until']}: {accepted['reason']}"
         result["suppressions"] = [{"kind": "external", "status": "accepted", "justification": screen(why)}]
     return result
@@ -67,6 +69,8 @@ def as_sarif(data: dict[str, Any]) -> dict[str, Any]:
     rules: dict[str, dict[str, Any]] = {}
     results = []
     for problem in data["problems"]:
+        if problem["severity"] not in LEVELS:
+            continue
         name = rule_of(problem)
         about = rules.setdefault(name, as_rule(name, problem))["properties"]
         about["security-severity"] = str(max(float(about["security-severity"]), number(problem)))

@@ -56,7 +56,8 @@ The scan writes `security-report/report.sarif`, and the workflow's second job, `
 - When a scanner fails, there is no SARIF file. GitHub would otherwise close the missing alerts as fixed.
 - Pull requests from forks and from Dependabot are scanned, but not uploaded.
 - A private repository needs [GitHub Code Security](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github) for this. Without it, delete the `upload-sarif` job.
-- An accepted finding stays in the file, marked as suppressed. GitHub does not say that it uses this mark, so you may have to dismiss the alert there too.
+- **Accept a finding in both places.** GitHub does not read `.security/accepted.json`, and shows an accepted finding as open. Dismiss the alert there too, or GitHub's own check on the pull request keeps failing for a serious one.
+- Findings of low severity are only in the report, because GitHub writes a comment about each new one.
 - GitHub needs a line for each alert. A finding about a whole file is shown at line 1, and says so.
 
 ## List your packages (SBOM)
