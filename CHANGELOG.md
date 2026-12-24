@@ -6,6 +6,9 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ### Added
 
+- **`scripts/vulnerabilities.py` follows each vulnerability from found to fixed,** with a number that stays, such as `AF-VULN-001`, in `.security/vulnerabilities.json`. An open entry holds no title, file or detail. `fixed` needs a complete scan of the commit without the finding, the commit of the fix and a regression test, and writes `SECURITY-CHANGELOG.md`. The register is optional.
+- `security_scan.py` and `pentest.py` show that number, and **fail at any severity when a vulnerability that was fixed is back,** unless a person accepted it. The workflow in `examples/security/` also fails when a regression test was removed. **If you copied the workflow, copy it again and replace the commit SHA.**
+- The scan and the penetration test warn when an entry in `.security/accepted.json` ends within 14 days.
 - **`security_scan.py` writes `report.sarif`, and the workflow in `examples/security/` shows the findings of medium severity and above in GitHub's Security tab.** Only a separate job, which runs no scanner, may write there. A scan in which a scanner failed writes no SARIF, because GitHub would close the missing alerts as fixed. **If you copied the workflow, copy it again and replace the commit SHA.**
 - `security_scan.py --sbom` writes a list of the project's packages in CycloneDX format. The workflow keeps it with each run.
 - The example workflow also scans the main branch, on each change and once a week. This finds new vulnerabilities in old packages, and fails when an accepted finding has expired. Before, an expired one was only a warning in pull requests.

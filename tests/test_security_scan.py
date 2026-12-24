@@ -420,6 +420,12 @@ class AcceptTests(ScanTest):
         self.write({"app.py": "BANDIT-HIGH\n"})
         self.assertEqual(self.against_base(), 0)
 
+    def test_an_end_in_the_next_two_weeks_is_announced(self) -> None:
+        for days, soon in ((0, True), (14, True), (15, False)):
+            self.accept(self.entry(days=days))
+            self.against_base()
+            self.assertEqual("ends soon" in " ".join(self.data["warnings"]), soon, days)
+
     def test_a_change_cannot_accept_its_own_findings(self) -> None:
         self.write({"app.py": "BANDIT-HIGH\n", ".security/accepted.json": json.dumps([self.entry()])})
         self.assertEqual(self.against_base(), 1)

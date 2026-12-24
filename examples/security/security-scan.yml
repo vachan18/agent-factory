@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vachan18/agent-factory
-          # CHANGE: the full commit SHA of an Agent Factory version that has scripts/security_scan.py.
+          # CHANGE: the full commit SHA of an Agent Factory version that has scripts/vulnerabilities.py.
           ref: REPLACE-WITH-A-COMMIT-SHA
           path: agent-factory
           persist-credentials: false
@@ -60,6 +60,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: python agent-factory/scripts/security_scan.py project --sbom ${BASE:+--base "$BASE"}
+      - name: Check the register of vulnerabilities
+        if: always()
+        run: python agent-factory/scripts/vulnerabilities.py check project
       - name: Show the report
         if: always()
         run: head -c 900000 security-report/report.md >> "$GITHUB_STEP_SUMMARY"

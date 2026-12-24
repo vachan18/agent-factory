@@ -120,7 +120,34 @@ def test_scan(folder: Path) -> None:
     scan("Old problems on other lines pass", 0, "--base", "HEAD")
     (project / "app.py").write_text(APP + '\n\ndef run(name):\n    return subprocess.check_output("ls " + name, shell=True)\n', encoding="utf-8")
     scan("A new problem fails", 1, "--base", "HEAD")
-    print("Every scanner found its problems.")
+
+    def follow(command: str, *options: str) -> None:
+        print(f"--- vulnerabilities.py {command}", flush=True)
+        script = Path(__file__).resolve().parents[1] / "scripts" / "vulnerabilities.py"
+        if code := subprocess.run([sys.executable, str(script), command, str(project), *options], check=False).returncode:
+            sys.exit(f"vulnerabilities.py {command}: exit code {code} instead of 0")
+
+    def commit(title: str) -> str:
+        git("add", "-A", "-f")
+        git("commit", "-q", "-m", title)
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=project, check=True, capture_output=True, text=True).stdout.strip()
+
+    follow("record", "--scan", str(output / "report.json"))
+    entries = json.loads((project / ".security" / "vulnerabilities.json").read_text(encoding="utf-8"))
+    ping = next(item for item in found if (item["file"], item["line"]) == ("app.py", 13))
+    number = next(entry["id"] for entry in entries if set(entry["fingerprints"]) & set(ping["ids"]))
+    (project / "app.py").write_text(APP.replace('"ping -c 1 " + host, shell=True', '["ping", "-c", "1", "--", host]'), encoding="utf-8")
+    (project / "test_app.py").write_text("def test_ping_uses_no_shell():\n    pass\n", encoding="utf-8")
+    fix = commit("Fix")
+    scan("The fixed project passes", 0, "--base", "HEAD~1")
+    follow("fixed", number, "--scan", str(output / "report.json"), "--commit", fix, "--test", "test_app.py::test_ping_uses_no_shell", "--summary", "A shell ran text of a user", "--component", "Ping page", "--cwe", "CWE-78")
+    follow("check")
+    commit("Register")
+    (project / "app.py").write_text(APP, encoding="utf-8")
+    back = [item for item in scan("A fixed problem that is back fails", 1, "--base", "HEAD")["problems"] if item["number"] == number]
+    if not back or back[0]["status"] != "Returned after a fix" or not back[0]["blocks"]:
+        sys.exit(f"The fixed problem is not shown as returned: {back}")
+    print("Every scanner found its problems, and a fixed one that came back was noticed.")
 
 
 if __name__ == "__main__":

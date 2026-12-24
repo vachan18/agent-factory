@@ -11,10 +11,11 @@ The report is also written as SARIF, for GitHub's Security tab.
 
 The scanners must be installed. They download rules and vulnerability data, and send none of your code. They work on a
 temporary copy of the files that Git does not ignore, so the project is not changed. A finding stops counting only when a
-person accepts it in .security/accepted.json. With --base, that file and the settings of the scanners come from the base,
-so a change cannot approve itself.
+person accepts it in .security/accepted.json. With --base, that file, the register of vulnerabilities.py and the settings of
+the scanners come from the base, so a change cannot approve itself. A vulnerability that the register calls fixed fails at any
+severity when it is back.
 
-Exit code 0: nothing that blocks. 1: a new finding that is high or critical. 2: it could not be tested.
+Exit code 0: nothing that blocks. 1: a new finding that is high or critical, or one that was fixed before. 2: it could not be tested.
 A clean report does not prove that the code is secure. Scanners miss logic errors and missing access checks.
 """
 
@@ -39,10 +40,12 @@ from typing import Any
 
 from boundary_check import KEPT_VARIABLES
 from sarif import as_sarif
-from security_findings import BLOCKING, SEVERITIES, SHOWN, UNSAFE, VALIDATED, Finding, Problem, Unreadable, identify, merge, plain, read, redact, screen
+from security_findings import SEVERITIES, UNSAFE, VALIDATED, Finding, Problem, Unreadable, identify, merge, plain, read, redact, screen
+from security_register import REGISTER, BadRegister, assign, read_register
 
 TIME_LIMIT = 600
 MAX_DAYS = 366
+SOON = 14  # days
 ACCEPTED = ".security/accepted.json"
 WORKFLOWS = ".github/workflows/"
 VERDICTS = ("likely real", "likely false alarm", "unclear")
@@ -129,7 +132,7 @@ def prepare(head: Path, base: Path | None) -> list[str]:
     new, old = files_in(head), files_in(base) if base else {}
     if base:
         for name in sorted(new.keys() | old.keys()):
-            watched = name == ACCEPTED or name.startswith(WORKFLOWS) or name.rpartition("/")[2] in FROM_BASE
+            watched = name in (ACCEPTED, REGISTER) or name.startswith(WORKFLOWS) or name.rpartition("/")[2] in FROM_BASE
             if not watched or (name in new and name in old and new[name].read_bytes() == old[name].read_bytes()):
                 continue
             use = "It runs in CI." if name.startswith(WORKFLOWS) else "It has no effect on this scan, and counts once it is in the base."
@@ -275,7 +278,7 @@ def make_sbom(name: str, copy: Path, work: Path) -> tuple[dict[str, Any], list[s
 
 
 def read_accepted(copy: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
-    """The findings that a person accepted, by ID, and what is wrong with the other entries."""
+    """The findings that a person accepted, by ID, and what a person should know about the entries."""
     path = copy / ACCEPTED
     if not path.is_file():
         return {}, []
@@ -304,6 +307,8 @@ def read_accepted(copy: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
         if wrong:
             problems.append(f"Entry {number} in {ACCEPTED} does not count: {wrong}.")
         else:
+            if until <= today + datetime.timedelta(SOON):
+                problems.append(f"Entry {number} in {ACCEPTED} ends soon, on {until}. After that, its finding counts again.")
             accepted[entry["id"].strip()] = {name: str(redact(entry[name], [])) for name in ("reason", "accepted_by", "until")}
     return accepted, problems
 
@@ -390,12 +395,12 @@ def place(item: Finding) -> str:
 def as_data(problem: Problem) -> dict[str, Any]:
     first = problem.first
     return {
-        "id": first.id, "ids": problem.ids, "kind": first.kind, "severity": problem.severity, "title": first.title, "file": first.file, "line": first.line, "end": first.end,
+        "id": first.id, "number": problem.entry["id"] if problem.entry else "", "ids": problem.ids, "same_code": problem.same_code, "kind": first.kind, "severity": problem.severity, "title": first.title, "file": first.file, "line": first.line, "end": first.end,
         "cwe": problem.cwe, "owasp": problem.owasp, "cve": first.cve, "cvss": first.cvss, "package": first.package, "installed": first.installed, "fixed": first.fixed,
         "tools": problem.tools, "rules": [f"{item.tool}: {item.rule}" for item in problem.findings], "validation": problem.validation, "place": first.place,
         "code": first.code, "fix": problem.fix, "links": sorted({item.link for item in problem.findings if item.link}),
         "new": problem.new, "moved_from": problem.moved_from, "accepted": problem.accepted, "blocks": problem.blocks, "review": problem.review,
-        "component": problem.component, "exploitability": problem.exploitability, "status": problem.status,
+        "validated": problem.validated, "component": problem.component, "exploitability": problem.exploitability, "status": problem.status,
     }  # fmt: skip
 
 
@@ -416,9 +421,10 @@ def card(item: dict[str, Any], rows: list[tuple[str, str]], code: str = "") -> l
     if item["accepted"]:
         every.append(("Accepted", plain(f"by {item['accepted']['accepted_by']} until {item['accepted']['until']}: {item['accepted']['reason']}")))
     every.append(("Status", plain(item["status"])))
-    lines = ["", f"### {item['severity'].upper()}: {plain(item['title'][:300])}", "", "| Field | Value |", "|---|---|"]
+    number = f"{item['number']}, " if item["number"] else ""
+    lines = ["", f"### {item['severity'].upper()}: {number}{plain(item['title'][:300])}", "", "| Field | Value |", "|---|---|"]
     lines += [f"| {name} | {value} |" for name, value in every if value]
-    now = VALIDATED if item["exploitability"] == SHOWN else "Detected"
+    now = VALIDATED if item["validated"] else "Detected"
     lines += fenced(code) if code else [""]
     return [*lines, " \u2192 ".join(f"**{step}**" if step == now else step for step in ("Detected", VALIDATED, "Fixed and retested"))]
 
@@ -493,6 +499,10 @@ def assess(project: Path, base: str | None, review: Path | None, attacks: Path |
     warnings = prepare(head, copies[0] if base else None)
     accepted, wrong = read_accepted(copies[0])
     warnings += wrong
+    try:
+        entries = read_register(copies[0])
+    except BadRegister as error:
+        raise CannotTest(str(error)) from None
     has_python = any(path.suffix in (".py", ".pyw") for copy in copies for path in files_in(copy).values())
     tools = [tool for tool in TOOLS if tool != "Bandit" or has_python]
     with ThreadPoolExecutor() as pool:
@@ -505,6 +515,8 @@ def assess(project: Path, base: str | None, review: Path | None, attacks: Path |
         compare(problems, found[0])
     for problem in problems:
         problem.accepted = next((accepted[name] for name in problem.ids if name in accepted), None)
+    for problem, entry in zip(problems, assign(entries, [(problem.ids, problem.same_code) for problem in problems])):
+        problem.entry = entry
     if review:
         warnings += add_review(review, problems, head)
     if attacks:
@@ -519,7 +531,9 @@ def assess(project: Path, base: str | None, review: Path | None, attacks: Path |
             warnings.append(f"The SBOM could not be made: {redact(str(error), [])}")
     failed = [scan for scan in scans if scan.error]
     blocking = sum(problem.blocks for problem in problems)
-    result = f"FAIL, {blocking} new and serious" if blocking else "PASS, nothing new and serious was found"
+    returned = sum(problem.blocks and problem.returned for problem in problems)
+    counts = [f"{number} {words}" for number, words in ((blocking - returned, "new and serious"), (returned, "returned after a fix")) if number]
+    result = f"FAIL, {', '.join(counts)}" if blocking else "PASS, nothing new and serious was found"
     if failed:
         result = f"{result + '. ' if blocking else ''}COULD NOT TEST with {', '.join(scan.tool for scan in failed)}"
     if no_sbom:
@@ -528,8 +542,10 @@ def assess(project: Path, base: str | None, review: Path | None, attacks: Path |
         now = git(project, "rev-parse", "HEAD").decode().strip()
     except CannotTest:  # no commit yet
         now = ""
+    # Without locks, or Git would write its index in the project. The register and its changelog are written after the scan.
+    changed = git(project, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", ".", f":(exclude){REGISTER}", ":(exclude)SECURITY-CHANGELOG.md")
     return {
-        "result": result, "exit_code": 1 if blocking else 2 if failed or no_sbom else 0, "project": project.name, "commit": now, "base": commit,
+        "result": result, "exit_code": 1 if blocking else 2 if failed or no_sbom else 0, "project": project.name, "commit": now, "changed": bool(changed), "base": commit,
         "scanners": [{"tool": scan.tool, "version": scan.version, "seconds": scan.seconds, "error": screen(redact(scan.error, []))} for scan in scans],
         "warnings": warnings, "notes": [screen(redact(note, [])) for scan in scans for note in scan.notes], "problems": [as_data(problem) for problem in problems],
         "prefix": git(project, "rev-parse", "--show-prefix").decode().strip(), "sbom": sbom,
@@ -574,7 +590,7 @@ def main(arguments: list[str] | None = None) -> int:
     for scan in data["scanners"]:
         print(f"  {scan['tool']}: {screen(scan['error']) or 'ran'}")
     for item in data["problems"]:
-        if item["severity"] in BLOCKING and item["blocks"]:
+        if item["blocks"]:
             print(f"  {item['severity'].upper()} {screen(item['file'])}:{item['line']} {screen(item['title'])[:200]}")
     for warning in data["warnings"]:
         print(f"  Look at this: {screen(warning)}")
