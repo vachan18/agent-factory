@@ -13,10 +13,31 @@ SECRETS_WORKFLOW = ROOT / "examples" / "secrets" / "secret-scan.yml"
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_only_the_job_that_uploads_may_write(self) -> None:
+        for path in WORKFLOWS:
+            with self.subTest(workflow=path):
+                text, _, upload = path.read_text(encoding="utf-8").partition("\n  upload-sarif:\n")
+                self.assertEqual(re.findall(r"^    permissions:\n((?:      .+\n)+)", upload, re.MULTILINE), ["      contents: read\n      actions: read\n      security-events: write\n"])
+                self.assertNotIn(": write", text)
+                # It runs nothing of the project, no scanner and no command.
+                self.assertNotIn("run:", upload)
+                self.assertEqual([re.sub("@.*", "", name) for name in re.findall(r"uses: (\S+)", upload)], ["actions/download-artifact", "github/codeql-action/upload-sarif"])
+                self.assertEqual(len(re.findall(r"uses: \S+@[0-9a-f]{40} # v\d", upload)), 2)
+                for words in ("needs: security-scan", "!cancelled()", "needs.security-scan.outputs.sarif", "head.repo.full_name == github.repository", "dependabot[bot]"):
+                    self.assertIn(words, upload)
+                self.assertNotIn("secrets.", upload)
+
+    def test_the_main_branch_is_scanned_too(self) -> None:
+        # GitHub needs it to compare, and an exception that has expired fails only there.
+        for path in WORKFLOWS:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("  push:\n    branches: [main]", text)
+            self.assertRegex(text, r"  schedule:\n    - cron: ")
+
     def test_everything_is_pinned_read_only_and_without_secrets(self) -> None:
         for path in WORKFLOWS:
             with self.subTest(workflow=path):
-                text = path.read_text(encoding="utf-8")
+                text = path.read_text(encoding="utf-8").partition("\n  upload-sarif:\n")[0]
                 actions = re.findall(r"uses: (\S+)", text)
                 self.assertTrue(actions)
                 for action in actions:  # not trivy-action, whose tags were replaced once

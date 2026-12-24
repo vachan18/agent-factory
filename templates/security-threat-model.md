@@ -61,7 +61,7 @@ Do not treat prompt wording as an authorization control. Enforce access and appr
 | Check | Method/tool | Frequency/gate | Evidence/result |
 |---|---|---|---|
 | Threat-specific tests | | | |
-| Dependency/SBOM scanning | [for example the Agent Factory security scan] | | |
+| Dependency/SBOM scanning | [for example the Agent Factory security scan, with `--sbom`] | | |
 | Static analysis/secrets scanning | [for example the Agent Factory security scan] | | |
 | Access-control and sandbox tests | | | |
 | Penetration test of a test copy | [for example the Agent Factory penetration test; who authorized it] | | |
