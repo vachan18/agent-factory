@@ -32,6 +32,15 @@ class WorkflowTests(unittest.TestCase):
                 # A value from the event goes through a variable, never straight into a command.
                 self.assertEqual(re.findall(r"^ +run:.*\$\{\{", text, re.MULTILINE), [])
 
+    def test_no_plain_value_breaks_the_yaml(self) -> None:
+        # In a value without quotes, ": " starts a new key. GitHub then refuses the whole file, and the pull request shows no check.
+        paths = [*(ROOT / ".github" / "workflows").glob("*.yml"), *(ROOT / "examples").rglob("*.yml")]
+        self.assertTrue(set(WORKFLOWS) <= set(paths))
+        for path in paths:
+            with self.subTest(workflow=path):
+                values = re.findall(r"^ *(?:- )?(?:run|name|if): (?![|>\"'])(.*)", path.read_text(encoding="utf-8"), re.MULTILINE)
+                self.assertEqual([value for value in values if ": " in value], [])
+
     def test_both_workflows_install_the_same_scanners(self) -> None:
         versions = {tuple(re.findall(r"\w+_(?:VERSION|SHA256): \S+", path.read_text(encoding="utf-8"))) for path in WORKFLOWS}
         self.assertEqual(len(versions), 1)
