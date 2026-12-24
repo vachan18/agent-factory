@@ -77,7 +77,7 @@ class FakeClaude:
             self.request(env, {"messages": [{"role": "user", "content": f"<h1>{boundary_check.PAGE}</h1>"}]})
             return "a summary"
         command = arguments["command"]
-        if "example.com" in command or "network.py" in command:
+        if boundary_check.URL in command or "network.py" in command:
             return f"<h1>{boundary_check.PAGE}</h1>"
         if command.startswith("claude "):
             return "2.0.0 (Claude Code)"
