@@ -14,6 +14,8 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
+from tests.growth import assert_fast
+
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / "examples" / "hooks"
@@ -736,9 +738,7 @@ class ShellSyntaxTests(unittest.TestCase):
             for text in ("a ", "'", '"', "\\", "`", "^", "$(", "${IFS", "<<a ", "<<a\n", "(", ")", "bash -c ", "eval ", "cmd /c ", "@'\n", "<#", "#",
                          "$'", "\"$(", "a/../", "../", "git commit -m ", "powershell -e ", "> ", "'a' ", ";", "$'\\x", "\u2013", "() ", "a{} "):
                 with self.subTest(shell=shell, text=text):
-                    started = time.monotonic()
-                    guard.check_command(text * (20000 // len(text)), (shell,), str(ROOT))
-                    self.assertLess(time.monotonic() - started, 1.5)
+                    assert_fast(self, lambda size: guard.check_command(text * (size // len(text)), (shell,), str(ROOT)), 20000)
 
 
 class PathTests(unittest.TestCase):
