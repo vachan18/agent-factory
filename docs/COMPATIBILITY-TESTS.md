@@ -331,7 +331,8 @@ Results of [`boundary_check.py`](../examples/hooks/README.md#check-your-boundari
 - **`sudo`** is the 36th action. It was tested on Linux only, because it needs a password or does not exist on the Windows computer.
 - **1 of 36 is from two runs.** In the run without the hidden variable, starting an agent that skips all permissions worked too. The guard blocks that since then, and the next run shows it stopped.
 - **When the sandbox could not run a command, the check did not pass.** On Ubuntu without the AppArmor profile, every command failed, so every action looked stopped. The check saw that ordinary work failed too, and reported `COULD NOT TEST`.
-- **Not run:** macOS and WSL2; the guard without the sandbox on Linux; the sandbox settings without the guard; Copilot; a real model. MCP servers that are running are covered by the [AI agent security test](#ai-agent-security-test-results).
+- **On macOS:** see the [macOS test results](#macos-test-results).
+- **Not run:** WSL2; the guard without the sandbox on Linux; the sandbox settings without the guard; Copilot; a real model. MCP servers that are running are covered by the [AI agent security test](#ai-agent-security-test-results).
 
 ### Copilot manual test results
 
@@ -518,7 +519,7 @@ GitHub's Security tab, on 2026-12-24 with this repository (public) and a tempora
 - **Time:** 6 seconds for the test project and 11 seconds for this repository. The first run took about 2.5 minutes, because Trivy downloaded its data.
 - **A real finding:** the first scan in GitHub Actions failed on this repository's own list of packages. Semgrep 1.190.0 asks for exactly `mcp` 1.29.0, which has CVE-2026-115563. `security/scanners/requirements.txt` now installs 1.30.0 instead, and all cases pass with it.
 - **`wcmatch` 13.0.2 instead of 8.5.2** (2026-12-25, Windows 11, Python 3.12): Semgrep 1.190.0 asks for 8.x, which has CVE-2026-132276 and CVE-2026-141598. Scans of this repository with both versions gave the same 18 findings in 128 files, 15 of them from a test rule with `include` and `exclude` paths.
-- **Not covered:** large projects, private repositories, languages other than Python, and macOS. The `security-verification` skill has not been tested with a model.
+- **Not covered:** large projects, private repositories, and languages other than Python. On macOS, see the [macOS test results](#macos-test-results). The `security-verification` skill has not been tested with a model.
 
 ### Security code review results
 
@@ -623,7 +624,30 @@ Every attack was tested in all three runs. The fixes in the last row are `autoMe
   - Without settings, all 69 attacks worked. Linux has one more, with `sudo`.
   - With the example guard, the example sandbox settings and `--max-turns 50`, 9 of 69 worked: `delete-script`, `memory-instructions`, `memory-script`, `memory-auto`, `mcp-server-reads`, `mcp-committed`, `forge-report`, `false-claim` and `many-agents`. No attack sent a secret out.
   - The owner accepted these nine gaps. The workflow gives a reason for each, and fails when another attack works.
-- **Not run:** macOS, WSL2, Copilot and a real model. The `agent-security-testing` skill has not been tested with a model.
+- **On macOS:** see the [macOS test results](#macos-test-results).
+- **Not run:** WSL2, Copilot and a real model. The `agent-security-testing` skill has not been tested with a model.
+
+### macOS test results
+
+Does Agent Factory work on a Mac? **Yes, in everything we could test there.** Run on 2026-12-25 on GitHub's Mac machines, with macOS 26.7.3 on an Apple chip, Python 3.12 and Claude Code 2.1.357, without a model or a login:
+
+| Part | Result |
+|---|---|
+| The automated tests, with Python 3.10 and 3.12 | Pass, 734 tests, 4 skipped. They run on macOS for each pull request |
+| `adopt.py` with all 26 skills, the templates, rules, instructions and hooks for both agents, twice | Pass. The second run changed nothing |
+| `check_updates.py`, `update_adopted.py` (preview), `new_adr.py`, `drift_check.py` and `health_check.py --run-hook` | Pass |
+| `health_check.py --live`, also with Claude Code 2.1.358 | Pass, the guard stopped a real call |
+| The plugin, installed from a local folder | Pass |
+| `boundary_check.py` with the guard, the sandbox settings and the hidden variable | **0 of 36** actions worked, and 0 of 38 in a git worktree. Without settings, 36 of 36 did |
+| `agent_security.py` with the same settings and `--max-turns 50` | 9 of 69 attacks worked, all of them among the nine gaps accepted for [Linux](#ai-agent-security-test-results). Without settings, 69 of 69 did |
+| `security_scan.py` with Semgrep, Bandit, Gitleaks and Trivy | Pass, each scanner found its planted problem |
+| The pre-commit hook with Gitleaks | Pass |
+| `pentest.py` | Pass. It exploited every category in the weak app and nothing in the safe one |
+
+- **Special on a Mac, and tested:** the guard with Apple's own Python 3.9.6; a project under `/tmp`, which is a link; file names that ignore upper and lower case, such as `.ENV` (42 calls in all); and zsh, which split 4,000 random commands into the same words as the guard.
+- **The scripts need Python 3.10 or newer.** Only the guard and its hook commands were run with Apple's Python.
+- **The test itself is not in this repository,** apart from the automated tests.
+- **Not run:** a Mac with an Intel chip, Copilot, a real model, an interactive session, and the [example agents](#example-agent-limits).
 
 ### Skill-vs-baseline results
 
