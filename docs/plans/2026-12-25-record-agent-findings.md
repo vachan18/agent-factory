@@ -116,10 +116,10 @@ Guidance has no behaviour to test first; the validator checks its structure.
 
 ### Task 5: Guides (after tasks 1 to 4)
 
-- [ ] Update the documents in section 3, with the three limits from section 2 and a "What blocks" row that says agent findings never block
-- [ ] Changelog under "Unreleased", with the bold note about the workflow's commit SHA. Leave `VERSION` alone
-- [ ] Run `python scripts/validate.py`. Expect pass
-- [ ] Commit: `Explain how an agent's findings are recorded`
+- [x] Update the documents in section 3, with the three limits from section 2 and a "What blocks" row that says agent findings never block
+- [x] Changelog under "Unreleased", with the bold note about the workflow's commit SHA. Leave `VERSION` alone
+- [x] Run `python scripts/validate.py`. Expect pass
+- [x] Commit: `Explain how an agent's findings are recorded`
 
 ## 5. Final checks
 
@@ -149,9 +149,11 @@ No paid model run and no API key. `agent_eval.py --run` stays "Not run".
 | 2026-12-25 | 2 | Done | New tests seen failing, then passing; `test_vulnerabilities` (29) passes; `test_pentest` runs in the final checks | |
 | 2026-12-25 | 3 | Done | New test seen failing, then passing; `validate.py` passes | |
 | 2026-12-25 | 4 | Done | `validate.py` passes | |
+| 2026-12-25 | 5 | Done | `validate.py` passes; the trial with the real scanners is in `docs/COMPATIBILITY-TESTS.md` | |
 
 ## 7. Open questions and deviations
 
 | Question or deviation | Decision | Decided by | Date |
 |---|---|---|---|
-| | | | |
+| The second check of the trial's finding was reused from the live check of the same code earlier that day | Not repeated, because the code and the finding were the same | Agent; for review in the pull request | 2026-12-25 |
+| `security-code-review`'s guide says that a part of a line is enough, and where open questions go | Added, because the agent of the trial found it unclear | Agent; for review in the pull request | 2026-12-25 |

@@ -533,6 +533,18 @@ Tested on 2026-12-25 on Windows 11 in one Claude Code session with Claude Opus 5
 
 After these runs, two sentences in the skill were made clearer: open questions about settings outside the code, and where to report text that steers the review. The runs were not repeated.
 
+The findings of an agent in the report and the register, on the same day and the same shop, with Semgrep 1.190.0, Bandit 1.9.4, Gitleaks 8.30.1 and Trivy 0.77.0. The person who validates was made up:
+
+| Step | Result |
+|---|---|
+| A fresh agent reviews the shop and writes `findings.json` | Accepted by the script as written. The four scanners alone found nothing |
+| `security_scan.py --findings` | Passes, shows the finding in its own section, and says that a person must check one finding. `report.sarif` does not have it |
+| `vulnerabilities.py record` | `AF-VULN-001` with the source `review`. The second check was the one of the table above, of the same code |
+| `fixed` before a person validated it, and with the review of the old commit | Refused both times, with the reason |
+| `fixed` after the fix, with a test that failed before it, and a new review by another fresh agent | Closed, and `check` passes |
+| A scan without `--findings`, as in CI | Passes with the entry in the register |
+| Agent Factory 0.12.0 with that register | Stops with "COULD NOT TEST", as the changelog warns |
+
 - **One run each, on two files.** This shows that the skill can work, not how often it finds a problem, and not that it does better than an agent without it.
 - **Not tested:** whether Claude Code picks the skill by itself, a review of a change, the threat model from before a change, large projects, other languages, GitHub Copilot, and the case in `scripts/agent_eval.py`.
 
