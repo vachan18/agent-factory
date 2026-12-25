@@ -16,6 +16,11 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - The `security-threat-model.md` template and the `ai-security-threat-modeling` skill now cover any application, not only AI features. The template asks who can attack, which rules must hold and what a security review should look for, and has six new threats, `THR-009` to `THR-014`. The section numbers and the skill's name stay the same, so a threat model that you already filled in stays valid.
 - `debugging` and `security-verification` have the agent search for the same mistake in the rest of the project, and list the other places. It fixes them only when they are part of the task or you agree.
+- `release` asks for a complete security review of the code before a release that changes much of what handles logins, permissions, money or personal data.
+
+### Fixed
+
+- `security_scan.py --review` accepted `true` as the number of a line in the evidence of an agent. It is refused now.
 
 ## 0.12.0 - 2026-12-25
 

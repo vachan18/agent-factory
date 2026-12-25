@@ -73,8 +73,9 @@ def read_record(project: Path) -> dict[str, dict[str, Any]]:
         data = load(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not all(isinstance(entry, dict) and all(isinstance(entry.get(name), kind) for name, kind in FIELDS.items()) for entry in data.values()):
             raise ValueError("it is not a record of this script")
-        for entry in data.values():
-            datetime.date.fromisoformat(entry["date"])
+        # Checked here, because the error of fromisoformat holds the text, which can be anything.
+        if not all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", entry["date"], re.ASCII) for entry in data.values()):
+            raise ValueError("a date in it is not like 2027-01-31")
     except ValueError as error:
         raise CannotTest(f"{RECORD} is damaged: {error}. Delete it to start again") from None
     return data
@@ -189,7 +190,7 @@ def main(arguments: list[str] | None = None) -> int:
         else:
             status(project)
     except (CannotTest, OSError) as error:
-        print(f"COULD NOT READ: {screen(error)}")
+        print(f"COULD NOT READ: {screen(redact(str(error), []))}")
         return 2
     return 0
 

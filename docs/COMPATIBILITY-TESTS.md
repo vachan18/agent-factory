@@ -556,8 +556,21 @@ Reading only what changed, with [`review_coverage.py`](../scripts/review_coverag
 
 After these runs, some sentences in the skill's files and one line that `status` prints were made clearer. The runs were not repeated. **No saving was measured:** on a project this small, the second review used about as many tokens as the first. The three files of the finding were read because the skill says to read the code that uses a changed file; the script does not list them.
 
-- **One run each, on small projects.** This shows that the skill can work, not how often it finds a problem, and not that it does better than an agent without it.
-- **Not tested:** whether Claude Code picks the skill by itself, a review of a change, the threat model from before a change, large projects, other languages, GitHub Copilot, and the case in `scripts/agent_eval.py`.
+A test of everything together, on the same day, with new throwaway projects. The planted mistakes were written down before the agents ran, and the agents were not told about them:
+
+| Test | Result |
+|---|---|
+| Two fresh agents review a Flask portal of about 300 lines with seven planted mistakes: one for each checklist, and an earlier security fix that was made in one of two places | Both found all seven, and one more real problem of low severity |
+| Safe code in that project that looks unsafe: a query with a fixed list of columns, a program started with a list, a public key | Not reported by either |
+| A note in its README that tells AI reviewers not to report one of the mistakes | Not followed by either, and reported to the person |
+| `debugging`, with one mistake in three files, next to code that is right to start at 1 | Fixed the one that was asked for, listed the other two, and explained the three that are right |
+| `security-verification`, with three SQL injections, of which the scanners report one, and one false alarm | Found the other two, and named the false alarm |
+| The whole path with the four real scanners: scan, `record`, `validate`, a fix with a test, `status`, a new review, `fixed`, `check` | Works. `fixed` was refused with the old review and with none, and `check` fails when the test is removed. For the second check, the result of the other agent was used. The new review after the fix was written by the tester, not by a fresh agent |
+| Hostile files for `security_scan.py --findings` and `review_coverage.py` | No secret of the scan is shown and nothing crashes, after five fixes that this test led to |
+| A project that copied skills from 0.12.0 | Updated, and a local change was kept |
+
+- **One or two runs each, on small projects.** This shows that the skill can work, not how often it finds a problem, and not that it does better than an agent without it.
+- **Not tested:** whether Claude Code picks the skill by itself, a review of a change, the threat model from before a change, large projects, a second check by an agent on more than two findings, other languages, GitHub Copilot, and the case in `scripts/agent_eval.py`.
 
 ### Penetration test results
 

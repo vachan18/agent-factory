@@ -602,6 +602,14 @@ class FindingsTests(ScanTest):
         for words in ("A signed-in customer", "The owner of the order", "Orders of others are cancelled", "Update by id and customer", "not compared"):
             self.assertIn(words, self.markdown)
 
+    def test_true_is_not_a_line(self) -> None:
+        # In Python, True is the number 1.
+        steps = [{"file": "orders.py", "line": True, "code": "def cancel(order_id):"}]
+        self.assertEqual(self.give(self.finding(path=steps)), 0)
+        self.assertEqual((self.data["problems"], self.data["agent_review"]["refused"]), ([], 1))
+        with self.assertRaises(ValueError):
+            security_scan.places_of(steps, {"orders.py": self.project / "orders.py"})
+
     def test_the_scanners_still_block(self) -> None:
         self.write({"app.py": "BANDIT-HIGH\n"})
         self.assertEqual(self.give(self.finding()), 1)

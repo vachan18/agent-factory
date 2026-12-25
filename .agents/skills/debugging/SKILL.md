@@ -19,7 +19,7 @@ Do not use it to design new behavior or to plan a test strategy; use `specificat
 2. **Isolate.** Narrow the failure to the smallest input, code path, or commit that shows it. Compare a working case with a failing one, and use `git bisect` when a regression has a known good version.
 3. **Form one hypothesis at a time.** State what you think causes it and what observation would prove it wrong. Check it with logs, a debugger, or a targeted test before changing code.
 4. **Find the root cause.** Keep asking why until you reach the defect, not just the line that crashed.
-5. **Write a failing test first.** Add a test that reproduces the bug and fails for the right reason.
+5. **Write a failing test first.** Add a test that reproduces the bug and fails for the right reason. If a test fails already because of it, that is the one.
 6. **Fix the cause.** Make the smallest change that removes the root cause. Do not hide the symptom by catching and ignoring the error, adding a retry, or loosening a check.
 7. **Verify.** Run the new test, the tests around the changed code, and the original reproduction steps. Confirm the failure is gone and nothing nearby broke.
 8. **Look for the same mistake elsewhere.** Say what the mistake was in one sentence, such as "a loop that starts at 1 skips the first item". Search the project for that pattern, not only for the same words, and read each hit. List which places have the mistake, which do not, and why. Fix another place only if it is part of the task or the person agrees; otherwise report it.
@@ -65,7 +65,7 @@ Not verified: discount codes, which also call total(); no tests cover them. Foll
 
 ## Output
 
-A short debugging report, in the PR description or the ticket:
+A short debugging report, in the PR description or the ticket, or in your reply if there is neither:
 
 - Symptom and how to reproduce it, including environment and inputs.
 - Root cause, with the evidence that confirms it, and where it was introduced if known.

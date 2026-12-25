@@ -170,6 +170,13 @@ class CoverageTests(test_security_scan.ScanTest):
         self.assertLess(len(self.said.getvalue()), 2_000)
         self.assertEqual(self.record("app.py", commit=token), 2)
         self.assertNotIn(token, self.said.getvalue())
+        self.record("auth.py")
+        entry = json.loads(self.record_file.read_text(encoding="utf-8"))["auth.py"]
+        for date in (token, f"\x1b]0;x\x07{token}"):
+            with self.subTest(date=date):
+                self.record_file.write_text(json.dumps({"auth.py": {**entry, "date": date}}), encoding="utf-8")
+                self.assertEqual(self.run_it("status"), 2)
+                self.assertNotIn(token, self.said.getvalue())
 
     def test_a_folder_of_a_repository(self) -> None:
         folder = self.project / "routes"
