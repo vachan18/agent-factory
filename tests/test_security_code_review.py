@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import review_coverage  # noqa: E402
 import security_scan  # noqa: E402
 sys.path.pop(0)
 SKILL = ROOT / ".agents" / "skills" / "security-code-review"
@@ -75,6 +76,20 @@ class SkillTests(unittest.TestCase):
             found, review, refused = security_scan.add_findings(folder / "findings.json", [], [], folder / "project")
         self.assertEqual((len(found), refused), (len(example["findings"]), []))
         self.assertTrue(found and review and review["read"])
+
+    def test_the_guide_and_the_script_agree_on_what_was_read(self) -> None:
+        self.assertIn("](recording.md#remember-what-was-read)", read(SKILL / "SKILL.md"))
+        guide = read(SKILL / "recording.md")
+        commands = re.findall(r"review_coverage\.py (\w+) <project>(?: --findings (\S+))?", guide)
+        self.assertEqual(sorted(set(commands)), [("record", "security-report/findings.json"), ("status", "")])
+        self.assertIn(f"`{review_coverage.RECORD}`", guide)
+        example = re.findall(r"^```json\n(.+?)^```", guide, re.MULTILINE | re.DOTALL)[0]
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / "findings.json"
+            path.write_text(example, encoding="utf-8")
+            commit, parts, found = review_coverage.read_findings(path)
+        self.assertEqual((commit, parts), (json.loads(example)["commit"], ["routes/", "orders.py", "auth.py"]))
+        self.assertEqual(found, {"routes/orders.py", "orders.py"})
 
 
 class ThreatModelTests(unittest.TestCase):

@@ -4,7 +4,7 @@ The agent that found a problem is a poor judge of it. Give the findings to a fre
 
 ## For the reviewer
 
-1. Tell the person that you are starting a second check, and how many agents it needs: one for every 10 findings. If there are no findings, skip it.
+1. Tell the person that you are starting a second check, and how many agents it needs: one for every 10 findings. If there are no findings, skip it, and say that no other agent checked that result.
 2. Start each one as a new subagent that can only read: tools to read and search files, and nothing to edit or run. If your client cannot limit the tools, say in the task that it must only read.
 3. Give it the text below, the path of the project, and for each finding only: a number, one sentence that says what an attacker can do, and the files and lines. Leave out your reasoning, severity and confidence, so that it forms its own view. For a change, also give it the diff.
 4. When it answers, open the line that decides each verdict. If the line does not say what the agent claims, mark the finding `unclear`.
