@@ -22,7 +22,7 @@ Do not use it for a change that follows an existing pattern with no real design 
 5. Address scalability, reliability, observability, privacy, security, and operations appropriate to the system.
 6. For AI systems, define model and provider assumptions, inputs and outputs, grounding, tool permissions, refusal and uncertainty behavior, and human approvals. Say what the application does when a response is refused, cut off, or does not match its schema; it must check for these before it uses the output. For each prompt, state the goal, a result that can be checked, and the reason behind each rule. If format or tone matters, add three to five varied examples, since a model can copy a single one too closely. Check the provider's current documentation before you rely on a prompt technique: some newer models reject a reply started for them, or a request to write out their reasoning.
 7. Derive acceptance criteria and tests traceable to requirements. Separate confirmed decisions from proposals.
-8. Request owner review before treating the design as approved or implementing material changes.
+8. Request owner review before treating the design as approved or implementing material changes. If the build has more than one step, say that the next step after approval is a plan with `implementation-planning`; do not offer to start coding.
 
 ## Example
 
