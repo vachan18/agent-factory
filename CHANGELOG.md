@@ -10,6 +10,10 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - **An approved specification with more than one build step now goes to `implementation-planning` before any code.** The routing skill and `specification-design` both say so. Before, an agent could go straight from the specification to code when the specification had a short build order.
 - In Claude Code, `implementation-planning` has the agent switch to plan mode to write the plan, and copy the approved plan into the project. In auto mode, Claude Code can switch without asking first; the plan itself still needs approval. Other agents skip that step.
 
+### Security
+
+- `security/scanners/requirements.txt` installs `wcmatch` 13.0 instead of 8.5.2, which has CVE-2026-132276 and CVE-2026-141598 (medium): a crafted path could make a scan very slow. Semgrep 1.190.0 asks for 8.x, so this is an override, like the one for `mcp`. The file now needs Python 3.11 or later; the workflow uses 3.12. **If you copied the workflow, replace the commit SHA to get the fix.**
+
 ## 0.11.0 - 2026-12-25
 
 ### Added
