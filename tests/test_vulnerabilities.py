@@ -312,5 +312,105 @@ class CheckTests(CommandTest):
             self.assertNotIn(planted.token(), (self.project / name).read_text(encoding="utf-8"))
 
 
+class ReviewTests(CommandTest):
+    """What an agent found by reading the code."""
+
+    def finding(self, **values) -> dict:
+        path = [{"file": values.pop("file", "app.py"), "line": 2, "code": "cancel(order_id)"}]
+        return {
+            "title": "Any customer can cancel an order", "severity": "high", "confidence": "high", "cwe": "CWE-862", "attacker": "A customer", "missing_check": "The owner",
+            "impact": "Orders of others are cancelled", "fix": "Check the owner", "path": path, "second_check": "confirmed", **values,
+        }  # fmt: skip
+
+    def review(self, *findings: dict, **values) -> int:
+        file = self.root / "findings.json"
+        file.write_text(json.dumps({"commit": self.git("rev-parse", "HEAD"), "read": ["app.py"], "findings": list(findings), **values}), encoding="utf-8")
+        return self.scan("--findings", str(file))
+
+    def reviewed_and_recorded(self) -> None:
+        self.commit({"app.py": "x\ncancel(order_id)\n", "tests/test_app.py": "def test_no_shell(): ...\n"})
+        self.assertEqual(self.review(self.finding()), 0)
+        self.assertEqual(self.record(), 0, self.said.getvalue())
+
+    def validate(self) -> None:
+        self.assertEqual(self.run_command("validate", "AF-VULN-001", "--by", "A person"), 0, self.said.getvalue())
+
+    def test_a_confirmed_one_gets_a_number_and_nothing_else(self) -> None:
+        self.reviewed_and_recorded()
+        (item,) = self.register
+        self.assertEqual((item["id"], item["source"], item["severity"], item["status"]), ("AF-VULN-001", "review", "high", "detected"))
+        self.assertEqual(set(item), {"id", "source", "fingerprints", "same_code", "severity", "status", "found"})
+        self.assertNotIn("app.py", json.dumps(self.register))
+        before = self.register
+        self.review(self.finding(title="Another title"))
+        self.assertEqual(self.data["problems"][0]["number"], "AF-VULN-001")
+        self.record()
+        self.assertEqual(self.register, before)
+
+    def test_others_get_none_and_are_named(self) -> None:
+        self.commit({"app.py": "x\ncancel(order_id)\n"})
+        for values in ({"second_check": "unclear"}, {"second_check": "not checked"}, {"severity": "low"}):
+            with self.subTest(values):
+                self.review(self.finding(**values))
+                self.assertEqual(self.record(), 0)
+                self.assertEqual(self.register, [])
+                self.assertIn(f"No number for {self.data['problems'][0]['id']}", self.said.getvalue())
+
+    def test_a_renamed_file_keeps_its_number(self) -> None:
+        self.reviewed_and_recorded()
+        self.git("mv", "app.py", "orders.py")
+        self.review(self.finding(file="orders.py"))
+        self.record()
+        self.assertEqual(len(self.register), 1)
+
+    def test_only_a_review_can_miss_it(self) -> None:
+        self.reviewed_and_recorded()
+        self.assertEqual(self.scan(), 0)
+        self.record()
+        self.assertNotIn("not found any more", self.said.getvalue())
+        self.review()
+        self.record()
+        self.assertIn("AF-VULN-001 was not found any more", self.said.getvalue())
+
+    def test_from_found_to_fixed_to_returned(self) -> None:
+        self.reviewed_and_recorded()
+        self.validate()
+        self.fix = self.commit({"app.py": "x\ncancel(order_id, customer_id)\n"})
+        self.review()
+        self.assertEqual(self.close(cwe="CWE-862"), 0, self.said.getvalue())
+        self.assertEqual((self.register[0]["status"], self.register[0]["validated_by"]), ("fixed", "A person"))
+        self.assertIn("AF-VULN-001", (self.project / vulnerabilities.CHANGELOG).read_text(encoding="utf-8"))
+        self.assertEqual(self.run_command("check"), 0)
+        self.commit({"app.py": "x\ncancel(order_id)\n"})
+        self.assertEqual(self.review(self.finding()), 0, "an agent never blocks")
+        self.assertEqual(self.data["problems"][0]["status"], "Returned after a fix")
+        self.assertEqual(self.scan(), 0)
+
+    def test_what_is_not_accepted_as_fixed(self) -> None:
+        self.reviewed_and_recorded()
+        old = self.git("rev-parse", "HEAD")
+        self.fix = self.commit({"app.py": "x\ncancel(order_id, customer_id)\n"})
+        self.review()
+        self.assertEqual(self.close(), 1)
+        self.assertIn("validate", self.said.getvalue())
+        self.validate()
+        cases = {
+            "no review": self.scan, "of another commit": lambda: self.review(commit=old), "read nothing": lambda: self.review(read=[" "]),
+            "refused": lambda: self.review(self.finding()),
+        }  # fmt: skip
+        for words, scan in cases.items():
+            with self.subTest(words):
+                scan()
+                self.assertEqual(self.close(), 1)
+                self.assertIn(words, self.said.getvalue())
+        self.review()
+        self.assertEqual(self.close(test="scan", cve="CVE-2027-12345"), 1)
+        self.fix = self.commit({"app.py": "x\ncancel(order_id)\n"})
+        self.review(self.finding())
+        self.assertEqual(self.close(), 1)
+        self.assertIn("still found", self.said.getvalue())
+        self.assertEqual(self.register[0]["status"], "validated")
+
+
 if __name__ == "__main__":
     unittest.main()

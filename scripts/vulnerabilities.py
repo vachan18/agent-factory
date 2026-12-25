@@ -8,11 +8,13 @@
     python scripts/vulnerabilities.py check <project>                                          for CI
 
 The register is .security/vulnerabilities.json. Commit it. An open entry holds no title, file or detail, because everyone can
-read it in a public repository. "fixed" writes SECURITY-CHANGELOG.md too. Findings of low severity get no number.
+read it in a public repository. "fixed" writes SECURITY-CHANGELOG.md too. Findings of low severity get no number, and what an
+agent found by reading the code (security_scan.py --findings) gets one only when its second check confirmed it.
 
 Nothing is called fixed because a scan no longer finds it: changed code can still be unsafe. "fixed" needs a complete scan of
 the current commit without the finding, the commit of the fix, and a regression test. It checks that the test exists, and does
-not run it: your own test run does. From then on, security_scan.py fails when the vulnerability is back.
+not run it: your own test run does. What an agent found also needs a person or an attack that validated it, and a new review.
+From then on, security_scan.py fails when the vulnerability is back.
 
 Exit code 0: done. 1: refused, or check found a problem. 2: a file could not be read, or the scan was incomplete.
 """
@@ -80,7 +82,8 @@ def find(entries: list[dict[str, Any]], name: str) -> dict[str, Any]:
 
 def record(project: Path, scan: Path, pentest: Path | None) -> None:
     entries = read_register(project)
-    problems = read_scan(scan)["problems"]
+    report = read_scan(scan)
+    problems = report["problems"]
     attacks = [item for item in read_report(pentest, "weaknesses")["weaknesses"] if item["exploited"]] if pentest else []
 
     def add(source: str, severity: str, names: list[str], codes: list[str]) -> dict[str, Any]:
@@ -104,8 +107,10 @@ def record(project: Path, scan: Path, pentest: Path | None) -> None:
             for name, values in (("fingerprints", problem["ids"]), ("same_code", problem["same_code"])):
                 entry[name] = list(dict.fromkeys([*entry[name], *values]))
             entry["severity"] = problem["severity"]
+        elif (agent := problem.get("agent")) and (problem["severity"] == "low" or agent["second_check"] != "confirmed"):
+            print(f"No number for {problem['id']}, which an agent found: its severity is {problem['severity']}, and its second check says {agent['second_check']}")
         elif problem["severity"] != "low":
-            entry = add("scan", problem["severity"], problem["ids"], problem["same_code"])
+            entry = add("review" if agent else "scan", problem["severity"], problem["ids"], problem["same_code"])
         if entry:
             seen.add(entry["id"])
             of_finding.update(dict.fromkeys(problem["ids"], entry))
@@ -117,8 +122,9 @@ def record(project: Path, scan: Path, pentest: Path | None) -> None:
             print(f"{entry['id']} is back: an attack worked again")
         elif entry or attack["severity"] != "low":
             validate(entry or add("pentest", attack["severity"], [attack["id"]], []))
+    looked = {"scan", "review"} if report.get("agent_review") else {"scan"}
     for entry in known:
-        if entry["source"] == "scan" and entry["status"] != "fixed" and entry["id"] not in seen:
+        if entry["source"] in looked and entry["status"] != "fixed" and entry["id"] not in seen:
             print(f'{entry["id"]} was not found any more. If it was fixed, run "fixed". If the code only changed, it may have a new number above')
     write_register(project, entries)
     print(f"{REGISTER} has {len(entries)} entries")
@@ -171,6 +177,18 @@ def check_retest(project: Path, entry: dict[str, Any], options: argparse.Namespa
         raise Refused("the scan is not of the current commit. Scan again")
     if data.get("changed", True):
         raise Refused("the scan had changes that were not committed. Commit them, and scan again")
+    if entry["source"] == "review":
+        review = data.get("agent_review")
+        if "validated" not in entry:
+            raise Refused('an agent found it, and nobody has confirmed that it was real. A person runs "validate" first')
+        if not review:
+            raise Refused("an agent found it, so the scan needs --findings from a new review. This one has no review")
+        if review["commit"] != data["commit"]:
+            raise Refused("the review is of another commit. Have the agent review the code again")
+        if not review["read"]:
+            raise Refused("the review does not say what was read, so it may have read nothing")
+        if review["refused"]:
+            raise Refused("some findings of the review were refused, and this one can be among them. Correct them, and scan again")
     # As if it were open, so that a renamed file does not count as fixed.
     for problem, same in zip(data["problems"], assign([{**entry, "status": "detected"}], names_of(data["problems"]))):
         if same:

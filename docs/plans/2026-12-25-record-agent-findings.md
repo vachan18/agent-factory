@@ -83,7 +83,7 @@ Pull request #131 adds a skill that has an agent read the code for what scanners
 
 ### Task 2: The register follows them (after task 1)
 
-- [ ] Write failing tests in `test_vulnerabilities.py`:
+- [x] Write failing tests in `test_vulnerabilities.py`:
   - `record` gives a confirmed one a number with the source `review`; an unclear, unchecked or low one gets none and is named
   - recording twice changes nothing, and a renamed file keeps its number
   - an open entry holds no title or file
@@ -91,10 +91,10 @@ Pull request #131 adds a skill that has an agent read the code for what scanners
   - `fixed` refuses without a validation, without a review, with a review of another commit, with an empty `read`, with a refused finding, and while it is still reported
   - `fixed` works once all of that is right, and the changelog names it
   - when it is reported again, the report says "Returned after a fix", and the exit code stays 0
-- [ ] Run `python -m unittest tests.test_vulnerabilities`. Expect failure: the source is unknown
-- [ ] Implement in `security_register.py`, `record()` and `check_retest()`
-- [ ] Run `tests.test_vulnerabilities` and `tests.test_pentest`. Expect pass
-- [ ] Commit: `Follow an agent's findings in the register of vulnerabilities`
+- [x] Run `python -m unittest tests.test_vulnerabilities`. Expect failure: the source is unknown
+- [x] Implement in `security_register.py`, `record()` and `check_retest()`
+- [x] Run `tests.test_vulnerabilities` and `tests.test_pentest`. Expect pass
+- [x] Commit: `Follow an agent's findings in the register of vulnerabilities`
 
 ### Task 3: The skill writes the file (after task 1)
 
@@ -146,6 +146,7 @@ No paid model run and no API key. `agent_eval.py --run` stays "Not run".
 | Date | Task | State | Evidence | Notes |
 |---|---|---|---|---|
 | 2026-12-25 | 1 | Done | New tests seen failing, then passing; `test_security_scan` (73), `test_security_findings` and `test_sarif` pass | |
+| 2026-12-25 | 2 | Done | New tests seen failing, then passing; `test_vulnerabilities` (29) passes; `test_pentest` runs in the final checks | |
 
 ## 7. Open questions and deviations
 
