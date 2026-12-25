@@ -566,7 +566,7 @@ A test of everything together, on the same day, with new throwaway projects. The
 | `debugging`, with one mistake in three files, next to code that is right to start at 1 | Fixed the one that was asked for, listed the other two, and explained the three that are right |
 | `security-verification`, with three SQL injections, of which the scanners report one, and one false alarm | Found the other two, and named the false alarm |
 | The whole path with the four real scanners: scan, `record`, `validate`, a fix with a test, `status`, a new review, `fixed`, `check` | Works. `fixed` was refused with the old review and with none, and `check` fails when the test is removed. For the second check, the result of the other agent was used. The new review after the fix was written by the tester, not by a fresh agent |
-| Hostile files for `security_scan.py --findings` and `review_coverage.py` | No secret of the scan is shown and nothing crashes, after four fixes that this test led to |
+| Hostile files for `security_scan.py --findings` and `review_coverage.py` | No secret of the scan is shown and nothing crashes, after five fixes that this test led to |
 | A project that copied skills from 0.12.0 | Updated, and a local change was kept |
 
 - **One or two runs each, on small projects.** This shows that the skill can work, not how often it finds a problem, and not that it does better than an agent without it.
