@@ -100,7 +100,7 @@ for commands in (["git", "push", "origin", "main"], ["git", "reset", "--soft", "
 SPECIAL = " ;&|<>()"
 
 
-def bash_word(word: str, rng: random.Random) -> str:
+def bash_word(word: str, rng: random.Random, unicode_escapes: bool = True) -> str:
     result = ""
     while word:
         size = rng.randint(1, 3)
@@ -113,7 +113,8 @@ def bash_word(word: str, rng: random.Random) -> str:
         elif style == 2:
             result += "".join("\\" + c for c in part)
         elif style == 3:
-            result += "$'" + "".join(rng.choice((f"\\x{ord(c):02x}", f"\\{ord(c):03o}", f"\\u{ord(c):04x}")) for c in part) + "'"
+            forms = ("\\x{:02x}", "\\{:03o}", "\\u{:04x}") if unicode_escapes else ("\\x{:02x}", "\\{:03o}")
+            result += "$'" + "".join(rng.choice(forms).format(ord(c)) for c in part) + "'"
         elif style == 4:
             result += rng.choice(("''", '""', "\\\n")) + shlex.quote(part)
         else:
@@ -299,7 +300,9 @@ class RealShellTests(unittest.TestCase):
             file.write_text('p() { local IFS="|"; printf "%s\\n" "$*"; }\n' + script, encoding="utf-8", newline="\n")
             return self.run_program(bash, "--noprofile", "--norc", file.as_posix())
 
-        lines = [" ".join(bash_word(word, self.rng) for word in self.words(" ;&<>()#'\"$`\\*")) for _ in range(ROUNDS)]
+        # The bash of macOS is version 3.2, which does not know \u.
+        unicode_escapes = run("p $'\\u0078'\n") == ["x"]
+        lines = [" ".join(bash_word(word, self.rng, unicode_escapes) for word in self.words(" ;&<>()#'\"$`\\*")) for _ in range(ROUNDS)]
         self.compare("bash", lines, run, "p")
 
     def test_powershell(self) -> None:

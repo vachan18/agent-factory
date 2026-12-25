@@ -46,7 +46,7 @@ ruff check .
 mypy
 ```
 
-CI runs the same checks on Linux and Windows. Install the `ruff` and `mypy` versions named in [the workflow](.github/workflows/validate.yml).
+CI runs the same checks on Linux, Windows and macOS. Install the `ruff` and `mypy` versions named in [the workflow](.github/workflows/validate.yml).
 
 `tests/test_upgrade.py` upgrades projects set up by every released version. It needs the release tags and is skipped without them; run `git fetch --tags` first.
 
