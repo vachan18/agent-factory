@@ -17,10 +17,11 @@ import string
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 import unittest.mock
 from pathlib import Path
+
+from tests.growth import assert_fast
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -240,10 +241,7 @@ class FindSecretsTests(unittest.TestCase):
                   "hooks.slack.com/services/", "Bearer ", "key-", "A", "Q~", KNOWN[0][1] + "\n")
         for piece in pieces:
             with self.subTest(piece=piece):
-                text = piece * (300_000 // len(piece))
-                started = time.monotonic()
-                guard.find_secrets(text)
-                self.assertLess(time.monotonic() - started, 1.5)
+                assert_fast(self, lambda size: guard.find_secrets(piece * (size // len(piece))), 300_000)
 
 
 def secret_of(kind: str) -> str:

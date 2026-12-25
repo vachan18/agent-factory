@@ -8,11 +8,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 import unittest.mock
 from pathlib import Path
 
+from tests.growth import assert_fast
 from tests.test_guard_hook import GUARD, HOOKS, load_guard
 
 guard = load_guard()
@@ -355,13 +355,11 @@ class TamperingTests(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stderr)
 
     def test_the_rules_stay_fast(self) -> None:
-        for command in (
-            "unknown-tool " + "a/b/../c.txt " * 10000, "cd a; " * 10000, "rm " + ".c{a,b}*/x " * 5000, "claude " + "--settings x " * 5000, ".claude" * 20000,
+        for start, piece, count in (
+            ("unknown-tool ", "a/b/../c.txt ", 10000), ("", "cd a; ", 10000), ("rm ", ".c{a,b}*/x ", 5000), ("claude ", "--settings x ", 5000), ("", ".claude", 20000),
         ):
-            with self.subTest(command=command[:30]):
-                started = time.process_time()
-                self.check("Bash", command=command)
-                self.assertLess(time.process_time() - started, 3)
+            with self.subTest(command=start + piece):
+                assert_fast(self, lambda size: self.check("Bash", command=start + piece * size), count)
 
 
 if __name__ == "__main__":
