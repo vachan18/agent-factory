@@ -147,7 +147,7 @@ The report shows these findings in a section of their own, "Found by an agent".
 - They are not compared with the base. A deleted check often leaves the reported line as it was, so the script cannot tell whether the finding is new.
 - They are not in `report.sarif`. The next scan in CI has no agent, and GitHub would close them there as fixed.
 
-`vulnerabilities.py record` gives a number to those that a second agent confirmed and that are not low. `fixed` then needs more than for a scanner's finding: a person has run `validate`, or an attack has proven it, and the scan has the findings of a new review of the current commit that no longer reports it. That review may be empty, but it must say what was read.
+`vulnerabilities.py record` gives a number to those that a second agent confirmed and that are not low. `fixed` then needs more than for a scanner's finding: a person has run `validate`, or an attack has proven it, and the scan has the findings of a new review of the current commit that no longer reports it. That review may be empty, but it must say what was read. It must have read the place of the finding again: the script cannot check that. [`review_coverage.py`](../../.agents/skills/security-code-review/recording.md#remember-what-was-read) keeps each file with a finding on the list of what to read.
 
 - **CI does not notice that such a finding is back,** because it runs no agent. The regression test does.
 - `record` needs a complete scan, so the scanners must be installed.

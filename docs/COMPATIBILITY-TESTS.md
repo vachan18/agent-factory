@@ -545,7 +545,18 @@ The findings of an agent in the report and the register, on the same day and the
 | A scan without `--findings`, as in CI | Passes with the entry in the register |
 | Agent Factory 0.12.0 with that register | Stops with "COULD NOT TEST", as the changelog warns |
 
-- **One run each, on two files.** This shows that the skill can work, not how often it finds a problem, and not that it does better than an agent without it.
+Reading only what changed, with [`review_coverage.py`](../scripts/review_coverage.py), on the same day. The project was a second small Flask shop with nine files, in which three routes rely on one shared owner check. Two fresh agents each did one project review:
+
+| Step | Result |
+|---|---|
+| First review of the safe shop, then `record` | No finding, and nine files recorded |
+| A commit named "Name the columns of an order once" also removes the shared check. `status` | Lists only the changed file, `access.py` |
+| Second review. The agent was told only that there had been one before | Found the removed check, and all three routes that it opens, in two files that did not change. It named the three files that it skipped |
+| `record` and `status` after that review | The three files on the paths of the findings stay on the list |
+
+After these runs, some sentences in the skill's files and one line that `status` prints were made clearer. The runs were not repeated. **No saving was measured:** on a project this small, the second review used about as many tokens as the first. The three files of the finding were read because the skill says to read the code that uses a changed file; the script does not list them.
+
+- **One run each, on small projects.** This shows that the skill can work, not how often it finds a problem, and not that it does better than an agent without it.
 - **Not tested:** whether Claude Code picks the skill by itself, a review of a change, the threat model from before a change, large projects, other languages, GitHub Copilot, and the case in `scripts/agent_eval.py`.
 
 ### Penetration test results
