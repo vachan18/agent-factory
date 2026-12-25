@@ -23,6 +23,7 @@ sys.path.pop(0)
 SEVERITIES = ("critical", "high", "medium", "low")
 BLOCKING = ("critical", "high")
 SAST, SECRETS, SCA, IAC, AI = "SAST", "Secrets", "SCA", "IaC", "AI security"
+CODE_REVIEW = "Code review by an agent"
 # ERROR, WARNING and INFO are Semgrep's old names. Nobody has rated an UNKNOWN vulnerability yet.
 SEVERITY_OF = {
     "Semgrep": {"CRITICAL": "critical", "HIGH": "high", "ERROR": "high", "MEDIUM": "medium", "WARNING": "medium", "LOW": "low", "INFO": "low"},
@@ -328,6 +329,8 @@ class Problem:
     accepted: dict[str, str] | None = None
     # What an agent thinks of it. It never changes anything else.
     review: dict[str, Any] | None = None
+    # What an agent said about a problem that it found itself, by reading the code. Such a problem never blocks.
+    agent: dict[str, Any] | None = None
     # What a penetration test did with it: "exploited", "held", or "" when it was not attacked.
     attack: str = ""
     # Its entry in the register of vulnerabilities.
@@ -371,6 +374,8 @@ class Problem:
 
     @property
     def validation(self) -> str:
+        if self.agent:
+            return f"Reported by an agent, second check: {self.agent['second_check']}"
         if self.first.cve:
             return "Known vulnerability"
         return f"Agreed by {len(self.tools)} tools" if len(self.tools) > 1 else "Reported by 1 tool"
@@ -397,7 +402,7 @@ class Problem:
 
     @property
     def blocks(self) -> bool:
-        return not self.accepted and (self.returned or (self.new and self.severity in BLOCKING))
+        return not self.agent and not self.accepted and (self.returned or (self.new and self.severity in BLOCKING))
 
     def fits(self, item: Finding) -> bool:
         if self.first.cve or item.cve:

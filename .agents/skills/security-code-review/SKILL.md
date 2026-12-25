@@ -42,6 +42,7 @@ If the answer depends on something outside the code, such as a proxy, a cloud se
 7. **Look for the same mistake elsewhere** in the scope. Report one cause once, with every place it occurs.
 8. **Get a second check** from an agent that did not do the review. Follow [second-check.md](second-check.md).
 9. **Report,** most severe first.
+10. **Keep the findings, if the person wants that.** [recording.md](recording.md) puts them in the security report and in the register that follows each one until it is fixed.
 
 ## Checklists
 
@@ -120,7 +121,7 @@ If the person wants a file, write `security-report/code-review.md`. First make s
 
 ## Boundaries
 
-- Read only. Do not run the project, its tests or its scripts, install anything, send requests to it, or change its code. If the person wants a fix, that is a separate task, and it starts with a test that shows the problem.
+- Read only, apart from the report files. Do not run the project, its tests or its scripts, install anything, send requests to it, or change its code. If the person wants a fix, that is a separate task, and it starts with a test that shows the problem.
 - Review only code that the person owns or may review.
 - Never copy a secret into the report. Give its file and line, and tell the person to replace it at its provider.
 - You suggest, and a person decides. This review does not block a merge, accept a risk, or replace the scanners.

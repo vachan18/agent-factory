@@ -8,9 +8,10 @@ What stops a change, who may let it through, and how that is written down. The s
 |---|---|---|
 | [Security scan](../scanners/) | A new finding that is high or critical. A vulnerability that was fixed and is back, at any severity | Lower severities, and in a pull request a finding that was there before |
 | [Penetration test](../pentest/) | An exploited weakness that is high or critical. One that was fixed and works again, at any severity | Lower severities |
+| [Security code review by an agent](../scanners/README.md#add-what-an-agent-found) | Nothing, at any severity. A person checks each finding | Everything it finds |
 | [AI agent security test](../agent-security/) | Everything that got through | What you name with `--accept` |
 
-Each of them ends with exit code 2 when something could not be tested. Treat that as a failure, not as a pass. A finding that a person accepted does not block, and stays in the report.
+Each script ends with exit code 2 when something could not be tested. Treat that as a failure, not as a pass. A finding that a person accepted does not block, and stays in the report.
 
 ## Who decides
 

@@ -11,7 +11,8 @@ The report is also written as SARIF, for GitHub's Security tab.
 
 The scanners must be installed. They download rules and vulnerability data, and send none of your code. They work on a
 temporary copy of the files that Git does not ignore, so the project is not changed. A finding stops counting only when a
-person accepts it in .security/accepted.json. With --base, that file, the register of vulnerabilities.py and the settings of
+person accepts it in .security/accepted.json. What an agent found by reading the code can be added with --findings, and never
+changes the result. With --base, that file, the register of vulnerabilities.py and the settings of
 the scanners come from the base, so a change cannot approve itself. A vulnerability that the register calls fixed fails at any
 severity when it is back.
 
@@ -40,7 +41,7 @@ from typing import Any
 
 from boundary_check import KEPT_VARIABLES
 from sarif import as_sarif
-from security_findings import SEVERITIES, UNSAFE, VALIDATED, Finding, Problem, Unreadable, identify, merge, plain, read, redact, screen
+from security_findings import CODE_REVIEW, SEVERITIES, UNSAFE, VALIDATED, Finding, Problem, Unreadable, identify, merge, owasp_of, plain, read, redact, screen
 from security_register import REGISTER, BadRegister, assign, read_register
 
 TIME_LIMIT = 600
@@ -49,6 +50,9 @@ SOON = 14  # days
 ACCEPTED = ".security/accepted.json"
 WORKFLOWS = ".github/workflows/"
 VERDICTS = ("likely real", "likely false alarm", "unclear")
+SECOND_CHECKS = ("confirmed", "unclear", "not checked")
+# One name for all findings of an agent, so that their IDs come from the file and the code only.
+AGENT, AGENT_RULE = "Agent", "security-code-review"
 NOT_APPLICABLE, NOT_KNOWN = "Not applicable", "Not known"
 TOOLS = {"Semgrep": "SAST, AI security, IaC", "Bandit": "SAST for Python", "Gitleaks": "Secrets", "Trivy": "SCA, IaC"}
 # Needed to reach the internet from some networks.
@@ -324,6 +328,22 @@ def compare(problems: list[Problem], base: list[Finding]) -> None:
             problem.moved_from = next((gone[item.same_code] for item in problem.findings if gone.get(item.same_code, item.file) != item.file), "")
 
 
+def places_of(steps: Any, files: dict[str, Path]) -> list[str]:
+    """The places that an agent names as evidence. Refuses code that is not there."""
+    places = []
+    for item in steps:
+        name, line, code = item["file"], item["line"], " ".join(item["code"].split())
+        lines = files[name].read_text(encoding="utf-8", errors="replace").split("\n") if name in files else []
+        if not isinstance(line, int) or not 0 < line <= len(lines) or not code or code not in " ".join(lines[line - 1].split()):
+            raise ValueError(f"this code is not at {name}:{line}")
+        places.append(f"{name}:{line}")
+    return places
+
+
+def why_refused(error: Exception) -> str:
+    return f"{error} is missing" if isinstance(error, KeyError) else str(error)
+
+
 def add_review(path: Path, problems: list[Problem], copy: Path) -> list[str]:
     """Add what an agent thinks of the findings. Returns the suggestions that were refused, with the reason."""
     try:
@@ -348,19 +368,65 @@ def add_review(path: Path, problems: list[Problem], copy: Path) -> list[str]:
             component = answer.get("component")
             if component is not None and (not isinstance(component, str) or not component.strip()):
                 raise ValueError("the component must be a name")
-            places = []
-            for item in answer["evidence"]:
-                name, line, code = item["file"], item["line"], " ".join(item["code"].split())
-                lines = files[name].read_text(encoding="utf-8", errors="replace").split("\n") if name in files else []
-                if not isinstance(line, int) or not 0 < line <= len(lines) or not code or code not in " ".join(lines[line - 1].split()):
-                    raise ValueError(f"this code is not at {name}:{line}")
-                places.append(f"{name}:{line}")
+            places = places_of(answer["evidence"], files)
         except (AttributeError, KeyError, TypeError, ValueError) as error:
-            words = f"{error} is missing" if isinstance(error, KeyError) else str(error)
-            refused.append(f"Suggestion {number} of the review was refused: {words}.")
+            refused.append(f"Suggestion {number} of the review was refused: {why_refused(error)}.")
         else:
             problem.review = {"verdict": answer["verdict"], "reason": redact(answer["reason"], []), "evidence": places, "component": redact(component or "", [])}
     return refused
+
+
+def read_finding(answer: Any, files: dict[str, Path]) -> Problem:
+    """A problem that an agent found. The last step of its path is the place that the report names."""
+    texts = {name: answer[name] for name in ("title", "attacker", "missing_check", "impact", "fix")}
+    texts["component"] = answer.get("component", "-")
+    if empty := [name for name, value in texts.items() if not isinstance(value, str) or not value.strip()]:
+        raise ValueError(f"it has no text for {', '.join(empty)}")
+    for name, allowed in (("severity", SEVERITIES), ("confidence", ("high", "medium", "low")), ("second_check", SECOND_CHECKS)):
+        if answer[name] not in allowed:
+            raise ValueError(f"{name} must be one of: {', '.join(allowed)}")
+    if not re.fullmatch(r"CWE-\d+", answer["cwe"]):
+        raise ValueError("cwe must look like CWE-862")
+    places = places_of(answer["path"], files)
+    if not places:
+        raise ValueError("it gives no path")
+    file, line = answer["path"][-1]["file"], answer["path"][-1]["line"]
+    item = Finding(
+        AGENT, AGENT_RULE, CODE_REVIEW, texts["title"], answer["severity"], file, line, line, cwe=[answer["cwe"]], owasp=owasp_of([answer["cwe"]]),
+        fix=texts["fix"], confidence=answer["confidence"], resource=answer.get("component", ""),
+    )  # fmt: skip
+    about = {name: redact(texts[name], []) for name in ("attacker", "missing_check", "impact")}
+    return Problem([item], agent={**about, "confidence": answer["confidence"], "second_check": answer["second_check"], "path": places})
+
+
+def add_findings(path: Path, problems: list[Problem], scanned: list[Finding], copy: Path) -> tuple[list[Problem], dict[str, Any] | None, list[str]]:
+    """What an agent found by reading the code, what it says it read, and what was refused, with the reason."""
+    try:
+        data = load(path.read_text(encoding="utf-8-sig"))
+        commit, parts, answers = data["commit"], data["read"], data["findings"]
+        if not isinstance(commit, str) or not isinstance(parts, list) or not all(isinstance(part, str) for part in parts) or not isinstance(answers, list):
+            raise ValueError("commit must be a text, read a list of texts, and findings a list")
+    except (KeyError, OSError, TypeError, ValueError) as error:
+        return [], None, [f"The findings of the agent were not used: {why_refused(error)}"]
+    refused: list[str] = []
+    found: list[Problem] = []
+    files = files_in(copy)
+    for number, answer in enumerate(answers, 1):
+        try:
+            problem = read_finding(answer, files)
+            first = problem.first
+            if same := next((other for other in problems if other.fits(first)), None):
+                raise ValueError(f"a scanner reports it too, as {same.first.id}. Use --review to say what you think of that one")
+            if any((other.first.file, other.first.line) == (first.file, first.line) for other in found):
+                raise ValueError(f"another finding has the same place, {first.file}:{first.line}. Make one of them, or end the path at another line")
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            refused.append(f"Finding {number} of the agent was refused: {why_refused(error)}.")
+        else:
+            found.append(problem)
+    # Together with the ones of the scanners, which know the lines that hold a secret.
+    identify([*scanned, *(problem.first for problem in found)], copy)
+    found.sort(key=lambda problem: (SEVERITIES.index(problem.severity), problem.first.file, problem.first.line))
+    return found, {"commit": redact(commit, []), "read": [screen(redact(part, [])) for part in parts if part.strip()], "refused": len(refused)}, refused
 
 
 def add_attacks(path: Path, problems: list[Problem]) -> list[str]:
@@ -399,7 +465,7 @@ def as_data(problem: Problem) -> dict[str, Any]:
         "cwe": problem.cwe, "owasp": problem.owasp, "cve": first.cve, "cvss": first.cvss, "package": first.package, "installed": first.installed, "fixed": first.fixed,
         "tools": problem.tools, "rules": [f"{item.tool}: {item.rule}" for item in problem.findings], "validation": problem.validation, "place": first.place,
         "code": first.code, "fix": problem.fix, "links": sorted({item.link for item in problem.findings if item.link}),
-        "new": problem.new, "moved_from": problem.moved_from, "accepted": problem.accepted, "blocks": problem.blocks, "review": problem.review,
+        "new": problem.new, "moved_from": problem.moved_from, "accepted": problem.accepted, "blocks": problem.blocks, "review": problem.review, "agent": problem.agent,
         "validated": problem.validated, "component": problem.component, "exploitability": problem.exploitability, "status": problem.status,
     }  # fmt: skip
 
@@ -436,13 +502,18 @@ def cwe_links(names: list[str]) -> str:
 def details(item: dict[str, Any]) -> list[str]:
     """All that is known about one finding, for a person who has to decide."""
     where = f"{item['file']}:{item['line']}" if item["line"] else item["file"]
-    review = item["review"]
+    review, agent = item["review"], item["agent"]
+    said = [
+        ("Attacker", plain(agent["attacker"])), ("Missing check", plain(agent["missing_check"])), ("Impact", plain(agent["impact"])),
+        ("Path", plain(" -> ".join(agent["path"]))), ("Confidence", agent["confidence"]), ("New", "not compared with another commit"),
+    ] if agent else []  # fmt: skip
     rows = [
         ("Category", plain(item["kind"])),
         ("Location", plain(where) + (" (this place was not found in the project)" if item["place"] == "missing" else "")),
         ("Moved from", plain(item["moved_from"])),
         ("Evidence", f"{item['validation']}. " + ("The code is below." if item["code"] else "The scanner names the file, not a line.")),
         ("Found by", plain(", ".join(item["rules"]))),
+        *said,
         ("CWE", cwe_links(item["cwe"])),
         ("More", " ".join(map(link, item["links"]))),
         ("AI suggestion", plain(f"{review['verdict']}. {review['reason']} Evidence: {', '.join(review['evidence'])}") if review else ""),
@@ -450,8 +521,17 @@ def details(item: dict[str, Any]) -> list[str]:
     return card(item, rows, item["code"])
 
 
+def by_agent(problems: list[dict[str, Any]], review: dict[str, Any]) -> list[str]:
+    refused = f" {review['refused']} of its findings were refused, see above." if review["refused"] else ""
+    lines = ["", "## Found by an agent", "", f"An agent read this, at commit {plain(review['commit']) or 'none'}: {plain(', '.join(review['read'])) or 'it does not say what'}.{refused}"]
+    lines += ["", "The script checked that the code it names exists, not that a finding is right. These findings change no result: a person must check them."]
+    for item in problems:
+        lines += details(item)
+    return lines if problems else [*lines, "", "It reported nothing that can be shown here. That does not prove that the code is secure."]
+
+
 def as_markdown(data: dict[str, Any]) -> str:
-    problems = data["problems"]
+    problems = [item for item in data["problems"] if not item["agent"]]
     lines = ["# Security assessment report", "", f"**Result: {data['result']}**", "", f"Project: {plain(data['project'])}, commit {data['commit'] or 'none'}."]
     lines += [f"Compared with commit {data['base']}." if data["base"] else "Not compared with another commit, so every finding counts as new."]
     lines += ["", "A clean report does not prove that the code is secure. Scanners miss logic errors and missing access checks."]
@@ -478,13 +558,15 @@ def as_markdown(data: dict[str, Any]) -> str:
         lines += ["", f"## {title}"] if title and items else []
         for item in items:
             lines += details(item)
+    if data["agent_review"]:
+        lines += by_agent([item for item in data["problems"] if item["agent"]], data["agent_review"])
     if any(item["review"] for item in problems):
         lines += ["", "An AI suggestion comes from an agent. The script checked that its evidence exists, not that it is right. It changes no severity and no result."]
     lines += ["", "To repeat this, run scripts/security_scan.py with the same versions of the scanners. Semgrep's rules and Trivy's data change daily."]
     return "\n".join(lines) + "\n"
 
 
-def assess(project: Path, base: str | None, review: Path | None, attacks: Path | None, with_sbom: bool, work: Path) -> dict[str, Any]:
+def assess(project: Path, base: str | None, review: Path | None, findings: Path | None, attacks: Path | None, with_sbom: bool, work: Path) -> dict[str, Any]:
     """Do everything except writing the report."""
     head = work / "head"
     head.mkdir()
@@ -513,12 +595,18 @@ def assess(project: Path, base: str | None, review: Path | None, attacks: Path |
     problems = merge(found[-1])
     if base:
         compare(problems, found[0])
+    if review:
+        warnings += add_review(review, problems, head)
+    of_agent: list[Problem] = []
+    agent_review = None
+    if findings:
+        of_agent, agent_review, refused = add_findings(findings, problems, found[-1], head)
+        warnings += refused
+    problems += of_agent
     for problem in problems:
         problem.accepted = next((accepted[name] for name in problem.ids if name in accepted), None)
     for problem, entry in zip(problems, assign(entries, [(problem.ids, problem.same_code) for problem in problems])):
         problem.entry = entry
-    if review:
-        warnings += add_review(review, problems, head)
     if attacks:
         warnings += add_attacks(attacks, problems)
     sbom, no_sbom = None, False
@@ -538,16 +626,20 @@ def assess(project: Path, base: str | None, review: Path | None, attacks: Path |
         result = f"{result + '. ' if blocking else ''}COULD NOT TEST with {', '.join(scan.tool for scan in failed)}"
     if no_sbom:
         result += ". COULD NOT MAKE THE SBOM"
+    if to_check := sum(not problem.accepted for problem in of_agent):
+        result += f". An agent reported {to_check} finding{'s' if to_check > 1 else ''} that a person must check"
     try:
         now = git(project, "rev-parse", "HEAD").decode().strip()
     except CannotTest:  # no commit yet
         now = ""
+    if agent_review and agent_review["commit"] != now:
+        warnings.append("The agent's findings are about another commit than this one. Have it review the code again.")
     # Without locks, or Git would write its index in the project. The register and its changelog are written after the scan.
     changed = git(project, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", ".", f":(exclude){REGISTER}", ":(exclude)SECURITY-CHANGELOG.md")
     return {
         "result": result, "exit_code": 1 if blocking else 2 if failed or no_sbom else 0, "project": project.name, "commit": now, "changed": bool(changed), "base": commit,
         "scanners": [{"tool": scan.tool, "version": scan.version, "seconds": scan.seconds, "error": screen(redact(scan.error, []))} for scan in scans],
-        "warnings": warnings, "notes": [screen(redact(note, [])) for scan in scans for note in scan.notes], "problems": [as_data(problem) for problem in problems],
+        "warnings": warnings, "notes": [screen(redact(note, [])) for scan in scans for note in scan.notes], "problems": [as_data(problem) for problem in problems], "agent_review": agent_review,
         "prefix": git(project, "rev-parse", "--show-prefix").decode().strip(), "sbom": sbom,
     }  # fmt: skip
 
@@ -573,12 +665,13 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--base", help="only findings that are new since this commit or branch count")
     parser.add_argument("--output", type=Path, default=Path("security-report"), help="folder for report.md, report.json and report.sarif (default: security-report)")
     parser.add_argument("--review", type=Path, help="a review.json from the security-verification skill, to add to the report")
+    parser.add_argument("--findings", type=Path, help="a findings.json from the security-code-review skill, to add to the report")
     parser.add_argument("--pentest", type=Path, help="a report.json from pentest.py, to show which findings an attack has proven")
     parser.add_argument("--sbom", action="store_true", help="also write sbom.cdx.json, a list of the project's packages in CycloneDX format")
     options = parser.parse_args(arguments)
     try:
         with tempfile.TemporaryDirectory(prefix="scan-") as name:
-            data = assess(options.project.resolve(), options.base, options.review, options.pentest, options.sbom, Path(name).resolve())
+            data = assess(options.project.resolve(), options.base, options.review, options.findings, options.pentest, options.sbom, Path(name).resolve())
         write_report(data, options.output)
     except CannotTest as error:
         print(f"COULD NOT TEST: {screen(error)}")

@@ -28,7 +28,7 @@ New here? Start with the security scan on your own computer. It does not change 
 - **A clean result does not prove that a system is secure.** Each guide lists what its tool cannot see.
 - **A check stops a merge only when you make it required.** Do that in your branch protection.
 - **An agent may suggest, and a person decides.** No agent may accept a finding.
-- **A review by an agent finds some problems, not all,** and a second run can find others. Its findings are not in the scan's report or the register.
+- **A review by an agent finds some problems, not all,** and a second run can find others. Its findings can be [added to the scan's report and the register](scanners/README.md#add-what-an-agent-found), and never block a change.
 
 ## Credit
 

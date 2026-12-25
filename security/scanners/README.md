@@ -132,6 +132,27 @@ python scripts/vulnerabilities.py fixed <project> AF-VULN-001 --scan security-re
 - Nothing is closed by itself. `record` names entries that a scan no longer finds, but changed code can still be unsafe.
 - Record on the main branch, or in one pull request at a time. Two branches can take the same number, and the scan then says so and stops.
 
+## Add what an agent found
+
+Scanners do not know who may do what, so they miss a missing permission check. The [`security-code-review`](../../.agents/skills/security-code-review/SKILL.md) skill has an agent read the code for that. It can write what it found to `findings.json`, in [this format](../../.agents/skills/security-code-review/recording.md):
+
+```text
+python scripts/security_scan.py <project> --findings security-report/findings.json
+```
+
+The report shows these findings in a section of their own, "Found by an agent".
+
+- **They never block,** at any severity, with or without `--base`. The scanners alone decide the result, and the result line says how many findings of an agent a person must check.
+- The script refuses a finding whose code is not at the place it names, or that a scanner reports too. It checks that the code exists, not that the finding is right.
+- They are not compared with the base. A deleted check often leaves the reported line as it was, so the script cannot tell whether the finding is new.
+- They are not in `report.sarif`. The next scan in CI has no agent, and GitHub would close them there as fixed.
+
+`vulnerabilities.py record` gives a number to those that a second agent confirmed and that are not low. `fixed` then needs more than for a scanner's finding: a person has run `validate`, or an attack has proven it, and the scan has the findings of a new review of the current commit that no longer reports it. That review may be empty, but it must say what was read.
+
+- **CI does not notice that such a finding is back,** because it runs no agent. The regression test does.
+- `record` needs a complete scan, so the scanners must be installed.
+- **Update the commit SHA in your workflow before you record the first one.** Older versions of Agent Factory do not know the source `review`, and stop at the register.
+
 ## Let an agent sort the findings
 
 The [`security-verification`](../../.agents/skills/security-verification/SKILL.md) skill has an agent read the code behind each finding and write what it thinks to `review.json`: `likely real`, `likely false alarm` or `unclear`, with files and lines as evidence. It can also name the affected component, such as "User search endpoint".

@@ -82,6 +82,9 @@ class SarifTests(unittest.TestCase):
         found = run(problem(severity="low"), problem(severity="medium", rules=["Bandit: B1"]))
         self.assertEqual(([item["ruleId"] for item in found["results"]], len(found["tool"]["driver"]["rules"])), (["Bandit/B1"], 1))
 
+    def test_what_an_agent_found_stays_in_the_report(self) -> None:
+        self.assertEqual(run(problem(agent={"second_check": "confirmed"}))["results"], [])
+
     def test_nothing_found(self) -> None:
         # GitHub closes its alerts only when it gets a file without them.
         found = run()

@@ -45,7 +45,7 @@ def problem_with(entry: Any) -> str:
             return f"{name} must be a text"
     if not re.fullmatch(r"AF-VULN-\d{3,}", entry["id"]):
         return "its ID must look like AF-VULN-001"
-    if entry["severity"] not in SEVERITIES or entry["source"] not in ("scan", "pentest"):
+    if entry["severity"] not in SEVERITIES or entry["source"] not in ("scan", "pentest", "review"):
         return "its severity or its source is unknown"
     for name in DATES:
         try:

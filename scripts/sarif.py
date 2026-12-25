@@ -69,7 +69,8 @@ def as_sarif(data: dict[str, Any]) -> dict[str, Any]:
     rules: dict[str, dict[str, Any]] = {}
     results = []
     for problem in data["problems"]:
-        if problem["severity"] not in LEVELS:
+        # The next scan in CI has no agent, and GitHub would close what an agent found as fixed.
+        if problem["severity"] not in LEVELS or problem.get("agent"):
             continue
         name = rule_of(problem)
         about = rules.setdefault(name, as_rule(name, problem))["properties"]

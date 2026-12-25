@@ -7,10 +7,13 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Added
 
 - **The `security-code-review` skill has an agent read a change or a project for security problems that scanners miss,** such as a missing permission check, data of another customer, or a business rule that can be skipped. Each finding names the attacker, the path with file and line, and the fix. A second agent then tries to disprove it. The skill only reads code, blocks nothing, and opens one of six short checklists only when it fits the code. The method follows Cloudflare's [security-audit-skill](https://github.com/cloudflare/security-audit-skill).
+- **`security_scan.py --findings` adds what an agent found by reading the code to the security report,** in a section of its own. It refuses a finding whose code is not where it says. These findings never change the result of the scan, and are not sent to GitHub's Security tab.
+- `vulnerabilities.py` follows them too, with the new source `review`. Only a finding that a second agent confirmed gets a number. It is fixed only when a person or an attack has validated it, a new review of the current commit no longer reports it, and a regression test exists. **If you copied the workflow of the security scan, replace the commit SHA before you record such a finding:** older versions stop at a register that has one.
 
 ### Changed
 
 - The `security-threat-model.md` template and the `ai-security-threat-modeling` skill now cover any application, not only AI features. The template asks who can attack, which rules must hold and what a security review should look for, and has six new threats, `THR-009` to `THR-014`. The section numbers and the skill's name stay the same, so a threat model that you already filled in stays valid.
+- `debugging` and `security-verification` have the agent search for the same mistake in the rest of the project, and list the other places. It fixes them only when they are part of the task or you agree.
 
 ## 0.12.0 - 2026-12-25
 
