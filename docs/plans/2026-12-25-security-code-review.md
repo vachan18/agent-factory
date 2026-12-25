@@ -90,13 +90,13 @@ Each file has: when to open it, 10 to 20 questions to ask of the code, and what 
 
 ### Task 3: The threat model (independent of task 2)
 
-- [ ] Write failing test `test_the_threat_model_covers_ordinary_apps`: the eight section headings are unchanged, and the new tables and threats exist
-- [ ] Run `python -m unittest tests.test_security_code_review`. Expect failure
-- [ ] Template title becomes "System security and threat model". In section 2, add tables for **who can attack** (what they control, what they are trusted for) and **rules that must hold** (`INV-001`, with where each is enforced). In section 3, add **review guidance**: wanted findings, unwanted findings with a reason, and the proof a finding needs
-- [ ] Add threats `THR-009` to `THR-014`: another user's or tenant's data; broken login or session; business rule or race; poisoned memory; data crossing AI sessions; an approval used for a different action. Say that ordinary apps mark the AI rows as not applicable, with a reason
-- [ ] Update `ai-security-threat-modeling` (description, "When to use", steps 3 and output) and its rows in the routing skill and `docs/GETTING-STARTED.md`
-- [ ] Run the new tests with `tests.test_trace_check`, `tests.test_health_check` and `python scripts/validate.py`. Expect pass
-- [ ] Commit: `Extend the threat model to ordinary applications`
+- [x] Write failing test `test_the_threat_model_covers_ordinary_apps`: the eight section headings are unchanged, and the new tables and threats exist
+- [x] Run `python -m unittest tests.test_security_code_review`. Expect failure
+- [x] Template title becomes "System security and threat model". In section 2, add tables for **who can attack** (what they control, what they are trusted for) and **rules that must hold** (`INV-001`, with where each is enforced). In section 3, add **review guidance**: wanted findings, unwanted findings with a reason, and the proof a finding needs
+- [x] Add threats `THR-009` to `THR-014`: another user's or tenant's data; broken login or session; business rule or race; poisoned memory; data crossing AI sessions; an approval used for a different action. Say that ordinary apps mark the AI rows as not applicable, with a reason
+- [x] Update `ai-security-threat-modeling` (description, "When to use", steps 3 and output) and its rows in the routing skill and `docs/GETTING-STARTED.md`
+- [x] Run the new tests with `tests.test_trace_check`, `tests.test_health_check` and `python scripts/validate.py`. Expect pass
+- [x] Commit: `Extend the threat model to ordinary applications`
 
 ### Task 4: Connect it to the other guides (after tasks 1 to 3)
 
@@ -135,6 +135,7 @@ ls tests/test_*.py | xargs -n1 basename -s .py | xargs -P 6 -I{} sh -c 'python -
 |---|---|---|---|---|
 | 2026-12-25 | 1 | Done | New tests seen failing, then passing; `test_agent_eval`, `test_validate` and `validate.py` pass | |
 | 2026-12-25 | 2 | Done | New tests seen failing, then passing; `validate.py` passes | |
+| 2026-12-25 | 3 | Done | New test seen failing, then passing; `test_trace_check` and `test_health_check` pass | |
 
 ## 7. Open questions and deviations
 

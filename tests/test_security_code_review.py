@@ -52,5 +52,29 @@ class SkillTests(unittest.TestCase):
                 self.assertLess(len(text.encode("utf-8")), 8_000)
 
 
+class ThreatModelTests(unittest.TestCase):
+    def test_the_threat_model_covers_ordinary_apps(self) -> None:
+        text = read(ROOT / "templates" / "security-threat-model.md")
+        self.assertEqual(
+            re.findall(r"^## (.+)$", text, re.MULTILINE),
+            [
+                "1. System and assets",
+                "2. Trust boundaries and data flows",
+                "3. Threat and abuse cases",
+                "4. Required controls and evidence",
+                "5. Privacy and data handling",
+                "6. Security verification",
+                "7. Incident and recovery plan",
+                "8. Residual risk and approval",
+            ],
+        )
+        for heading in ("Who can attack", "Rules that must hold", "Guidance for security reviews"):
+            with self.subTest(heading=heading):
+                self.assertIn(f"\n### {heading}\n", text)
+        for row in ["INV-001"] + [f"THR-{number:03}" for number in range(1, 15)]:
+            with self.subTest(row=row):
+                self.assertIn(f"\n| {row} |", text)
+
+
 if __name__ == "__main__":
     unittest.main()

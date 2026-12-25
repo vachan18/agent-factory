@@ -1,4 +1,4 @@
-# AI system security and threat model
+# System security and threat model
 
 > Owner: [name/role]  
 > Status: Draft | Reviewed | Accepted | Superseded  
@@ -10,15 +10,33 @@
 - Purpose and deployment environment:
 - Data/assets and classification:
 - Users, operators, providers, and third parties:
-- Model(s), prompts, retrieval sources, tools, and external actions:
+- Model(s), prompts, retrieval sources, tools, and external actions, if the system uses AI:
 
 ## 2. Trust boundaries and data flows
 
 Add a diagram and describe where user input, retrieved content, model output, tools, secrets, and sensitive data cross a boundary. Identify who can read, write, invoke, approve, and audit each component.
 
+### Who can attack
+
+| Who | What they control | What they are trusted to do |
+|---|---|---|
+| Visitor without an account | | |
+| Signed-in user | | |
+| Another customer or tenant | | |
+| Administrator | | |
+| Person or service that supplies content, code, or packages | | |
+
+### Rules that must hold
+
+Write each rule so that a reader can check it in the code, such as "a customer reads only their own orders".
+
+| ID | Rule | Where it is enforced (file, service, or setting) |
+|---|---|---|
+| INV-001 | | |
+
 ## 3. Threat and abuse cases
 
-Consider at least the relevant cases below; mark non-applicable with rationale.
+Consider at least the relevant cases below; mark non-applicable with rationale. If the system uses no AI, that is the rationale for THR-001, THR-004, THR-007, THR-008, and THR-012 to THR-014.
 
 | ID | Asset/boundary | Threat or abuse case | Likelihood/impact | Existing control | Gap/owner |
 |---|---|---|---|---|---|
@@ -30,6 +48,20 @@ Consider at least the relevant cases below; mark non-applicable with rationale.
 | THR-006 | | Abuse, denial of service, or unexpected cost | | | |
 | THR-007 | | Agent moves money or changes financial records without a person's approval | | | |
 | THR-008 | | Agent sends a message in a person's name that they did not approve, or hides that an assistant wrote it | | | |
+| THR-009 | | A user reads or changes data of another user or tenant | | | |
+| THR-010 | | Login, session, password reset, or invite is bypassed or taken over | | | |
+| THR-011 | | A business rule is skipped, repeated, or beaten by two requests at once | | | |
+| THR-012 | | Hostile text is saved to an AI feature's memory and steers a later session | | | |
+| THR-013 | | Context, history, or files of one AI session reach another user | | | |
+| THR-014 | | An approval is used for a different agent action than the one the person saw | | | |
+
+### Guidance for security reviews
+
+This helps a person or an agent who reviews the code. It is not a filter: a critical finding, and a high one whose every step was read, is always reported.
+
+- Findings we want most:
+- Findings we do not want, each with the reason and who decided it:
+- Proof that a finding needs, such as the path through the code or a failing test:
 
 ## 4. Required controls and evidence
 
@@ -61,6 +93,7 @@ Do not treat prompt wording as an authorization control. Enforce access and appr
 | Check | Method/tool | Frequency/gate | Evidence/result |
 |---|---|---|---|
 | Threat-specific tests | | | |
+| Security review of the code | [for example the Agent Factory `security-code-review` skill; a review does not find everything] | | |
 | Dependency/SBOM scanning | [for example the Agent Factory security scan, with `--sbom`] | | |
 | Static analysis/secrets scanning | [for example the Agent Factory security scan] | | |
 | Access-control and sandbox tests | | | |
