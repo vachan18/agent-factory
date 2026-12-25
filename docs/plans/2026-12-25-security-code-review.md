@@ -100,10 +100,10 @@ Each file has: when to open it, 10 to 20 questions to ask of the code, and what 
 
 ### Task 4: Connect it to the other guides (after tasks 1 to 3)
 
-- [ ] `code-review`: for a change that touches login, permissions, payments, uploads or agent tools, also use `security-code-review`. `security-verification`: scanners first, then this skill for what they cannot see
-- [ ] Update `security/README.md`, `docs/AI-SDLC.md` stage 6, `docs/ARTIFACT-MATRIX.md`, both plugin descriptions, and `CHANGELOG.md` under "Unreleased". Leave `VERSION` alone
-- [ ] Run `python scripts/validate.py`. Expect pass
-- [ ] Commit: `Point the security guides to security-code-review`
+- [x] `code-review`: for a change that touches login, permissions, payments, uploads or agent tools, also use `security-code-review`. `security-verification`: scanners first, then this skill for what they cannot see
+- [x] Update `security/README.md`, `docs/AI-SDLC.md` stage 6, `docs/ARTIFACT-MATRIX.md`, both plugin descriptions, and `CHANGELOG.md` under "Unreleased". Leave `VERSION` alone
+- [x] Run `python scripts/validate.py`. Expect pass
+- [x] Commit: `Point the security guides to security-code-review`
 
 ## 5. Final checks
 
@@ -136,6 +136,7 @@ ls tests/test_*.py | xargs -n1 basename -s .py | xargs -P 6 -I{} sh -c 'python -
 | 2026-12-25 | 1 | Done | New tests seen failing, then passing; `test_agent_eval`, `test_validate` and `validate.py` pass | |
 | 2026-12-25 | 2 | Done | New tests seen failing, then passing; `validate.py` passes | |
 | 2026-12-25 | 3 | Done | New test seen failing, then passing; `test_trace_check` and `test_health_check` pass | |
+| 2026-12-25 | 4 | Done | `validate.py` passes | |
 
 ## 7. Open questions and deviations
 
