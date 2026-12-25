@@ -98,12 +98,12 @@ Pull request #131 adds a skill that has an agent read the code for what scanners
 
 ### Task 3: The skill writes the file (after task 1)
 
-- [ ] Write failing tests in `test_security_code_review.py`: `recording.md` is linked from the skill, and **its example is accepted by the real `add_findings`**, so the guide and the script cannot drift apart
-- [ ] Run the test. Expect failure: there is no `recording.md`
-- [ ] Write `recording.md`: when to do it (only if the person wants the findings kept), the format, how to choose the last step of the path, and the three commands. Only a person runs `validate`
-- [ ] Add a step and a pointer to `SKILL.md`. Make clear that the scan works on a copy and does not run the project
-- [ ] Run the test and `python scripts/validate.py`. Expect pass
-- [ ] Commit: `Have security-code-review write its findings to a file`
+- [x] Write failing tests in `test_security_code_review.py`: `recording.md` is linked from the skill, and **its example is accepted by the real `add_findings`**, so the guide and the script cannot drift apart
+- [x] Run the test. Expect failure: there is no `recording.md`
+- [x] Write `recording.md`: when to do it (only if the person wants the findings kept), the format, how to choose the last step of the path, and the three commands. Only a person runs `validate`
+- [x] Add a step and a pointer to `SKILL.md`. Make clear that the scan works on a copy and does not run the project
+- [x] Run the test and `python scripts/validate.py`. Expect pass
+- [x] Commit: `Have security-code-review write its findings to a file`
 
 ### Task 4: Search for the same mistake elsewhere (independent)
 
@@ -147,6 +147,7 @@ No paid model run and no API key. `agent_eval.py --run` stays "Not run".
 |---|---|---|---|---|
 | 2026-12-25 | 1 | Done | New tests seen failing, then passing; `test_security_scan` (73), `test_security_findings` and `test_sarif` pass | |
 | 2026-12-25 | 2 | Done | New tests seen failing, then passing; `test_vulnerabilities` (29) passes; `test_pentest` runs in the final checks | |
+| 2026-12-25 | 3 | Done | New test seen failing, then passing; `validate.py` passes | |
 
 ## 7. Open questions and deviations
 

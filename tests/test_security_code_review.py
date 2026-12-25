@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import re
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import security_scan  # noqa: E402
+sys.path.pop(0)
 SKILL = ROOT / ".agents" / "skills" / "security-code-review"
 CHECKLISTS = {
     "access-and-tenants.md",
@@ -50,6 +56,25 @@ class SkillTests(unittest.TestCase):
                 questions = re.findall(r"^- .+\?", text.split("## Not a finding")[0], re.MULTILINE)
                 self.assertTrue(10 <= len(questions) <= 20, f"{len(questions)} questions")
                 self.assertLess(len(text.encode("utf-8")), 8_000)
+
+    def test_the_scan_accepts_the_example_of_the_guide(self) -> None:
+        self.assertIn("](recording.md)", read(SKILL / "SKILL.md"))
+        blocks = re.findall(r"^```json\n(.+?)^```", read(SKILL / "recording.md"), re.MULTILINE | re.DOTALL)
+        self.assertEqual(len(blocks), 1)
+        example = json.loads(blocks[0])
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            for step in (step for finding in example["findings"] for step in finding["path"]):
+                path = folder / "project" / step["file"]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                lines = path.read_text(encoding="utf-8").split("\n") if path.is_file() else []
+                lines += [""] * (step["line"] - len(lines))
+                lines[step["line"] - 1] = step["code"]
+                path.write_text("\n".join(lines), encoding="utf-8")
+            (folder / "findings.json").write_text(blocks[0], encoding="utf-8")
+            found, review, refused = security_scan.add_findings(folder / "findings.json", [], [], folder / "project")
+        self.assertEqual((len(found), refused), (len(example["findings"]), []))
+        self.assertTrue(found and review and review["read"])
 
 
 class ThreatModelTests(unittest.TestCase):
