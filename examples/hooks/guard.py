@@ -1049,6 +1049,7 @@ class HookPaths:
     """Where the hooks of this project are, and whether a path leads to them."""
 
     def __init__(self, cwd: str) -> None:
+        self.names = functools.lru_cache(maxsize=1000)(self.find_names)
         self.cwd = self.full(cwd, "")
         self.root = cwd
         guard = Path(__file__).resolve()
@@ -1087,6 +1088,26 @@ class HookPaths:
     def is_hook(self, path: str) -> bool:
         """True for the full path of a hook file, or of a folder that holds only hooks."""
         return any(part in f"{self.inside(path)}/" for part in protected.parts) or any(f"{path}/".startswith(f"{link}/") for link in self.linked)
+
+    def find_names(self, word: str, folder: str) -> tuple[bool, bool]:
+        """Whether a word names a hook file, and whether it names a folder that holds one. Use names, which remembers."""
+        if protected.path.search(re.sub(r"/(\.?/)+", "/", word.replace("\\", "/")).lower()):
+            return True, False
+        hook = parent = False
+        for part in {word, *re.split(r"[=,@]", word)} if len(word) <= MAX_PATH else ():
+            if not part or part.startswith("-") or re.search(r"\s", part):
+                continue
+            path = self.full(part, folder)
+            inner = self.inside(path)
+            hook = hook or self.is_hook(path)
+            parent = parent or protected.is_parent(inner)
+            if GLOB_CHARACTERS.search(part):
+                head, brace, rest = inner.partition("{")
+                choices, _, tail = rest.partition("}")
+                for option in [head + choice + tail for choice in choices.split(",")[:20]] if brace else [inner]:
+                    file, above = protected.can_match(option)
+                    hook, parent = hook or file, parent or above
+        return hook, parent
 
     def has_other_name(self, path: str) -> bool:
         """True when a file is a hook file under another name (a hard link)."""
@@ -1132,49 +1153,12 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
     paths = HookPaths(cwd)
     folder = paths.cwd
     named = False  # an earlier command showed names of hook files, which a pipe can hand to the next one
-    heredocs: list[str] = []
-
-    @functools.lru_cache(maxsize=1000)
-    def names(word: str, folder: str) -> tuple[bool, bool]:
-        """Whether a word names a hook file, and whether it names a folder that holds one."""
-        if protected.path.search(re.sub(r"/(\.?/)+", "/", word.replace("\\", "/")).lower()):
-            return True, False
-        hook = parent = False
-        for part in {word, *re.split(r"[=,@]", word)} if len(word) <= MAX_PATH else ():
-            if not part or part.startswith("-") or re.search(r"\s", part):
-                continue
-            path = paths.full(part, folder)
-            inner = paths.inside(path)
-            hook = hook or paths.is_hook(path)
-            parent = parent or protected.is_parent(inner)
-            if GLOB_CHARACTERS.search(part):
-                head, brace, rest = inner.partition("{")
-                choices, _, tail = rest.partition("}")
-                for option in [head + choice + tail for choice in choices.split(",")[:20]] if brace else [inner]:
-                    file, above = protected.can_match(option)
-                    hook, parent = hook or file, parent or above
-        return hook, parent
-
-    for full_words in commands:
-        if full_words[0] in (HEREDOC, HEREDOC_END):
-            if full_words[0] == HEREDOC:
-                if full_words[1] == "hook-code":
-                    return HOOK_CONFIG_MESSAGE
-                heredocs.append(full_words[1])
-            else:
-                heredocs.pop()
-            continue
-        if any(kind != "shell" for kind in heredocs):
-            continue
-        # A redirect: its target is written. A file after < is only read.
-        words = []
-        operator = ""
-        for word in full_words:
-            if operator.startswith(">") and names(word, folder)[0]:
-                return HOOK_CONFIG_MESSAGE
-            if not operator and word not in REDIRECTS:
-                words.append(word)
-            operator = word if word in REDIRECTS else ""
+    for full_words in without_heredoc_text(commands):
+        if full_words[0] == HEREDOC:
+            return HOOK_CONFIG_MESSAGE
+        words, written = split_redirects(full_words)
+        if any(paths.names(word, folder)[0] for word in written):
+            return HOOK_CONFIG_MESSAGE
         started = without_prefixes(words)
         name = program(started[0]).lstrip("(") if started else ""
         if name not in READERS - {"claude", "copilot"} and NO_HOOKS_VARIABLE.search(" ".join(words)):
@@ -1184,53 +1168,96 @@ def check_hooks(commands: list[list[str]], shell: str, cwd: str) -> str | None:
         if starts_without_hooks(started, cwd):
             return NO_HOOKS_MESSAGE
         operands = [word for word in started[1:] if not word.startswith("-")]
-        if name in CHANGE_FOLDER:
-            target = next((word for word in operands if word.lower() != "/d"), "~")
-            if "$" not in target and target != "_":
-                folder = paths.full(target, folder)
-                folder = folder if len(folder) < MAX_FOLDER else paths.cwd  # almost no real folder is that deep
-            continue
-        if name in ("popd", "pop-location"):
-            folder = paths.cwd
+        if name in CHANGE_FOLDER or name in ("popd", "pop-location"):
+            folder = next_folder(name, operands, folder, paths)
             continue
         if name in INNER_SHELLS and started[1:2] and (INNER_SHELLS[name] is None or started[1][0:1] in ("-", "/", *DASHES)):
             continue  # its command is in the list too
-        here = folder
-        subcommand = ""
+        here, subcommand = folder, ""
         if name == "git":
-            while started[1:3] and started[1].startswith("-"):
-                if started[1] == "-C" and started[2:]:
-                    here = paths.full(started[2], here)
-                started = [started[0], *started[3 if started[1] in ("-C", "-c") else 2 :]]
-            subcommand = started[1] if started[1:] else ""
-        if name == "find":  # the folders it searches come first; the words after an option are patterns
+            started, here, subcommand = split_git(started, folder, paths)
+        elif name == "find":  # the folders it searches come first; the words after an option are patterns
             started = [name, *itertools.takewhile(lambda word: word[0:1] not in ("-", "("), started[1:]), *find_actions(started)]
-        found = [names(word, here) for word in started[1:]]
-        if INTERPRETER.match(name):
-            found = [
-                (bool(protected.in_code.search(word.replace("\\", "/").lower())) if re.search(r"\s", word) else hook, parent)
-                for word, (hook, parent) in zip(started[1:], found)
-            ]
-        if name in ("cp", "rsync"):  # copying the project's own folder to another place reads it
-            found[:-1] = [(hook, parent and paths.full(word, here) not in paths.own_folders) for word, (hook, parent) in zip(started[1:-1], found)]
+        found = named_files(name, started, here, paths)
         hook = any(is_hook for is_hook, _ in found)
         parent = any(is_parent for _, is_parent in found)
-        in_folder = protected.is_parent(paths.inside(here))
         reads = only_reads(name, subcommand, started, found)
-        if shell == "powershell" and names(started[0], here)[0]:
+        if shell == "powershell" and paths.names(started[0], here)[0]:
             return HOOK_CONFIG_MESSAGE  # [IO.File]::WriteAllText('.claude/settings.json', ...): only the brackets are read here
         if hook and not reads and not runs_a_hook(started, name, found):
             return HOOK_CONFIG_MESSAGE
-        makes_link = name in ("new-item", "ni") and any(word.lower() in LINK_TYPES for word in operands)
-        extracts = name == "tar" and any(re.match(r"-?[a-z]*x|--extract|--get", word) for word in started[1:2])
-        changes = name in FOLDER_CHANGERS or makes_link or extracts or name == "find"
-        if parent and changes and not reads:
-            return HOOK_CONFIG_MESSAGE
         # "find .claude | xargs rm": the names come through the pipe.
-        if named and changes and not reads and not operands:
+        if (parent or (named and not operands)) and not reads and changes_folders(name, started, operands):
             return HOOK_CONFIG_MESSAGE
-        named = named or hook or parent or in_folder
+        named = named or hook or parent or protected.is_parent(paths.inside(here))
     return None
+
+
+def without_heredoc_text(commands: list[list[str]]) -> Iterator[list[str]]:
+    """The commands without the text of heredocs that no shell runs. The mark of one with code that names a hook file stays."""
+    heredocs: list[str] = []
+    for words in commands:
+        if words[0] == HEREDOC:
+            heredocs.append(words[1])
+            if words[1] == "hook-code":
+                yield words
+        elif words[0] == HEREDOC_END:
+            heredocs.pop()
+        elif all(kind == "shell" for kind in heredocs):
+            yield words
+
+
+def split_redirects(full_words: list[str]) -> tuple[list[str], list[str]]:
+    """The words of a command without its redirects, and the files these write. A file after < is only read."""
+    words, written = [], []
+    operator = ""
+    for word in full_words:
+        if operator.startswith(">"):
+            written.append(word)
+        if not operator and word not in REDIRECTS:
+            words.append(word)
+        operator = word if word in REDIRECTS else ""
+    return words, written
+
+
+def next_folder(name: str, operands: list[str], folder: str, paths: HookPaths) -> str:
+    """The folder after a command such as cd or popd."""
+    if name not in CHANGE_FOLDER:
+        return paths.cwd
+    target = next((word for word in operands if word.lower() != "/d"), "~")
+    if "$" in target or target == "_":
+        return folder
+    folder = paths.full(target, folder)
+    return folder if len(folder) < MAX_FOLDER else paths.cwd  # almost no real folder is that deep
+
+
+def split_git(words: list[str], folder: str, paths: HookPaths) -> tuple[list[str], str, str]:
+    """A git command without the options before its subcommand, the folder it works in, and the subcommand."""
+    while words[1:3] and words[1].startswith("-"):
+        if words[1] == "-C" and words[2:]:
+            folder = paths.full(words[2], folder)
+        words = [words[0], *words[3 if words[1] in ("-C", "-c") else 2 :]]
+    return words, folder, words[1] if words[1:] else ""
+
+
+def named_files(name: str, words: list[str], folder: str, paths: HookPaths) -> list[tuple[bool, bool]]:
+    """For each word after the program: whether it names a hook file, and whether it names a folder that holds one."""
+    found = [paths.names(word, folder) for word in words[1:]]
+    if INTERPRETER.match(name):
+        found = [
+            (bool(protected.in_code.search(word.replace("\\", "/").lower())) if re.search(r"\s", word) else hook, parent)
+            for word, (hook, parent) in zip(words[1:], found)
+        ]
+    if name in ("cp", "rsync"):  # copying the project's own folder to another place reads it
+        found[:-1] = [(hook, parent and paths.full(word, folder) not in paths.own_folders) for word, (hook, parent) in zip(words[1:-1], found)]
+    return found
+
+
+def changes_folders(name: str, words: list[str], operands: list[str]) -> bool:
+    """True for a program that changes or replaces whole folders."""
+    makes_link = name in ("new-item", "ni") and any(word.lower() in LINK_TYPES for word in operands)
+    extracts = name == "tar" and any(re.match(r"-?[a-z]*x|--extract|--get", word) for word in words[1:2])
+    return name in FOLDER_CHANGERS or makes_link or extracts or name == "find"
 
 
 def find_actions(words: list[str]) -> list[str]:
