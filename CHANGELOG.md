@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-25
+
 ### Changed
 
 - The `using-agent-factory` routing skill says how to work with the Superpowers plugin when both are installed: Agent Factory's skill comes first when both have one for the job, and Superpowers fills the gaps, such as writing a skill or carrying out a plan without subagents. It is also a second approach when Agent Factory's skill was followed and the problem remains. Nothing changes if Superpowers is not installed.
