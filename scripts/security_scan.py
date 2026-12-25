@@ -334,7 +334,7 @@ def places_of(steps: Any, files: dict[str, Path]) -> list[str]:
     for item in steps:
         name, line, code = item["file"], item["line"], " ".join(item["code"].split())
         lines = files[name].read_text(encoding="utf-8", errors="replace").split("\n") if name in files else []
-        if not isinstance(line, int) or not 0 < line <= len(lines) or not code or code not in " ".join(lines[line - 1].split()):
+        if type(line) is not int or not 0 < line <= len(lines) or not code or code not in " ".join(lines[line - 1].split()):
             raise ValueError(f"this code is not at {name}:{line}")
         places.append(f"{name}:{line}")
     return places
