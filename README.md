@@ -1,4 +1,4 @@
-![Agent Factory: skills, templates and security checks for AI agents. 25 skills, 10 templates and agent rules support six stages: requirements, design, context, build, test and secure. Each stage has its own document, and findings from test and secure go back to requirements and design.](docs/assets/agent-factory-banner.webp)
+![Agent Factory: skills, templates and security checks for AI agents. 26 skills, 10 templates and agent rules support six stages: requirements, design, context, build, test and secure. Each stage has its own document, and findings from test and secure go back to requirements and design.](docs/assets/agent-factory-banner.webp)
 
 # Agent Factory
 
@@ -58,7 +58,7 @@ The stages are not a waterfall: findings from tests, security reviews or product
 
 ## What's included
 
-- **[25 skills](docs/GETTING-STARTED.md#which-skill-do-i-need)** for everyday work such as debugging, code review, API design, test-driven development and releases.
+- **[26 skills](docs/GETTING-STARTED.md#which-skill-do-i-need)** for everyday work such as debugging, code review, API design, test-driven development and releases.
 - **[10 templates](docs/GETTING-STARTED.md#templates)** for requirements, designs, plans, tests, security and decisions.
 - **[Agent instructions](instructions/)** that set ground rules for Claude Code and Copilot.
 - **[Examples](examples/)**: a guard hook for Claude Code and Copilot that blocks risky commands and access to secret files, Claude Code subagents, rules for specific file types, and a CI check.
