@@ -37,10 +37,24 @@ If the answer depends on something outside the code, such as a proxy or a cloud 
 3. **List the ways in:** routes, jobs, webhooks, file imports, command-line tools, messages, agent tools. For each, note who may use it and what it can change. For a change, include unchanged code that now reaches the changed code.
 4. **First pass, follow the input.** Trace each input to where it does something: a query, a command, a file, a request, a page, a payment, a prompt.
 5. **Second pass, look for what is absent.** For each way in, write down the checks it should have: signed in, allowed, owns this record, valid state, limited. Then find the line that does each one. Compare it with its siblings: if reading an order checks the owner, do cancelling, exporting and the admin route? Find every path to the same effect. Check what happens when a check fails or times out.
+   Open only the [checklists](#checklists) that fit the code.
 6. **Try to disprove each candidate yourself.** Look for a check in middleware, the framework, the database, or the caller. Drop the candidate only when you can point at the line that stops it, or when the attacker gains nothing new.
 7. **Look for the same mistake elsewhere** in the scope. Report one cause once, with every place it occurs.
 8. **Get a second check** from an agent that did not do the review. Follow [second-check.md](second-check.md).
 9. **Report,** most severe first.
+
+## Checklists
+
+| The code has... | Open |
+|---|---|
+| Records that belong to someone, roles, or several customers | [access-and-tenants.md](checklists/access-and-tenants.md) |
+| Login, sessions, tokens, password resets, or invites | [login-and-sessions.md](checklists/login-and-sessions.md) |
+| Queries, commands, uploads, pages, webhooks, or keys | [input-and-files.md](checklists/input-and-files.md) |
+| Money, limits, approvals, or steps in a fixed order | [business-logic.md](checklists/business-logic.md) |
+| A model, retrieval, agent tools, memory, or MCP servers | [ai-and-agents.md](checklists/ai-and-agents.md) |
+| CI workflows, releases, containers, or cloud settings | [supply-chain-and-cloud.md](checklists/supply-chain-and-cloud.md) |
+
+They are starting points. A question that you cannot answer from the code is not a finding, and a problem that is in no list still counts.
 
 ## Severity and confidence
 

@@ -82,11 +82,11 @@ Each file has: when to open it, 10 to 20 questions to ask of the code, and what 
 | `ai-and-agents.md` | Injected content reaching tools, poisoned memory, data crossing sessions, approval tied to the exact action, tool and MCP identity, unsafe output, runaway cost |
 | `supply-chain-and-cloud.md` | CI triggers and tokens, unpinned inputs, install hooks, release identity, IAM, exposed services, containers, buckets |
 
-- [ ] Write failing tests: `test_every_checklist_is_linked_from_the_skill` (exactly these six) and `test_each_checklist_is_short_and_says_what_is_not_a_finding`
-- [ ] Run `python -m unittest tests.test_security_code_review`. Expect failure
-- [ ] Write the files, and add a table to `SKILL.md`: "the code has... / open..."
-- [ ] Run the tests and `python scripts/validate.py`. Expect pass
-- [ ] Commit: `Add six security checklists to security-code-review`
+- [x] Write failing tests: `test_every_checklist_is_linked_from_the_skill` (exactly these six) and `test_each_checklist_is_short_and_says_what_is_not_a_finding`
+- [x] Run `python -m unittest tests.test_security_code_review`. Expect failure
+- [x] Write the files, and add a table to `SKILL.md`: "the code has... / open..."
+- [x] Run the tests and `python scripts/validate.py`. Expect pass
+- [x] Commit: `Add six security checklists to security-code-review`
 
 ### Task 3: The threat model (independent of task 2)
 
@@ -134,6 +134,7 @@ ls tests/test_*.py | xargs -n1 basename -s .py | xargs -P 6 -I{} sh -c 'python -
 | Date | Task | State | Evidence | Notes |
 |---|---|---|---|---|
 | 2026-12-25 | 1 | Done | New tests seen failing, then passing; `test_agent_eval`, `test_validate` and `validate.py` pass | |
+| 2026-12-25 | 2 | Done | New tests seen failing, then passing; `validate.py` passes | |
 
 ## 7. Open questions and deviations
 

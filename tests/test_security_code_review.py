@@ -9,6 +9,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".agents" / "skills" / "security-code-review"
+CHECKLISTS = {
+    "access-and-tenants.md",
+    "login-and-sessions.md",
+    "input-and-files.md",
+    "business-logic.md",
+    "ai-and-agents.md",
+    "supply-chain-and-cloud.md",
+}
 
 
 def read(path: Path) -> str:
@@ -28,6 +36,20 @@ class SkillTests(unittest.TestCase):
         for verdict in ("confirmed", "refuted", "unclear"):
             with self.subTest(verdict=verdict):
                 self.assertIn(f"`{verdict}`", text)
+
+    def test_every_checklist_is_linked_from_the_skill(self) -> None:
+        linked = re.findall(r"\]\(checklists/([^)]+)\)", read(SKILL / "SKILL.md"))
+        self.assertEqual(sorted(linked), sorted(CHECKLISTS))
+        self.assertEqual({path.name for path in (SKILL / "checklists").glob("*")}, CHECKLISTS)
+
+    def test_each_checklist_is_short_and_says_what_is_not_a_finding(self) -> None:
+        for name in sorted(CHECKLISTS):
+            with self.subTest(checklist=name):
+                text = read(SKILL / "checklists" / name)
+                self.assertIn("\n## Not a finding\n", text)
+                questions = re.findall(r"^- .+\?", text.split("## Not a finding")[0], re.MULTILINE)
+                self.assertTrue(10 <= len(questions) <= 20, f"{len(questions)} questions")
+                self.assertLess(len(text.encode("utf-8")), 8_000)
 
 
 if __name__ == "__main__":
