@@ -39,9 +39,12 @@ class CoverageTests(test_security_scan.ScanTest):
 
     def record(self, *read: str, found: tuple[str, ...] = (), commit: str = "", project: Path | None = None) -> int:
         data = {"commit": commit or self.git("rev-parse", "HEAD"), "read": list(read), "findings": [{"title": "SECRET TITLE", "path": [{"file": name, "line": 1, "code": "x"}]} for name in found]}
+        return self.run_it("record", "--findings", self.write_findings(data), project=project)
+
+    def write_findings(self, data: dict) -> str:
         path = self.root / "findings.json"
         path.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_it("record", "--findings", str(path), project=project)
+        return str(path)
 
     def status(self, project: Path | None = None) -> dict[str, list[str]]:
         """The lines under each heading."""
@@ -120,9 +123,12 @@ class CoverageTests(test_security_scan.ScanTest):
         self.record("auth.py")
         before = self.record_file.read_bytes()
         self.assertEqual(self.record("app.py", commit="0" * 40), 2)
-        self.assertEqual(self.record("app.py", commit="--output=x"), 2)
+        for commit in ("--output=x", "HEAD", "HEAD\0x", "\ud800", "", self.git("rev-parse", "HEAD") + "\nx"):
+            with self.subTest(commit=commit):
+                self.assertEqual(self.record("app.py", commit=commit) if commit else self.run_it("record", "--findings", self.write_findings({"commit": "", "read": [], "findings": []})), 2)
+                self.assertIn("commit", self.said.getvalue())
         path = self.root / "findings.json"
-        good = {"commit": "HEAD", "read": ["app.py"], "findings": []}
+        good = {"commit": self.git("rev-parse", "HEAD"), "read": ["app.py"], "findings": []}
         for text in ("{", "[]", "[" * 100_000, *(json.dumps({**good, **wrong}) for wrong in ({"commit": 1}, {"read": "app.py"}, {"read": [1]}, {"findings": {}}, {"findings": [1]}, {"findings": [{"path": [{"file": 1}]}]}))):
             with self.subTest(text[:60]):
                 path.write_text(text, encoding="utf-8")
@@ -133,7 +139,7 @@ class CoverageTests(test_security_scan.ScanTest):
     def test_a_damaged_record_is_not_used(self) -> None:
         self.record("auth.py")
         good = json.loads(self.record_file.read_text(encoding="utf-8"))["auth.py"]
-        for text in ("{", "[]", "[" * 100_000, '{"auth.py": 1}', json.dumps({"auth.py": {**good, "finding": "no"}}), json.dumps({"auth.py": {"content": good["content"]}})):
+        for text in ("{", "[]", "[" * 100_000, '{"auth.py": 1}', json.dumps({"auth.py": {**good, "finding": "no"}}), json.dumps({"auth.py": {"content": good["content"]}}), json.dumps({"auth.py": {**good, "date": "yesterday"}})):
             with self.subTest(text[:60]):
                 self.record_file.write_text(text, encoding="utf-8")
                 self.assertEqual((self.run_it("status"), self.record("app.py")), (2, 2))
@@ -156,6 +162,14 @@ class CoverageTests(test_security_scan.ScanTest):
         files = {"a.py\n- fake.py": "1"}
         with unittest.mock.patch.object(review_coverage, "files_of", return_value=files), unittest.mock.patch.object(review_coverage, "is_text", return_value=True):
             self.assertEqual(self.status()[NEVER], ["a.py - fake.py"])
+
+    def test_a_secret_is_not_shown(self) -> None:
+        token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        self.assertEqual(self.record(token, "x" * 100_000), 0)
+        self.assertNotIn(token, self.said.getvalue())
+        self.assertLess(len(self.said.getvalue()), 2_000)
+        self.assertEqual(self.record("app.py", commit=token), 2)
+        self.assertNotIn(token, self.said.getvalue())
 
     def test_a_folder_of_a_repository(self) -> None:
         folder = self.project / "routes"

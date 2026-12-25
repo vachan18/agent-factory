@@ -23,11 +23,12 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
-from security_findings import screen
+from security_findings import redact, screen
 from security_scan import CannotTest, git, load
 
 FOLDER = "security-report"
@@ -72,6 +73,8 @@ def read_record(project: Path) -> dict[str, dict[str, Any]]:
         data = load(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not all(isinstance(entry, dict) and all(isinstance(entry.get(name), kind) for name, kind in FIELDS.items()) for entry in data.values()):
             raise ValueError("it is not a record of this script")
+        for entry in data.values():
+            datetime.date.fromisoformat(entry["date"])
     except ValueError as error:
         raise CannotTest(f"{RECORD} is damaged: {error}. Delete it to start again") from None
     return data
@@ -87,6 +90,8 @@ def read_findings(path: Path) -> tuple[str, list[str], set[str]]:
         found = [step["file"] for finding in data["findings"] for step in finding["path"]]
         if not all(isinstance(text, str) for text in (commit, *parts, *found)):
             raise ValueError("the commit and the names of files must be texts")
+        if not re.fullmatch(r"[0-9a-f]{7,64}", commit):
+            raise ValueError("the commit must be what \"git rev-parse HEAD\" prints")
     except (KeyError, OSError, TypeError, ValueError) as error:
         raise CannotTest(f"cannot read {path}: {type(error).__name__}: {error}") from None
     return commit, parts, set(found)
@@ -95,14 +100,17 @@ def read_findings(path: Path) -> tuple[str, list[str], set[str]]:
 def record(project: Path, findings: Path) -> None:
     known = read_record(project)
     name_of_commit, parts, found = read_findings(findings)
-    commit = git(project, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{name_of_commit}^{{commit}}").decode().strip()
+    try:
+        commit = git(project, "rev-parse", "--verify", "--quiet", f"{name_of_commit}^{{commit}}").decode().strip()
+    except CannotTest:
+        raise CannotTest(f"the project has no commit {name_of_commit}") from None
     files, open_work = files_of(project, commit), not_committed(project)
     read: set[str] = set()
     for part in parts:
         name = part.strip().replace("\\", "/").removeprefix("./").rstrip("/")
         names = {name} if name in files else {file for file in files if name not in ("", ".") and file.startswith(f"{name}/")}
         if not names:
-            print(f"Not recorded: {screen(part) or 'an empty name'}. Name each file or folder that was read, as it is in the commit")
+            print(f"Not recorded: {screen(redact(part, []))[:200] or 'an empty name'}. Name each file or folder that was read, as it is in the commit")
         read |= names
     for name in sorted(read & open_work):
         print(f"Not recorded: {screen(name)}. It has changes that are not committed")
