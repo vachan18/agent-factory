@@ -142,4 +142,6 @@ ls tests/test_*.py | xargs -n1 basename -s .py | xargs -P 6 -I{} sh -c 'python -
 
 | Question or deviation | Decision | Decided by | Date |
 |---|---|---|---|
-| | | | |
+| Results of the live check are in `docs/COMPATIBILITY-TESTS.md`, which the file map did not list | Added, because the project records its agent tests there | Agent; for review in the pull request | 2026-12-25 |
+| `penetration-testing` and `agent-security-testing` each got a pointer to the new skill, which the file map did not list | Added, because they sent the reader only to the scanners | Agent; for review in the pull request | 2026-12-25 |
+| The reviewers in the live check found two unclear points in the skill | Two sentences made clearer; the live check was not repeated | Agent; for review in the pull request | 2026-12-25 |
