@@ -65,9 +65,11 @@ These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did 
 ### 1. Check what you need
 
 - Git, and access to this repository.
-- Python 3.10 or newer. Check with `python --version`.
+- Python 3.10 or newer. Check with `python --version`, or `python3 --version` on macOS and Linux.
 - An AI coding agent: GitHub Copilot (agent mode) or Claude Code.
 - A project to add it to. A Git repository is best, so you can review and undo the changes.
+
+**On macOS and Linux,** type `python3` instead of `python`, and a path such as `~/my-project` instead of `C:\path\to\your-project`. The Python that Apple provides can be older than 3.10; if so, install a newer one from [python.org](https://www.python.org/downloads/) or with Homebrew. This goes for every command in this guide.
 
 ### 2. Get Agent Factory
 

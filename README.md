@@ -31,6 +31,8 @@ Then describe your task as usual, such as "Fix the failing checkout test". Claud
 
 You need Git and Python 3.10 or newer.
 
+**On macOS and Linux,** type `python3` instead of `python`, and a path such as `~/my-project` instead of `C:\path\to\project`. The Python that Apple provides can be older than 3.10; if so, install a newer one from [python.org](https://www.python.org/downloads/) or with Homebrew.
+
 ```text
 git clone https://github.com/vachan18/agent-factory.git
 cd agent-factory

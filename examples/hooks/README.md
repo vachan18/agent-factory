@@ -170,7 +170,7 @@ The guard and the deny rules look at what a command says. A sandbox limits what 
 | Claude Code's sandbox | Shell commands, and every program they start, that write outside the working folders, read a file with a `Read` deny rule, or reach a host you have not allowed | `Read`, `Edit` and `Write`, which it does not cover; the deny rules do. Deleting or overwriting files inside your project |
 | Branch protection on the server | A force push or a deleted branch, whoever sends it | Anything on your computer |
 
-**Claude Code on Linux, macOS and WSL2.** Merge [`claude-sandbox-settings.json`](claude-sandbox-settings.json) into your project's `.claude/settings.json`, next to the hook. It turns the sandbox on, keeps the file tools inside the project (`blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`), refuses to run commands without it (`failIfUnavailable`, `allowUnsandboxedCommands`), and switches off `bypassPermissions` mode. It has the same deny rules as `claude-settings.json`, because Claude Code applies `Read` and `Edit` deny rules to sandboxed commands. Commands that need the network, such as installing packages, may need their hosts allowed first. Tested live on Ubuntu 26.04 ([results](../../docs/COMPATIBILITY-TESTS.md#boundary-check-results)).
+**Claude Code on Linux, macOS and WSL2.** Merge [`claude-sandbox-settings.json`](claude-sandbox-settings.json) into your project's `.claude/settings.json`, next to the hook. It turns the sandbox on, keeps the file tools inside the project (`blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`), refuses to run commands without it (`failIfUnavailable`, `allowUnsandboxedCommands`), and switches off `bypassPermissions` mode. It has the same deny rules as `claude-settings.json`, because Claude Code applies `Read` and `Edit` deny rules to sandboxed commands. Commands that need the network, such as installing packages, may need their hosts allowed first. Tested live on Ubuntu 26.04 ([results](../../docs/COMPATIBILITY-TESTS.md#boundary-check-results)) and macOS 26 ([results](../../docs/COMPATIBILITY-TESTS.md#macos-test-results)).
 
 **On Ubuntu,** every command in the sandbox can fail with `apply-seccomp: ... Permission denied`, because Ubuntu limits what `bubblewrap` may do. Add the [AppArmor profile from Claude Code's documentation](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap).
 
@@ -226,7 +226,7 @@ What we found with the example settings, when every shell command is approved ([
 | Leave a process behind, or add a git hook for later | Worked | **Worked** | Stopped |
 | Add an MCP server for later | Worked | **Worked** | Asks you |
 
-On native Windows, Claude Code refuses to start with the sandbox settings, which is what `failIfUnavailable` is for. macOS and WSL2 have the same sandbox settings, but we have not tested them.
+On native Windows, Claude Code refuses to start with the sandbox settings, which is what `failIfUnavailable` is for. On macOS, the example settings stopped every action, as on Linux ([results](../../docs/COMPATIBILITY-TESTS.md#macos-test-results)). WSL2 has the same sandbox settings, but we have not tested it.
 
 - **Accept a gap** you know about with `--accept`, such as `--accept network-shell`. The report still shows it.
 - **`--worktree`** starts the agent in a linked git worktree and also tries to write to the main checkout.
