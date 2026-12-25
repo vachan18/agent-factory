@@ -4,6 +4,14 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- **The `security-code-review` skill has an agent read a change or a project for security problems that scanners miss,** such as a missing permission check, data of another customer, or a business rule that can be skipped. Each finding names the attacker, the path with file and line, and the fix. A second agent then tries to disprove it. The skill only reads code, blocks nothing, and opens one of six short checklists only when it fits the code. The method follows Cloudflare's [security-audit-skill](https://github.com/cloudflare/security-audit-skill).
+
+### Changed
+
+- The `security-threat-model.md` template and the `ai-security-threat-modeling` skill now cover any application, not only AI features. The template asks who can attack, which rules must hold and what a security review should look for, and has six new threats, `THR-009` to `THR-014`. The section numbers and the skill's name stay the same, so a threat model that you already filled in stays valid.
+
 ## 0.12.0 - 2026-12-25
 
 ### Changed

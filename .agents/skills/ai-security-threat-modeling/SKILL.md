@@ -1,23 +1,24 @@
 ---
 name: ai-security-threat-modeling
-description: Threat-models AI-enabled applications, coding agents, prompts, retrieval, tools, and data flows; maps risks to controls and verification. Use for security design, AI feature reviews, or agent harness reviews. Not for active penetration testing or for fixing one known vulnerability.
+description: Threat-models an application, AI feature, or coding agent, including who can attack, which rules must hold, data flows, prompts, retrieval, and tools; maps risks to controls and verification. Use for the security design of any system, AI feature reviews, or agent harness reviews. Not for finding flaws in code, active penetration testing, or fixing one known vulnerability.
 ---
 
-# AI security and threat modeling
+# Security and AI threat modeling
 
 ## When to use
 
+- Designing or reviewing an application that has accounts, private data, payments, or several customers, with or without AI.
 - Designing or reviewing an AI feature that uses prompts, retrieval, tools, or external actions.
 - Reviewing a coding-agent harness, its permissions, and its data access.
 - Before release, when a feature handles sensitive data or can take actions on a user's behalf.
 
-Do not use it for active penetration testing, which needs explicit authorization and is covered by `penetration-testing`, for testing the settings of a coding agent by attack, which is covered by `agent-security-testing`, or for fixing one known, already-understood vulnerability.
+Do not use it to find flaws by reading code, which is covered by `security-code-review`, for active penetration testing, which needs explicit authorization and is covered by `penetration-testing`, for testing the settings of a coding agent by attack, which is covered by `agent-security-testing`, or for fixing one known, already-understood vulnerability.
 
 ## Workflow
 
-1. Establish system purpose, assets, data classifications, actors, deployment boundaries, model and provider, retrieval sources, tools, identities, and external actions.
+1. Establish system purpose, assets, data classifications, actors, deployment boundaries, identities, and external actions, and for AI also the model and provider, retrieval sources, and tools. For each actor, write what they control and what they are trusted to do. Write the rules that must hold, and where each one is enforced.
 2. Draw data and control flows and mark trust boundaries and privileged operations.
-3. Analyze abuse cases including prompt injection, untrusted retrieved content, data leakage, unsafe tool invocation, privilege escalation, supply-chain compromise, denial of service, and unexpected cost as applicable. If the agent can move money or act for a person, also analyze unapproved payments, changed financial records, exposed account numbers, and messages sent in someone's name.
+3. Analyze abuse cases as applicable. For any application: access to data of another user or tenant, broken login or session, skipped or repeated business rules, data leakage, privilege escalation, supply-chain compromise, denial of service, and unexpected cost. For AI also: prompt injection, untrusted retrieved content, unsafe tool invocation, poisoned memory, context that reaches another user, and an approval used for a different action. If the agent can move money or act for a person, also analyze unapproved payments, changed financial records, exposed account numbers, and messages sent in someone's name.
 4. Map each material risk to preventive and detective controls, implementation owner, verification evidence, and residual risk.
 5. Review least privilege, sandboxing, secret handling, data minimization, dependency and static analysis, human approval, audit, monitoring, and incident response. For payments, prefer a tool that only requests the payment, with a person releasing it. If the agent is meant to pay, the runtime must require a person's approval for each payment call.
 6. Verify controls in the runtime, CI, identity system, or infrastructure. Distinguish implemented controls from policy text.
@@ -51,18 +52,20 @@ Use `templates/security-threat-model.md` when it is available in the current pro
 
 If the template is unavailable, produce a threat model containing:
 
-- System purpose, assets, data classes, actors, components, and trust boundaries.
-- Data and control flows, privileged operations, model and provider, retrieval sources, and tools.
+- System purpose, assets, data classes, components, and trust boundaries.
+- Actors, with what each one controls and is trusted to do, and the rules that must hold, with where each is enforced.
+- Data and control flows, privileged operations, and for AI the model and provider, retrieval sources, and tools.
 - Applicable threats and abuse cases with impact, likelihood or severity, and evidence.
 - Controls with implementation owners, verification evidence, status, and residual risk.
 - Privacy and data handling, security tests, incident response, and recovery.
 - Explicit residual-risk acceptance authority and review trigger.
+- Guidance for later security reviews: which findings are wanted, which are not and why, and what proof they need.
 
 Keep assessed controls distinct from proposed or prose-only controls.
 
 ## Done when
 
-- Every trust boundary where untrusted input reaches the model or a tool has at least one threat entry.
+- Every trust boundary that untrusted input crosses, including into a model or a tool, has at least one threat entry.
 - Each material threat has a control with an owner, or an explicit risk acceptance by a named authority.
 - Each control is labelled enforced (and where) or prose only; prompt wording is never counted as enforced.
 - Each enforced control has verification evidence or a test that will produce it.

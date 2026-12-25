@@ -25,6 +25,7 @@ Skills in this library:
 - `testing-evaluation`
 - `ai-security-threat-modeling`
 - `security-verification`
+- `security-code-review`
 - `penetration-testing`
 - `agent-security-testing`
 - `pr-ticket-quality`

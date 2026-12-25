@@ -19,7 +19,7 @@ Do not use it to write or update a PR description; use `pr-ticket-quality`. Do n
 3. **Check the evidence.** Run the tests and checks when you can, or read the CI results. Record what you ran and what you could not run.
 4. **Review in priority order:**
    - **Correctness:** logic errors, edge cases (empty, null, zero, large, concurrent), error handling, behavior that breaks existing callers, and code that works only for the inputs in the tests.
-   - **Security:** injection, missing authorization, secrets in code or logs, unsafe input handling, and new dependencies.
+   - **Security:** injection, missing authorization, secrets in code or logs, unsafe input handling, and new dependencies. If the change touches login, permissions, payments, uploads, data of several customers, or agent tools, suggest a separate review with `security-code-review`.
    - **Tests:** new behavior and bug fixes have tests that would fail without the change; tests check behavior, not implementation details.
    - **Design and maintainability:** fits existing patterns, no needless abstraction, no duplicated logic, clear names.
    - **Readability:** only where it affects understanding; leave formatting to linters.

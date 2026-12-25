@@ -13,7 +13,7 @@ Established scanners find the problems. You read the code around each one and sa
 - A security scan failed in CI, or a report has to be sorted into real problems and false alarms.
 - Before a release, when its security gate needs evidence.
 
-Do not use it to find threats in a design; use `ai-security-threat-modeling`. To find the cause of a bug that is not about security, use `debugging`. To prove by attack that a finding can be used, use `penetration-testing`.
+To look for what scanners cannot see, such as a missing permission check, use `security-code-review` after the scan. Do not use this skill to find threats in a design; use `ai-security-threat-modeling`. To find the cause of a bug that is not about security, use `debugging`. To prove by attack that a finding can be used, use `penetration-testing`.
 
 ## Workflow
 

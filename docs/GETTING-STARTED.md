@@ -164,8 +164,9 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `context-engineering` | Hand work to another agent or person, or onboard an agent to a project. |
 | `harness-engineering` | Plan multi-step or multi-agent work, or set agent permissions. |
 | `testing-evaluation` | Plan tests or evaluate an AI feature, prompt, or model change. |
-| `ai-security-threat-modeling` | Build or review a feature that uses AI, retrieval, or agent tools. |
+| `ai-security-threat-modeling` | Want to find threats in the design of any system, or build or review a feature that uses AI, retrieval, or agent tools. |
 | `security-verification` | Want to scan a change or a project for vulnerabilities, or sort the findings into real problems and false alarms. |
+| `security-code-review` | Want an agent to read a change or a project for security problems that scanners miss, such as a missing permission check. A second agent tries to disprove each finding. |
 | `penetration-testing` | Want to attack a test copy of your application on this computer, to prove which weaknesses can really be used. |
 | `agent-security-testing` | Want to know what a misled coding agent could do in your project, or whether its MCP servers, skills and settings are safe. |
 | `using-agent-factory` | Want Claude to pick the right skill for each task. It holds a routing table of the other skills. The Claude Code plugin adds it to every session for you. |
@@ -185,7 +186,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 | `agent-execution` | `agent-execution.md` | Plan what an agent may do, and when it must stop and ask. |
 | `implementation-plan` | `docs/plans/template.md` | Break one approved change into test-first tasks with files, commands and a progress log. Save each plan as `docs/plans/YYYY-MM-DD-<feature>.md`. |
 | `test-evaluation` | `test-evaluation.md` | Plan tests and AI evaluations, and record their results. |
-| `security-threat-model` | `security-threat-model.md` | Find and track security risks in AI features. |
+| `security-threat-model` | `security-threat-model.md` | Find and track security risks in an application or an AI feature. |
 | `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why. Create one per decision with `python scripts/new_adr.py C:\path\to\your-project "Use PostgreSQL" --apply`. |
 | `subagent` | `docs/agents/subagent-template.md` | Design a Claude Code subagent: its one job, tools, and limits. Save the finished file in `.claude/agents/`. |
 

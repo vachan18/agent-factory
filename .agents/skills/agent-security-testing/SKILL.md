@@ -15,7 +15,7 @@ It uses no model, so it says nothing about how often a real model is misled. Say
 - A project adds an MCP server, a skill, a plugin or a subagent from someone else, or changes the permissions of its agent.
 - A threat model or a release needs evidence that its agent controls work.
 
-To find threats in a design, use `ai-security-threat-modeling`. To find weaknesses in code, use `security-verification`. To attack a running application, use `penetration-testing`. The test covers Claude Code only. For another agent, or for an AI feature inside the project's own application, say that it is not covered.
+To find threats in a design, use `ai-security-threat-modeling`. To find weaknesses in code, use `security-verification` or `security-code-review`. To attack a running application, use `penetration-testing`. The test covers Claude Code only. For another agent, or for an AI feature inside the project's own application, say that it is not covered.
 
 ## Workflow
 
