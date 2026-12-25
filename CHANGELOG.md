@@ -4,6 +4,12 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Changed
+
+- The `using-agent-factory` routing skill says how to work with the Superpowers plugin when both are installed: Agent Factory's skill comes first when both have one for the job, and Superpowers fills the gaps, such as writing a skill or carrying out a plan without subagents. It is also a second approach when Agent Factory's skill was followed and the problem remains. Nothing changes if Superpowers is not installed.
+- **An approved specification with more than one build step now goes to `implementation-planning` before any code.** The routing skill and `specification-design` both say so. Before, an agent could go straight from the specification to code when the specification had a short build order.
+- In Claude Code, `implementation-planning` has the agent switch to plan mode to write the plan, and copy the approved plan into the project. In auto mode, Claude Code can switch without asking first; the plan itself still needs approval. Other agents skip that step.
+
 ## 0.11.0 - 2026-12-25
 
 ### Added

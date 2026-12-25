@@ -42,8 +42,21 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Write, refactor, or review code, when no row above fits | `karpathy-guidelines` |
 
 - Load only the skills the task needs. A task can need more than one, in order: a bug fix that ends in a pull request uses `debugging`, then `verification-before-completion`, then `pr-ticket-quality`.
-- If no row fits, or the task is a quick question or a small edit you can make and check directly, work without a skill.
+- After a specification is approved, if the build has more than one step, load `implementation-planning` and get the plan approved before writing code. A build order inside the specification is not a plan. Skip this only if the user says to skip the plan.
+- If the task is a quick question or a small edit you can make and check directly, work without a skill. Do the same if no row fits and no other installed skill does.
 - A skill that is not installed cannot be loaded. Say so instead of guessing its contents.
+
+## With Superpowers
+
+[Superpowers](https://github.com/obra/superpowers) is a separate plugin with skills for some of the same jobs. When both are installed, they work together:
+
+- **A row above fits:** load the Agent Factory skill, not the Superpowers one for the same job. For example, a new project starts with `requirements-discovery`, not `superpowers:brainstorming`. Loading both gives two processes, two sets of documents and two approvals for one task.
+- **No row fits:** load the Superpowers skill that does, such as `superpowers:dispatching-parallel-agents` for several unrelated problems at once, `superpowers:executing-plans` to carry out a plan without subagents, or `superpowers:writing-skills` to write a skill.
+- **You followed the Agent Factory skill and are still stuck:** say so, then load the Superpowers skill for the same job as a second approach, such as `superpowers:systematic-debugging` after three failed fixes. Keep the documents, evidence and approvals you already have; do not start over.
+- **A Superpowers skill names another one as the next step:** check the table first. After `superpowers:executing-plans`, use `finishing-a-branch`.
+- **The user names a skill:** use that one.
+
+If Superpowers is not installed, ignore this section. Do not install it or turn it on yourself.
 
 ## Example
 

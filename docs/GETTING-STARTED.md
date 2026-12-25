@@ -154,7 +154,7 @@ Start with two or three skills; you can add more later. Loading every skill into
 | `release` | Prepare, tag, publish, or deploy a new version. |
 | `requirements-discovery` | Have an idea or request that isn't clearly defined yet. |
 | `specification-design` | Need to design a feature before building it. |
-| `implementation-planning` | Have an approved design or issue and want small, test-first build tasks that another agent or person can follow. |
+| `implementation-planning` | Have an approved design or issue and want small, test-first build tasks that another agent or person can follow. In Claude Code, it switches to plan mode to write the plan. |
 | `git-worktrees` | Want to work on a second branch without touching your current files, or run several agents at once. |
 | `subagent-driven-development` | Have an approved plan with several tasks and want a fresh subagent to build each one, with a review after every task. |
 | `test-driven-development` | Add a feature, change behavior, or write a bug fix, and want each change driven by a test you saw fail first. |
@@ -234,7 +234,9 @@ Or from a terminal: `claude plugin marketplace add vachan18/agent-factory`, then
 
 Plugin skills are named with the plugin first, such as `/agent-factory:debugging`. Get a new release with `/plugin marketplace update agent-factory`.
 
-The plugin also has a SessionStart hook. When a session starts, is cleared or is compacted, it adds the `using-agent-factory` skill to Claude's context: a routing table that tells Claude which skill to load for which task, and to load none for a quick question or small edit. This makes Claude more likely to use the right skill, but it is still guidance, not a guarantee. It adds about 4,000 characters to every session in every project where the plugin is on. The hook runs `cat`, which works in Git Bash, `sh` and PowerShell, so it needs no Python. If you adopt skills with `adopt.py` instead, you can copy `using-agent-factory` like any other skill, but nothing adds it to each session.
+The plugin also has a SessionStart hook. When a session starts, is cleared or is compacted, it adds the `using-agent-factory` skill to Claude's context: a routing table that tells Claude which skill to load for which task, and to load none for a quick question or small edit. This makes Claude more likely to use the right skill, but it is still guidance, not a guarantee. It adds about 6,000 characters to every session in every project where the plugin is on. The hook runs `cat`, which works in Git Bash, `sh` and PowerShell, so it needs no Python. If you adopt skills with `adopt.py` instead, you can copy `using-agent-factory` like any other skill, but nothing adds it to each session.
+
+If you also have the [Superpowers](https://github.com/obra/superpowers) plugin, you can keep both on. The routing skill tells Claude to use Agent Factory's skill when both have one for the job, and a Superpowers skill when Agent Factory has none, such as `superpowers:writing-skills`, or when its skill did not solve the problem. This is guidance too: Superpowers adds its own instructions to each session, so Claude may still pick its skill first. If that happens, name the skill you want.
 
 Choose one way per project:
 

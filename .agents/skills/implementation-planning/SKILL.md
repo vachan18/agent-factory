@@ -28,6 +28,17 @@ Do not use it to make design decisions; use `specification-design`, and `require
 
 While the plan runs, tick each step when its result is checked, add a progress-log row after each task, and record any deviation instead of quietly changing the plan. When you resume, read the progress log first.
 
+## Plan mode in Claude Code
+
+Plan mode usually blocks file edits until the user approves the plan. Use it when the `EnterPlanMode` tool is available, including as a tool you must load first:
+
+1. After step 1, call `EnterPlanMode`, unless you are already in plan mode. Claude Code may ask the user first; in auto mode it can switch without asking, so tell the user you are switching. If they decline, continue with the normal workflow.
+2. Do steps 2 to 7 in plan mode and write the plan to the file that plan mode names.
+3. Ask for approval with `ExitPlanMode`. That is the approval in step 8; do not ask twice.
+4. Once approved, copy the plan to its place in step 8 before you write any code. Plan mode keeps its own file outside the project.
+
+In an agent without that tool, such as GitHub Copilot, skip this section.
+
 ## Example
 
 Weak plan:
