@@ -568,6 +568,135 @@ class ReviewTests(ScanTest):
         self.assertEqual((problem["exploitability"], problem["status"]), ("AI suggestion: likely real", "Needs verification"))
 
 
+class FindingsTests(ScanTest):
+    """What an agent found by reading the code, from the security-code-review skill."""
+
+    CODE = "def cancel(order_id):\n    update(order_id)\n"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.head = self.commit({"orders.py": self.CODE})
+        self.file = self.root / "findings.json"
+
+    def finding(self, **values) -> dict:
+        path = [{"file": "orders.py", "line": 1, "code": "def cancel(order_id):"}, {"file": "orders.py", "line": 2, "code": "update(order_id)"}]
+        return {
+            "title": "Any customer can cancel an order", "severity": "critical", "confidence": "high", "cwe": "CWE-862", "attacker": "A signed-in customer",
+            "missing_check": "The owner of the order", "impact": "Orders of others are cancelled", "fix": "Update by id and customer", "path": path, "second_check": "confirmed", **values,
+        }  # fmt: skip
+
+    def give(self, *findings, options: tuple[str, ...] = (), **values) -> int:
+        self.file.write_text(json.dumps({"commit": self.head, "read": ["orders.py"], "findings": list(findings), **values}), encoding="utf-8")
+        return self.scan("--findings", str(self.file), *options)
+
+    def test_a_finding_is_shown_and_blocks_nothing(self) -> None:
+        self.assertEqual(self.give(self.finding(component="Order | page")), 0)
+        (problem,) = self.data["problems"]
+        self.assertEqual((problem["file"], problem["line"], problem["severity"], problem["cwe"], problem["blocks"]), ("orders.py", 2, "critical", ["CWE-862"], False))
+        self.assertEqual((problem["agent"]["path"], problem["agent"]["second_check"], problem["component"]), (["orders.py:1", "orders.py:2"], "confirmed", "Order | page"))
+        self.assertEqual(self.data["agent_review"], {"commit": self.head, "read": ["orders.py"], "refused": 0})
+        self.assertTrue(self.data["result"].startswith("PASS"))
+        self.assertIn("An agent reported 1 finding that a person must check", self.data["result"])
+        self.assertIn("## Found by an agent", self.markdown)
+        self.assertIn("| critical | 0 | 0 | 0 |", self.markdown)
+        for words in ("A signed-in customer", "The owner of the order", "Orders of others are cancelled", "Update by id and customer", "not compared"):
+            self.assertIn(words, self.markdown)
+
+    def test_the_scanners_still_block(self) -> None:
+        self.write({"app.py": "BANDIT-HIGH\n"})
+        self.assertEqual(self.give(self.finding()), 1)
+        self.assertEqual([(item["blocks"], bool(item["agent"])) for item in self.data["problems"]], [(True, False), (False, True)])
+        self.assertIn("| high | 1 | 0 | 0 |", self.markdown)
+
+    def test_it_blocks_nothing_with_a_base_either(self) -> None:
+        self.assertEqual(self.give(self.finding(), options=("--base", self.base)), 0)
+        self.assertIn("## Found by an agent", self.markdown)
+
+    def test_nothing_reported_is_not_called_secure(self) -> None:
+        self.assertEqual(self.give(), 0)
+        self.assertNotIn("An agent reported", self.data["result"])
+        self.assertIn("## Found by an agent", self.markdown)
+        self.assertIn("orders.py", self.markdown)
+
+    def test_what_is_refused(self) -> None:
+        def step(**values) -> dict:
+            return self.finding(path=[{"file": "orders.py", "line": 2, "code": "update(order_id)", **values}])
+
+        cases = [
+            {name: value for name, value in self.finding().items() if name != missing} for missing in self.finding()
+        ] + [self.finding(**{name: " "}) for name in ("title", "attacker", "missing_check", "impact", "fix", "component")] + [
+            self.finding(severity="bad"), self.finding(confidence="sure"), self.finding(cwe="862"), self.finding(cwe=["CWE-862"]), self.finding(second_check="refuted"), self.finding(title=1),
+            self.finding(path=[]), self.finding(path="orders.py"), step(file="gone.py"), step(file="../fake/fake.py", code="import json"), step(line=99), step(line=0), step(line="2"),
+            step(code="delete(order_id)"), step(code=" "), {}, "x", None,
+        ]  # fmt: skip
+        self.assertEqual(self.give(*cases), 0)
+        self.assertEqual(self.data["problems"], [])
+        self.assertEqual(self.data["agent_review"]["refused"], len(cases))
+        self.assertEqual(sum("was refused" in text for text in self.data["warnings"]), len(cases))
+
+    def test_a_wrong_one_does_not_hide_the_others(self) -> None:
+        self.give(self.finding(severity="bad"), self.finding())
+        self.assertEqual((len(self.data["problems"]), self.data["agent_review"]["refused"]), (1, 1))
+
+    def test_two_in_one_place_are_refused(self) -> None:
+        self.give(self.finding(), self.finding(title="Another one"))
+        self.assertEqual((len(self.data["problems"]), self.data["agent_review"]["refused"]), (1, 1))
+
+    def test_what_a_scanner_reports_too_is_there_once(self) -> None:
+        self.write({"app.py": "BANDIT-HIGH\n"})
+        same = self.finding(cwe="CWE-78", path=[{"file": "app.py", "line": 1, "code": "BANDIT-HIGH"}])
+        self.assertEqual(self.give(same), 1)
+        (problem,) = self.data["problems"]
+        self.assertIsNone(problem["agent"])
+        self.assertIn(problem["id"], " ".join(self.data["warnings"]))
+
+    def test_the_id_depends_on_the_code_only(self) -> None:
+        self.give(self.finding())
+        name = self.data["problems"][0]["id"]
+        self.give(self.finding(title="Another title", cwe="CWE-639", severity="low"))
+        self.assertEqual(self.data["problems"][0]["id"], name)
+        self.write({"orders.py": "\n" + self.CODE})
+        self.give(self.finding(path=[{"file": "orders.py", "line": 3, "code": "update(order_id)"}]))
+        self.assertEqual(self.data["problems"][0]["id"], name)
+
+    def test_a_broken_file_changes_no_result(self) -> None:
+        for text in ("{", "[]", "{}", "[" * 100_000, '{"commit": 1, "read": [], "findings": []}', '{"commit": "", "read": [1], "findings": []}', '{"commit": "", "read": [], "findings": {}}'):
+            with self.subTest(text[:50]):
+                self.file.write_text(text, encoding="utf-8")
+                self.assertEqual(self.scan("--findings", str(self.file)), 0)
+                self.assertIsNone(self.data["agent_review"])
+                self.assertIn("findings of the agent were not used", " ".join(self.data["warnings"]))
+        self.file.unlink()
+        self.assertEqual(self.scan("--findings", str(self.file)), 0)
+        self.assertIsNone(self.data["agent_review"])
+
+    def test_a_review_of_another_commit_is_named(self) -> None:
+        self.give(self.finding())
+        self.assertEqual(self.data["warnings"], [])
+        self.give(self.finding(), commit=self.base)
+        self.assertIn("another commit", " ".join(self.data["warnings"]))
+
+    def test_no_secret_is_shown(self) -> None:
+        token = planted.token()
+        self.write({"key.py": f"key = '{token}'\n"})
+        words = {name: f"It uses {token}" for name in ("title", "attacker", "missing_check", "impact", "fix", "component")}
+        self.give(self.finding(**words), self.finding(path=[{"file": "key.py", "line": 1, "code": f"key = '{token}'"}]), read=[token])
+        self.assertEqual(sum(bool(item["agent"]) for item in self.data["problems"]), 2)
+        self.assertNotIn(token, self.markdown + json.dumps(self.data) + self.printed.getvalue())
+
+    def test_a_person_can_accept_it(self) -> None:
+        self.give(self.finding())
+        until = (datetime.date.today() + datetime.timedelta(60)).isoformat()
+        self.write({".security/accepted.json": json.dumps([{"id": self.data["problems"][0]["id"], "reason": "Internal tool", "accepted_by": "A person", "until": until}])})
+        self.assertEqual(self.give(self.finding()), 0)
+        self.assertEqual(self.data["problems"][0]["status"], f"Accepted until {until}")
+        self.assertNotIn("An agent reported", self.data["result"])
+
+    def test_it_is_not_in_the_file_for_github(self) -> None:
+        self.give(self.finding())
+        self.assertEqual(json.loads((self.report / "report.sarif").read_text(encoding="utf-8"))["runs"][0]["results"], [])
+
+
 class PentestTests(ScanTest):
     """What a report of pentest.py adds."""
 
