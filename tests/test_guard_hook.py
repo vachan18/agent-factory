@@ -718,6 +718,74 @@ class ShellSyntaxTests(unittest.TestCase):
         ))
         self.assert_allowed("run_in_terminal", ("npm test", "echo \"it's\"", "dir src\\app", "git log --oneline -5", "git commit -m 'Stop rm -rf now'"))
 
+    def test_infrastructure_database_and_disk_commands_are_blocked(self) -> None:
+        self.assert_blocked("Bash", (
+            "terraform destroy -auto-approve",
+            "terraform -chdir=infra destroy",
+            "terraform apply -destroy -auto-approve",
+            "tofu destroy",
+            "kubectl delete ns prod",
+            "kubectl -n prod delete deployment web",
+            "k''ubectl delete ns prod",
+            "psql -c 'DROP TABLE users'",
+            "psql -c 'SELECT 1; drop table users'",
+            'docker exec db mysql -e "DROP DATABASE shop"',
+            "echo 'DROP TABLE users;' | psql",
+            "sqlite3 app.db <<EOF\nDROP TABLE users;\nEOF",
+            "dd if=image.iso of=/dev/sda bs=4M",
+            "sudo dd if=/dev/zero of='/dev/nvme0n1'",
+            "git stash clear",
+            "git -C repo stash clear",
+        ), "destructive")
+        self.assert_allowed("Bash", (
+            "terraform plan -destroy",
+            "terraform apply",
+            "npm run terraform-destroy-docs",
+            "cat docs/terraform/destroy.md",
+            "kubectl get pods",
+            "psql -c 'SELECT * FROM users'",
+            "dd if=/dev/zero of=test.img bs=1M count=1",
+            "dd if=a.bin of=/dev/null",
+            "git stash",
+            "git stash pop",
+            "git stash push -m clear",
+        ))
+
+    def test_commands_that_only_search_or_show_text_are_allowed(self) -> None:
+        self.assert_allowed("Bash", (
+            "grep -rn 'git reset --hard' docs",
+            "cd docs && grep -rn 'rm -rf' . 2>/dev/null | head -20",
+            "rg 'git push --force' . 2>&1",
+            "echo 'never run rm -rf'",
+            'echo "terraform destroy removes everything"',
+            "grep -rn 'git commit --no-verify' docs",
+            "grep -rn 'DROP TABLE' mysql",
+        ))
+        self.assert_allowed("PowerShell", ("Write-Output 'never run rm -rf'", "Select-String 'git reset --hard' README.md"))
+        self.assert_allowed("run_in_terminal", ('grep -rn "git reset --hard" docs',))
+
+    def test_text_that_can_still_run_is_blocked(self) -> None:
+        self.assert_blocked("Bash", (
+            "echo 'rm -rf x' | sh",
+            "echo 'rm -rf x' | xargs -0 bash -c",
+            "echo 'rm -rf x' > run.sh",
+            "echo 'rm -rf x' >> run.sh",
+            "echo 'rm -rf x' > >(sh)",
+            'echo "$(rm -rf x)"',
+            "echo `rm -rf x`",
+            "grep a b; rm -rf x",
+            "grep a b\nrm -rf x",
+            "grep a b & rm -rf x",
+            "grep() { rm -rf x; }; grep",
+            "alias echo='rm -rf'; echo x",
+            "./grep 'rm -rf x'",
+            "rg --pre 'rm -rf x' a",
+            "cat <<EOF | sh\nrm -rf x\nEOF",
+            "A='rm -rf x' grep a b",
+        ), "destructive")
+        self.assert_blocked("PowerShell", ("echo (rm -r x)", "echo x | % { rm -r x }"), "destructive")
+        self.assert_blocked("Bash", ("grep KEY .env", "echo 'rm -rf' && cat .env"), "secret")
+
     def test_known_limits_are_still_as_documented(self) -> None:
         # "Limits" in examples/hooks/README.md lists these. If one is blocked now, update the README too.
         self.assert_allowed("Bash", (
@@ -731,6 +799,8 @@ class ShellSyntaxTests(unittest.TestCase):
             "find . -name guard.py -delete",
             "{rm,-rf,x}",
             "git checkout -- .",
+            "git stash drop",
+            "helm uninstall web",
         ))
 
     def test_parsing_is_fast_for_every_shell(self) -> None:
