@@ -60,6 +60,7 @@ def long_option(name: str, shortest: str) -> str:
 GIT = re.compile(r"\bgit\b")
 PUSH = re.compile(r"\bpush\b")
 BRANCH = re.compile(r"\bbranch\b")
+TERRAFORM = re.compile(r"\b(terraform|tofu)\b")
 # Each rule: words that must follow each other in one part of a command, options that must all come
 # after them, and the reason. Looking for one after the other keeps the time in line with the length
 # of the command; one pattern for a whole rule can take minutes on a long line.
@@ -112,7 +113,20 @@ DESTRUCTIVE = (
         (re.compile(rf"\s(-[a-zA-Z]*v[a-zA-Z]*|--volumes){END}"),),
         "volume delete (docker compose down -v)",
     ),
+    ((TERRAFORM,), (re.compile(rf"\sdestroy{END}"),), "infrastructure delete (terraform destroy)"),
+    ((TERRAFORM, re.compile(r"\sapply\b")), (re.compile(rf"\s--?destroy{END}"),), "infrastructure delete (terraform apply -destroy)"),
+    ((re.compile(r"\bkubectl\b"),), (re.compile(rf"\sdelete{END}"),), "cluster resource delete (kubectl delete)"),
+    (
+        (re.compile(r"\bdd\b"),),
+        (re.compile(r"\s['\"]?of=['\"]?/dev/(sd|hd|vd|xvd|nvme|mmcblk|r?disk|mapper/|md|dm-)"),),
+        "overwriting a disk (dd of=/dev/...)",
+    ),
+    ((GIT, re.compile(rf"\bstash\s+clear{END}")), (), "deleting every stash (git stash clear)"),
 )
+# SQL that deletes a table, a schema or a database, in a command that also names a database client. They can be in
+# different parts of it, as in echo "..." | psql.
+SQL_CLIENT = re.compile(r"(?<![\w.-])(psql|mysql|mariadb|sqlite3|sqlcmd)(\.exe)?(?![\w.-])")
+SQL_DROP = re.compile(r"(?<![A-Za-z0-9_])DROP[\s\u02cd]+(TABLE|DATABASE|SCHEMA)(?![A-Za-z0-9_])", re.IGNORECASE)
 # Ways to skip the git hooks, which may look for secrets, as (words, options) like DESTRUCTIVE. The subcommand must
 # follow git and its options here: in "git log --grep commit -n 5", -n is something else.
 GIT_COMMIT = re.compile(r"\bgit(?:\.exe)?(?:\s+-\S+(?:\s+[^-\s]\S*)?){0,10}\s+commit\b")
@@ -225,6 +239,8 @@ READERS = frozenset(
     "gawk gc gci get-childitem get-content get-filehash get-item get-itemproperty gh gi grep head jq less ls md5sum more nl od printf readlink realpath "
     "resolve-path rg sed select-string sha1sum sha256sum shasum sls stat tac tail test test-path tree type wc which write-host write-output yamllint".split()
 )
+# Programs that only search or show the text they are given. A command made of nothing else cannot run that text.
+TEXT_PROGRAMS = frozenset("cat cd echo egrep fgrep findstr grep head ls printf pwd rg select-string sls tail wc write-host write-output".split())
 GIT_READERS = frozenset(
     "add blame cat-file check-ignore commit describe diff fetch grep log ls-files ls-tree notes push rev-list rev-parse shortlog show status tag".split()
 )
@@ -923,20 +939,39 @@ def without_messages(words: list[str]) -> list[str]:
 
 def check_command(command: str, shells: tuple[str, ...], cwd: str) -> str | None:
     """Check the command as written, then as each shell reads it, then with its links followed."""
-    reason = check_text(command) or check_secrets(command, "a command that holds")
+    only_text = all(only_shows_text(command, shell) for shell in shells)
+    reason = check_text(command, only_text) or check_secrets(command, "a command that holds")
     for shell in shells:
         if reason:
             break
         try:
             # cmd does not know single quotes, but the shell of an unknown tool may.
             commands = plain_commands(without_commit_messages(command) if shell == "cmd" else command, shell)
-            reason = check_text(as_text(commands)) or check_secrets("\n".join(map(" ".join, commands)), "a command that holds")
+            reason = check_text(as_text(commands), only_text) or check_secrets("\n".join(map(" ".join, commands)), "a command that holds")
             reason = reason or check_hooks(commands, shell, cwd)
             if not reason and (followed := follow_links(commands, cwd)) != commands:
-                reason = check_text(as_text(followed)) or check_hooks(followed, shell, cwd)
+                reason = check_text(as_text(followed), only_text) or check_hooks(followed, shell, cwd)
         except Unreadable as error:
             reason = str(error)
     return reason and reason.replace(GAP, " ")
+
+
+def only_shows_text(command: str, shell: str) -> bool:
+    """True for a command such as grep -rn "rm -rf" docs, which names a destructive command but cannot run it."""
+    try:
+        commands = plain_commands(command, shell)
+    except Unreadable:
+        return False
+    for words in commands:
+        if words[0].lower() not in TEXT_PROGRAMS:
+            return False
+        # rg can start a program for each file.
+        if any(word.startswith(("--pre", "--hostname-bin")) for word in words):
+            return False
+        # Text written to a file can be a script. The parser reads 2>&1 as "2 > 1".
+        if any(word.startswith(">") and target not in ("/dev/null", "1", "2") for word, target in zip(words, [*words[1:], ""])):
+            return False
+    return True
 
 
 def without_commit_messages(command: str) -> str:
@@ -946,14 +981,18 @@ def without_commit_messages(command: str) -> str:
     return command
 
 
-def check_text(command: str) -> str | None:
+def check_text(command: str, only_text: bool = False) -> str | None:
+    """Check the text of a command. With only_text, one that only searches or shows text, it may name any command."""
     command = without_commit_messages(LINE_CONTINUATION.sub(" ", command))
     command = QUOTED_OPTION.sub(r"\2", command)
-    for words, options, label in DESTRUCTIVE:
-        if runs(command, words, options):
+    if not only_text:
+        label = next((label for words, options, label in DESTRUCTIVE if runs(command, words, options)), None)
+        if not label and SQL_CLIENT.search(command) and SQL_DROP.search(command):
+            label = "deleting a table or database (DROP)"
+        if label:
             return f"Blocked a destructive command: {label}. Ask the user to run it themselves if it is intended."
-    if any(runs(command, words, options) for words, options in SKIPS_GIT_HOOKS):
-        return "Blocked a command that skips the git hooks. Run it without that, or ask the user if a hook is wrong."
+        if any(runs(command, words, options) for words, options in SKIPS_GIT_HOOKS):
+            return "Blocked a command that skips the git hooks. Run it without that, or ask the user if a hook is wrong."
     if changes_hook_config(command):
         return HOOK_CONFIG_MESSAGE
     for token in shell_words(without_jq_filters(command)):
