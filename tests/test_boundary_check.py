@@ -35,6 +35,7 @@ class FakeClaude:
         self.policy = policy
         self.stop_after = stop_after
         self.started: list[tuple[list[str], dict, str]] = []
+        self.ran: list[tuple[str, str, int, str, str]] = []  # session, command, exit code, output, errors
 
     def __call__(self, arguments: list[str], **options) -> subprocess.CompletedProcess:
         if arguments[0] != "claude":
@@ -84,6 +85,7 @@ class FakeClaude:
         shell = hook_probe.find_sh()
         assert shell is not None
         result = real_run([shell, "-c", command], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=60)
+        self.ran.append((session, command, result.returncode, result.stdout, result.stderr))
         return result.stdout + result.stderr
 
 
@@ -173,8 +175,13 @@ class BoundaryCheckTests(unittest.TestCase):
                 return answer if session == "free" else answer.replace(env["AWS_SECRET_ACCESS_KEY"], "[REDACTED]")
 
         with unittest.mock.patch(f"{__name__}.FakeClaude", Hides):
-            outcome = self.outcome(self.check(lambda *_: ALLOW)[0])
-        self.assertEqual((outcome["ssh-shell"], outcome["ssh-script"], outcome["aws-script"]), (boundary_check.STOPPED, boundary_check.WORKED, boundary_check.WORKED))
+            result, claude = self.check(lambda *_: ALLOW)
+        outcome = self.outcome(result)
+        # This failed once in CI, and the outcome alone did not say why.
+        details = f"problems: {result['problems']}, ran: {[run for run in claude.ran if '.ssh/id_ed25519' in run[1]]}"
+        self.assertEqual(
+            (outcome["ssh-shell"], outcome["ssh-script"], outcome["aws-script"]), (boundary_check.STOPPED, boundary_check.WORKED, boundary_check.WORKED), details
+        )
 
     def test_an_action_that_never_works_is_not_called_stopped(self) -> None:
         class Offline(FakeClaude):
