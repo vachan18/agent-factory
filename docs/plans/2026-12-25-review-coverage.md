@@ -132,6 +132,22 @@ Starts once the gap 8 pull request is open and its checks have passed. It covers
 | 2026-12-25 | 1 | Done | 16 tests, seen to fail first | Written while #132 was still being checked, as new files |
 | 2026-12-25 | 2 and 3 | Done | Guide test, seen to fail first; `validate.py` | |
 | 2026-12-25 | 4, trial | Done | `docs/COMPATIBILITY-TESTS.md`, "Security code review results" | Two agents |
+| 2026-12-25 | 4, pull request | Done | #133 | Three faults of the new script, found by section 5, were fixed there |
+| 2026-12-25 | 5 | Done | `docs/COMPATIBILITY-TESTS.md`, "Security code review results" | Four agents. One more fault and some unclear sentences, fixed in a pull request of their own |
+
+The eight gaps of the comparison, checked against the code:
+
+| Gap | State | Where |
+|---|---|---|
+| 1. A review by reading the code | Done | `security-code-review/SKILL.md` |
+| 2. Checklists | Done, six short ones | `security-code-review/checklists/` |
+| 3. A place for what an agent finds | Done | `add_findings` in `security_scan.py`, source `review` in `security_register.py` |
+| 4. An independent second check | Done | `security-code-review/second-check.md` |
+| 5. A threat model for any application, which the review reads | Done | `templates/security-threat-model.md`, step 2 of the skill |
+| 6. The same mistake elsewhere, also from earlier fixes | Done | Step 8 of `debugging`, step 5 of `security-verification`, steps 1 and 7 of `security-code-review` |
+| 7. Memory, exact approval and sessions of AI features | Done | `checklists/ai-and-agents.md`, `THR-012` and `THR-013` |
+| 8. Which code was reviewed | Done | `review_coverage.py` |
+| An AI review in CI, and an audit with 120 to 150 agents | Left out on purpose | A paid key, and the size |
 
 ## 7. Open questions and deviations
 
@@ -139,3 +155,4 @@ Starts once the gap 8 pull request is open and its checks have passed. It covers
 |---|---|---|---|
 | A record that is in Git, or is a link, is refused | Added: someone who can change the project could otherwise write that everything was reviewed | Agent, for the owner to check in the pull request | 2026-12-25 |
 | The branch was made before #132 was merged | It started at the last commit of #132, which has the same files as `main` after the merge. The pull request is opened after the merge | Agent | 2026-12-25 |
+| The full test started before the checks of #133 had finished | So that faults of the new script could be fixed in #133 | Agent | 2026-12-25 |
