@@ -109,10 +109,10 @@ Pull request #131 adds a skill that has an agent read the code for what scanners
 
 Guidance has no behaviour to test first; the validator checks its structure.
 
-- [ ] `debugging`: a step after the fix. Describe the mistake in one sentence, search the project for its pattern, read each hit, and list which are affected, which are not, and why. Fix others only if they are in scope; otherwise report them
-- [ ] `security-verification`: the same search for each `likely real` finding. A scanner's rule can miss a differently written copy. New places go into `findings.json`
-- [ ] Run `python scripts/validate.py`. Expect pass
-- [ ] Commit: `Search for the same mistake after finding one`
+- [x] `debugging`: a step after the fix. Describe the mistake in one sentence, search the project for its pattern, read each hit, and list which are affected, which are not, and why. Fix others only if they are in scope; otherwise report them
+- [x] `security-verification`: the same search for each `likely real` finding. A scanner's rule can miss a differently written copy. New places go into `findings.json`
+- [x] Run `python scripts/validate.py`. Expect pass
+- [x] Commit: `Search for the same mistake after finding one`
 
 ### Task 5: Guides (after tasks 1 to 4)
 
@@ -148,6 +148,7 @@ No paid model run and no API key. `agent_eval.py --run` stays "Not run".
 | 2026-12-25 | 1 | Done | New tests seen failing, then passing; `test_security_scan` (73), `test_security_findings` and `test_sarif` pass | |
 | 2026-12-25 | 2 | Done | New tests seen failing, then passing; `test_vulnerabilities` (29) passes; `test_pentest` runs in the final checks | |
 | 2026-12-25 | 3 | Done | New test seen failing, then passing; `validate.py` passes | |
+| 2026-12-25 | 4 | Done | `validate.py` passes | |
 
 ## 7. Open questions and deviations
 

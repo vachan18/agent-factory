@@ -18,11 +18,12 @@ Do not use it to design new behavior or to plan a test strategy; use `specificat
 1. **Reproduce.** Get the exact failure: error message, stack trace, input, environment, and steps. Run it yourself. If you cannot reproduce it, say so and gather more evidence instead of guessing.
 2. **Isolate.** Narrow the failure to the smallest input, code path, or commit that shows it. Compare a working case with a failing one, and use `git bisect` when a regression has a known good version.
 3. **Form one hypothesis at a time.** State what you think causes it and what observation would prove it wrong. Check it with logs, a debugger, or a targeted test before changing code.
-4. **Find the root cause.** Keep asking why until you reach the defect, not just the line that crashed. Check whether the same cause affects other code paths.
+4. **Find the root cause.** Keep asking why until you reach the defect, not just the line that crashed.
 5. **Write a failing test first.** Add a test that reproduces the bug and fails for the right reason.
 6. **Fix the cause.** Make the smallest change that removes the root cause. Do not hide the symptom by catching and ignoring the error, adding a retry, or loosening a check.
 7. **Verify.** Run the new test, the tests around the changed code, and the original reproduction steps. Confirm the failure is gone and nothing nearby broke.
-8. **Report.** State the cause, the fix, the evidence, and anything not verified.
+8. **Look for the same mistake elsewhere.** Say what the mistake was in one sentence, such as "a loop that starts at 1 skips the first item". Search the project for that pattern, not only for the same words, and read each hit. List which places have the mistake, which do not, and why. Fix another place only if it is part of the task or the person agrees; otherwise report it.
+9. **Report.** State the cause, the fix, the evidence, the other places, and anything not verified.
 
 If three fixes in a row fail, stop changing code. Go back to step 2, question your assumptions, and share what you have learned before continuing.
 
@@ -57,6 +58,8 @@ Root cause: off-by-one in the loop start, added in commit a1b2c3d ("refactor car
 Test first: added test_total_single_item (expects 7); it failed with 0 before the fix.
 Fix: iterate over items directly; the change is one line in cart.py.
 Verify: pytest tests/test_cart.py, 6 passed. Checkout flow tests, 14 passed.
+Elsewhere: searched for range(1, len( and [1:]; 3 hits. shipping.py:20 skips the
+first parcel too, reported as a follow-up. The other two skip a header row on purpose.
 Not verified: discount codes, which also call total(); no tests cover them. Follow-up opened.
 ```
 
@@ -69,7 +72,7 @@ A short debugging report, in the PR description or the ticket:
 - The fix and why it addresses the cause rather than the symptom.
 - The regression test added, and proof that it failed before the fix.
 - Checks run with exact commands and outcomes, and anything not verified.
-- Related code paths that may share the cause, and follow-up work.
+- Other places with the same mistake, how you searched for them, and follow-up work.
 
 ## Done when
 
@@ -77,7 +80,7 @@ A short debugging report, in the PR description or the ticket:
 - The root cause is stated with evidence, not just the line where the error appeared.
 - A regression test exists that failed before the fix and passes after it, or the report explains why a test is not possible.
 - The original reproduction steps and the tests around the changed code pass.
-- The report names checks that were not run and any related code that may have the same defect.
+- The report names checks that were not run and the other places that have the same mistake, or how they were ruled out.
 
 ## Boundaries
 
