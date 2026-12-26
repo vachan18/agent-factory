@@ -31,6 +31,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - **The example guard hook now lets the agent keep a secret file out of git:** `echo .env >> .gitignore` and `git check-ignore .env` are allowed, as its README recommends. Only as the whole command: with anything before or after it, such as `| xargs cat`, it is still blocked. **If you use the hook, copy `guard.py` again.**
 - A test of the example guard hook failed on macOS, whose bash is too old for `\u` escapes. The guard itself was not wrong. CI now also runs on macOS.
 - `security_scan.py --review` accepted `true` as the number of a line in the evidence of an agent. It is refused now.
+- `boundary_check.py` and `agent_security.py` could stop with an error while they deleted their scratch folder, when Git was still working there in the background.
 - `pentest.py` starts faster on Windows with Python 3.12 or later. It loaded all of Windows' certificates again for each user that it tests with.
 
 ## 0.12.0 - 2026-12-25
