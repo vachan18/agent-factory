@@ -72,8 +72,7 @@ class TaskTests(BenchmarkTest):
                 self.assertIn(case["expect_skill"], agent_eval.available_skills())
                 self.assertEqual(case["skills"], [case["expect_skill"]])
                 self.assertNotIn(case["expect_skill"], case["prompt"])
-                # test-driven-development keeps its first version, so that its results can be compared.
-                self.assertEqual(case.get("plugin", False), name != "test-driven-development")
+                self.assertTrue(case.get("plugin"))
                 for key in ("base", "commit", "work", "score"):
                     self.assertTrue(key not in case or case[key].exists(), key)
 

@@ -71,7 +71,8 @@
       "base": "app",
       "max_turns": 60,
       "timeout_seconds": 1200,
-      "checks": []
+      "checks": [],
+      "plugin": true
     },
     {
       "id": "bench-code-review",
