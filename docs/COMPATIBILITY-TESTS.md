@@ -717,7 +717,7 @@ Do the skills help on the six harder tasks of the [skill benchmark](../tests/ski
 - **In four of the six tasks the skill was installed but not loaded.** Those four pairs compare Claude Code with itself. In the [manual skill-selection test](#manual-skill-selection-results) with the plugin, three of those four were loaded, with other and more direct prompts. `security-code-review` is not part of that test.
 - **Costs are Claude Code's estimates.** The runs used a Claude Pro login, so they used the plan's limits.
 - **Not shown:** small differences, which five runs cannot show; other models; larger projects; and the other 20 skills.
-- **Follow-up:** [#158](https://github.com/vachan18/agent-factory/issues/158) decides what happens with `test-driven-development`, and [#159](https://github.com/vachan18/agent-factory/issues/159) asks for harder tasks for the other five; their results are below.
+- **Follow-up:** [#158](https://github.com/vachan18/agent-factory/issues/158) decided to keep `test-driven-development`, and [#159](https://github.com/vachan18/agent-factory/issues/159) asked for harder tasks for the other five. The results of both are below.
 
 **Harder tasks for the other five skills.** Can they be measured with harder tasks? **Not with these: Claude solved them almost completely without any skill.** A pilot of three runs per task without skills, on 2026-12-26 at commit `f70a483`, with Claude Code 2.1.358 and Claude Sonnet 5.6 on Windows 11, from a separate configuration folder. All 15 runs were usable, and cost $2.89 by Claude Code's estimate.
 
@@ -734,6 +734,22 @@ Do the skills help on the six harder tasks of the [skill benchmark](../tests/ski
 - **The scoring was corrected after the runs,** and the saved answers were scored again. It missed a new test that was added to an existing file, and right findings after the 12th in a review. Before that, `debugging` had 7, 7, 7 of 8 and `security-code-review` 10, 9, 10 of 11.
 - **Not run:** any of these tasks with the plugin. Loading the plugin in the runner was tested only with a stand-in for Claude Code.
 - **Not shown:** whether the skills help with a weaker model, a large project, or a long session.
+
+**Keep, shorten or remove `test-driven-development`?** **Decision: keep it as it is.** We tried a text about 40% shorter that also let Claude test closely related behaviors together. It did not pass the rule set before the runs, mainly because Claude usually did not load the skill. The old text had the same problem on the same day, so the runs do not show which text is better. Run on 2026-12-26 ([#158](https://github.com/vachan18/agent-factory/issues/158)) with Claude Code 2.1.358 and Claude Sonnet 5.6 on Windows 11, from a separate configuration folder. Each project had only this skill, without the plugin and its routing table.
+
+| Side | Points in each run | Skill read | Cost |
+|---|---|---|---|
+| Shorter text, commit `207968f` | 15, 15, 5, 15, 5 of 15 | 2 of 5 | $0.62 for 5 runs |
+| Old text, commit `e726898` | 5, 15, 5, 5 of 15 | 1 of 4 | $0.47 for 4 runs |
+| Without a skill | 5, 5, 5, 5, 5 of 15 | | $0.50 for 5 runs |
+
+- **The rule for the shorter text:** the skill loads in all five runs, each gets 15 points, each sees its new tests fail before it writes the code, and the five cost at most $0.96. Only the cost passed, and that says little, because the runs that did not read the skill did less work.
+- **Verdict for the shorter text against no skill:** no clear difference (11.0 and 5.0 of 15). Chance alone would give such a difference in about 17% of cases.
+- **In the three runs that read the skill, it worked:** Claude wrote failing tests first and got every point, for $0.12 and $0.18 with the shorter text and $0.17 with the old one. Of the 11 other runs, one wrote tests, after the code. Three runs are too few for a conclusion.
+- **How "read" is counted:** in one of the three, Claude opened the skill's file with a shell command. The runner does not count that, so it reports 1 of 5 for the shorter text.
+- **The results moved without a change on our side.** In the first test the skill loaded in 5 of 5 runs, and Claude wrote tests in 4 of 5 runs without it. The task, the old text, the model name and the Claude Code version were the same. We do not know the cause, so compare only runs of the same day.
+- **Left out:** a fifth run with the old text was cut off when the session ended. It was not repeated, because it could not change the decision.
+- **Not shown:** whether the skill loads with the plugin and its routing table, and whether the shorter text is cheaper when it is read. [#163](https://github.com/vachan18/agent-factory/issues/163) asks for both.
 
 ## Revalidation triggers
 
