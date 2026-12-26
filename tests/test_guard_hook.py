@@ -997,6 +997,90 @@ class PathTests(unittest.TestCase):
         self.assertIsNone(self.check("Read", file_path="one"))
         self.assertIsNone(self.check("Bash", command="cat one"))
 
+    def list_folders(self, text: str | bytes) -> None:
+        """Write guard-delete.txt in the scratch project, and have the guard read it."""
+        file = self.root / ".claude" / "hooks" / "guard-delete.txt"
+        file.write_bytes(text.encode() if isinstance(text, str) else text)
+        patch = unittest.mock.patch.object(guard, "DELETABLE_FOLDERS", file)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_listed_folders_can_be_deleted(self) -> None:
+        commands = [("Bash", command) for command in (
+            "rm -r node_modules", "rm -rf dist", "rm -r -f dist", "rm -Rfv dist", "rm dist -r", "rm --recursive --force dist", "rm -rf ./dist",
+            "rm -rf dist ./node_modules", "rm -rf .pytest_cache __pycache__", " rm -rf dist\n",
+        )]
+        commands += [("PowerShell", command) for command in ("Remove-Item -Recurse -Force dist", "Remove-Item ./dist -Recurse", "rm -Recurse dist")]
+        commands += [("run_in_terminal", "rm -rf dist"), ("run_in_terminal", "Remove-Item -Recurse dist")]
+        for text in (None, "# dist\n\n", "\ufeff# Ours\r\nnode_modules\r\n  dist  \r\n__pycache__\r\n.pytest_cache\r\n"):
+            if text is not None:
+                self.list_folders(text)
+            for tool, command in commands:
+                with self.subTest(text=text, tool=tool, command=command):
+                    reason = self.check(tool, command=command)
+                    if text and "node_modules" in text:
+                        self.assertIsNone(reason)
+                    else:
+                        self.assertIn("recursive delete", reason or "")
+
+    def test_other_deletes_stay_blocked(self) -> None:
+        self.list_folders("node_modules\ndist\n")
+        for command in (
+            "rm -rf src", "rm -rf dist src", "rm -rf dist/..", "rm -rf ../dist", "rm -rf /dist", f"rm -rf {self.root.as_posix()}/dist", "rm -rf ~/dist",
+            "rm -rf dist*", "rm -rf dis?", "rm -rf $dist", "rm -rf {dist,src}", "rm -rf .", "rm -rf", "rm -rf DIST", "rm -rf packages/app/dist",
+            "rm -rf dist; rm -rf src", "rm -rf dist && rm -rf src", "rm -rf dist & rm -rf src", "rm -rf dist | rm -rf src", "rm -rf dist\nrm -rf src",
+            "rm -rf dist\r\nrm -rf src", "rm -rf dist\nnode_modules", "rm -rf dist \\\nsrc", "rm -rf dist\\\n/../src", "rm -rf dist $(rm -rf src)",
+            "bash -c 'rm -rf dist'", "sudo rm -rf dist", "cd .. && rm -rf dist", "rm -rf --no-preserve-root dist", "git push --force",
+        ):
+            with self.subTest(command=command):
+                self.assertIn("destructive", self.check("Bash", command=command) or "")
+        for command in ("Remove-Item -Recurse dist, src", "Remove-Item -Recurse dist\\..", "Remove-Item -Recurse dist; ri -r src", "Remove-Item -Recurse $dist"):
+            with self.subTest(command=command):
+                self.assertIn("destructive", self.check("PowerShell", command=command) or "")
+
+    def test_a_listed_name_that_is_a_link_stays_blocked(self) -> None:
+        self.list_folders("dist\nbuild\n")
+        self.folder_link("dist", "src")
+        (self.root / "build").mkdir()
+        for command in ("rm -rf dist", "rm -rf ./dist", "rm -rf build dist"):
+            with self.subTest(command=command):
+                self.assertIn("destructive", self.check("Bash", command=command) or "")
+        self.assertIsNone(self.check("Bash", command="rm -rf build"))
+
+    def test_an_unsafe_line_blocks_every_call(self) -> None:
+        lines = ("..", ".", "/", "*", "~", "C:", "src/x", "dist/", "a b", "!dist", "-rf", "$x", ".git", ".claude", ".github", ".GIT")
+        for text in (*(f"dist\n{line}\n" for line in lines), b"\xff\xfe\x00"):
+            with self.subTest(text=text):
+                self.list_folders(text)
+                with self.assertRaisesRegex(ValueError, "guard-delete.txt"):
+                    self.check("Bash", command="ls")
+        # The same in a guard of its own, as an agent runs it.
+        script = self.root / ".claude" / "hooks" / "guard.py"
+        shutil.copy(GUARD, script)
+        script.with_name("guard-delete.txt").write_text("..\n", encoding="utf-8")
+        result = subprocess.run([sys.executable, str(script)], input=claude_payload("Bash", {"command": "ls"}), capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("guard-delete.txt: .. is not a plain folder name", result.stderr)
+
+    def test_the_agent_cannot_change_the_list_of_folders(self) -> None:
+        self.list_folders("hooks\n")
+        for folder, wildcard in ((".claude", ".cla*"), (".github", ".git*")):
+            path = f"{folder}/hooks/guard-delete.txt"
+            calls = [("Write", {"file_path": path, "content": "src"}), ("Edit", {"file_path": path, "old_string": "a", "new_string": "src"})]
+            calls += [("Bash", {"command": command}) for command in (
+                f"echo src >> {path}", f"cp a.txt {path}", f"echo src | tee -a {path}", f"cd {folder}/hooks && echo src >> guard-delete.txt",
+                f"echo src >> {wildcard}/hooks/guard-d*.txt", f"echo src | tee -a {wildcard}/hooks/guard-delete.txt",
+            )]
+            for tool, args in calls:
+                with self.subTest(tool=tool, args=args):
+                    self.assertIn("hook configuration", self.check(tool, **args) or "")
+            self.assertIsNone(self.check("Bash", command=f"cat {path}"))
+            # A listed name does not unlock the folder of the hooks.
+            (self.root / folder).mkdir(exist_ok=True)
+            call = {"tool_name": "Bash", "cwd": str(self.root / folder), "tool_input": {"command": "rm -rf hooks"}}
+            with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.root)}):
+                self.assertIn("hook configuration", guard.check(call) or "")
+
     def test_a_project_inside_a_folder_with_a_protected_name_can_be_edited(self) -> None:
         project = self.root / ".claude" / "hooks" / "project"
         project.mkdir()
