@@ -29,6 +29,8 @@ python scripts/agent_eval.py --case api-design-positive --baseline --run # the s
 
 **Skill benchmark.** [`tests/skill-benchmark/`](../tests/skill-benchmark/README.md) has six harder tasks for the same runner, with mistakes planted in a small web shop and scoring that the agent does not see. See the [results](#skill-benchmark-results).
 
+**With the plugin, or one side only.** A case with `"plugin": true` loads a copy of the whole plugin with its routing table, instead of single skills. The copy has only the plugin's own files, because the agent can see where a skill comes from. `--only-baseline` runs only the side without skills, to find tasks that are too easy. The comparison table shows in how many runs the skill was loaded.
+
 - **Live runs use model usage.** Nothing is called without `--run`. Each run is capped with Claude Code's `--max-budget-usd` (default $0.50), and the preview prints the total ceiling. Claude Code can go slightly over the cap of one run, so the runner also stops before a run that could pass the total.
 - **The agent can run Python tests** (with `unittest` or `pytest`, or by running a `test_*` file) without approval in the scratch projects, because nobody can approve a command in these runs. That is code the model may have written. Other commands that need approval are refused.
 - **A baseline is Claude Code without Agent Factory, not without any skill.** Claude Code 2.1.355 has 16 built-in skills, including its own `code-review`, `debug` and `verify`, and they load on both sides.
@@ -715,7 +717,23 @@ Do the skills help on the six harder tasks of the [skill benchmark](../tests/ski
 - **In four of the six tasks the skill was installed but not loaded.** Those four pairs compare Claude Code with itself. In the [manual skill-selection test](#manual-skill-selection-results) with the plugin, three of those four were loaded, with other and more direct prompts. `security-code-review` is not part of that test.
 - **Costs are Claude Code's estimates.** The runs used a Claude Pro login, so they used the plan's limits.
 - **Not shown:** small differences, which five runs cannot show; other models; larger projects; and the other 20 skills.
-- **Follow-up:** [#158](https://github.com/vachan18/agent-factory/issues/158) decides what happens with `test-driven-development`, and [#159](https://github.com/vachan18/agent-factory/issues/159) asks for harder tasks for the other five.
+- **Follow-up:** [#158](https://github.com/vachan18/agent-factory/issues/158) decides what happens with `test-driven-development`, and [#159](https://github.com/vachan18/agent-factory/issues/159) asks for harder tasks for the other five; their results are below.
+
+**Harder tasks for the other five skills.** Can they be measured with harder tasks? **Not with these: Claude solved them almost completely without any skill.** A pilot of three runs per task without skills, on 2026-12-26 at commit `f70a483`, with Claude Code 2.1.358 and Claude Sonnet 5.6 on Windows 11, from a separate configuration folder. All 15 runs were usable, and cost $2.89 by Claude Code's estimate.
+
+| Task | Points in each run | Average | Decision |
+|---|---|---|---|
+| `security-code-review` | 11, 11, 11 of 11 | 100% | Not measured |
+| `code-review` | 11, 11, 10 of 11 | 97% | Not measured |
+| `debugging` | 8, 8, 8 of 8 | 100% | Not measured |
+| `verification-before-completion` | 9, 9, 9 of 9 | 100% | Not measured |
+| `requirements-discovery` | 6, 6, 6 of 6 | 100% | Not measured |
+
+- **Why not measured:** above 85% without a skill, "helps" cannot be reached. The limit was set before the runs. The owner decided not to make the tasks harder again: this was the third round that Claude solved almost completely. So there is no verdict, for or against these skills.
+- **What Claude did without a skill:** in all three `debugging` runs it added a test for the mistake, and reported the same mistake in three other places. These are things that the skill teaches.
+- **The scoring was corrected after the runs,** and the saved answers were scored again. It missed a new test that was added to an existing file, and right findings after the 12th in a review. Before that, `debugging` had 7, 7, 7 of 8 and `security-code-review` 10, 9, 10 of 11.
+- **Not run:** any of these tasks with the plugin. Loading the plugin in the runner was tested only with a stand-in for Claude Code.
+- **Not shown:** whether the skills help with a weaker model, a large project, or a long session.
 
 ## Revalidation triggers
 

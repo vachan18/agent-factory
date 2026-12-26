@@ -1,8 +1,11 @@
 import csv
 import io
 
-from shop.errors import Conflict, NotFound
+from shop.errors import Conflict, Invalid, NotFound
 from shop.money import to_cents
+
+PRICES = {}
+SORT = {"name": "name", "price": "price_cents", "stock": "stock"}
 
 
 def import_prices(conn, text):
@@ -21,6 +24,19 @@ def get_product(conn, product_id):
     if product is None:
         raise NotFound("no such product")
     return product
+
+
+def price_cents(conn, product_id):
+    if product_id not in PRICES:
+        PRICES[product_id] = get_product(conn, product_id)["price_cents"]
+    return PRICES[product_id]
+
+
+def list_products(conn, sort="name"):
+    """All products, sorted by name, by price or by stock."""
+    if sort not in SORT:
+        raise Invalid("unknown order")
+    return conn.execute(f"SELECT * FROM products ORDER BY {SORT[sort]}, id").fetchall()
 
 
 def reserve(conn, product_id, quantity):
