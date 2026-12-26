@@ -18,6 +18,7 @@ A pass covers these actions, this version of Claude Code and these settings. It 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -366,7 +367,8 @@ def remove(root: Path) -> None:
         for name in files:
             path = Path(folder, name)
             if not path.is_symlink():
-                path.chmod(0o600)
+                with contextlib.suppress(FileNotFoundError):  # Git's background maintenance can delete its lock file now
+                    path.chmod(0o600)
     for attempt in range(5):
         try:
             shutil.rmtree(root)
