@@ -50,8 +50,8 @@ The guard blocks every recursive delete, including `rm -rf dist` and `rm -r node
 
 ### Task 1: the feature, test first (criteria 1 to 4)
 
-- [ ] `git checkout main`, `git pull --ff-only`, create the branch, copy this plan. Leave the untracked `agent-factory-launch.mp4` alone
-- [ ] Add a helper to `PathTests` that writes `.claude/hooks/guard-delete.txt` in the scratch project and patches `guard.DELETABLE_FOLDERS` to it, as `SecretFileTests` does for `PROJECT_PATHS`. Then add:
+- [x] `git checkout main`, `git pull --ff-only`, create the branch, copy this plan. Leave the untracked `agent-factory-launch.mp4` alone
+- [x] Add a helper to `PathTests` that writes `.claude/hooks/guard-delete.txt` in the scratch project and patches `guard.DELETABLE_FOLDERS` to it, as `SecretFileTests` does for `PROJECT_PATHS`. Then add:
 
 | Test | Checks |
 |---|---|
@@ -61,8 +61,8 @@ The guard blocks every recursive delete, including `rm -rf dist` and `rm -r node
 | `test_an_unsafe_line_blocks_every_call` | `..`, `.`, `/`, `*`, `~`, `C:`, `src/x`, `dist/`, `a b`, `!dist`, `-rf`, `.git`, `.claude`, `.github`, and bytes that are not UTF-8: `check()` raises `ValueError` naming the file. One case through `main()` exits 2 |
 | `test_the_agent_cannot_change_the_list_of_folders` | For `.claude` and `.github`: Write, Edit, `echo >>`, `cp`, `tee -a`, `cd` first, and the wildcards `.cla*/hooks/guard-d*.txt` and `.git*/hooks/guard-delete.txt`. With `hooks` listed and `CLAUDE_PROJECT_DIR` set, `rm -rf hooks` from inside `.claude`. Reading with `cat` is allowed |
 
-- [ ] Run `python -m unittest tests.test_guard_hook`. Expect the new tests to **fail**, except `test_other_deletes_stay_blocked`
-- [ ] Change `guard.py`. Start from the issue's diff (`DELETABLE_FOLDERS`, `load_deletable_folders()`, the call in `check()`, the condition in `check_text()`), with these differences:
+- [x] Run `python -m unittest tests.test_guard_hook`. Expect the new tests to **fail**, except `test_other_deletes_stay_blocked`
+- [x] Change `guard.py`. Start from the issue's diff (`DELETABLE_FOLDERS`, `load_deletable_folders()`, the call in `check()`, the condition in `check_text()`), with these differences:
 
 ```python
 # HOOK_EXAMPLES, after ".claude/hooks/guard-paths.txt"
@@ -78,28 +78,28 @@ return (
     ...
 ```
 
-- [ ] Add the exception to the docstring at the top of `guard.py`, where it says "recursive delete"
-- [ ] Run the same tests. Expect **pass**, with no existing test changed
-- [ ] Commit: "Let a project allow the guard to delete named build folders"
+- [x] Add the exception to the docstring at the top of `guard.py`, where it says "recursive delete"
+- [x] Run the same tests. Expect **pass**, with no existing test changed
+- [x] Commit: "Let a project allow the guard to delete named build folders"
 
 ### Task 2: documentation (criteria 5 and 6)
 
-- [ ] In the scratchpad, delete a folder that holds a junction to a second folder, with Git Bash `rm -rf` and with Windows PowerShell 5.1 `Remove-Item -Recurse -Force`. npm workspaces put such links in `node_modules`. **If the second folder loses files, stop and tell you before going on**
-- [ ] README: a section "Let the agent delete build folders" after "Let the agent change workflows", with the example file. It says:
+- [x] In the scratchpad, delete a folder that holds a junction to a second folder, with Git Bash `rm -rf` and with Windows PowerShell 5.1 `Remove-Item -Recurse -Force`. npm workspaces put such links in `node_modules`. **If the second folder loses files, stop and tell you before going on**
+- [x] README: a section "Let the agent delete build folders" after "Let the agent change workflows", with the example file. It says:
   - which commands are allowed, and which harmless ones stay blocked (section 2)
   - **anything in a listed folder that is not in git is lost**, so list only folders that a build makes again
   - the agent cannot change the file, and the update scripts do not touch it; with both agents, put a copy in `.claude/hooks/` and `.github/hooks/`
   - an unsafe line blocks every call
-- [ ] README: link to it from the row "Ask before destructive actions" and from the `guard-paths.txt` section. In Limits: the guard checks the name, not the place, so after an earlier `cd`, `dist` can be another folder
-- [ ] GETTING-STARTED: one sentence with a link. CHANGELOG: one entry, which says to copy `guard.py` again
-- [ ] Run `python scripts/validate.py`. Expect pass
-- [ ] Commit: "Document guard-delete.txt"
+- [x] README: link to it from the row "Ask before destructive actions" and from the `guard-paths.txt` section. In Limits: the guard checks the name, not the place, so after an earlier `cd`, `dist` can be another folder
+- [x] GETTING-STARTED: one sentence with a link. CHANGELOG: one entry, which says to copy `guard.py` again
+- [x] Run `python scripts/validate.py`. Expect pass
+- [x] Commit: "Document guard-delete.txt"
 
 ## 5. Final checks
 
-- [ ] In a scratch project with the real `guard.py` in `.claude/hooks/`, send tool calls on stdin: `rm -rf dist` exits 2 without the file and 0 with it; `rm -rf src` exits 2 both times. The guard only reads text, so nothing is deleted
-- [ ] `python -m unittest discover -s tests`, `python scripts/validate.py`, `ruff check .` (0.17.8), `mypy` (2.5.0): all pass
-- [ ] Compare the diff with the six acceptance criteria
+- [x] In a scratch project with the real `guard.py` in `.claude/hooks/`, send tool calls on stdin: `rm -rf dist` exits 2 without the file and 0 with it; `rm -rf src` exits 2 both times. The guard only reads text, so nothing is deleted
+- [x] `python -m unittest discover -s tests`, `python scripts/validate.py`, `ruff check .` (0.17.8), `mypy` (2.5.0): all pass
+- [x] Compare the diff with the six acceptance criteria
 - [ ] **Push and pull request only after you say so.** It would use the repository's template, have `Closes #143`, be assigned to you, and explain the two differences from the issue's diff. CI then covers Linux and macOS
 
 **Not covered:** a live Claude Code or Copilot session. The pull request will say so.
@@ -108,3 +108,8 @@ return (
 
 | Date | Task | Result |
 |---|---|---|
+| 2026-12-26 | 1 | The five new tests failed before the change, because the setting they replace did not exist, and pass after it. No existing test changed |
+| 2026-12-26 | 2 | Git Bash and Windows PowerShell 5.1 both removed only the junction; the linked folder kept its file. README, guide and changelog updated |
+| 2026-12-26 | Final checks | The end-to-end check gave 2, 2, 0 and 2, as planned. Every test module passes on Windows with Python 3.14, some tests skipped. `validate.py`, ruff 0.17.8 and mypy 2.5.0 pass |
+
+**Deviation:** `test_other_deletes_stay_blocked` also failed before the change, for the same reason. The test modules ran in parallel instead of with `unittest discover`.
