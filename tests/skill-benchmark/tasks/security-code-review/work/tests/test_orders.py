@@ -15,11 +15,12 @@ class OrderTests(ShopTest):
     def test_an_order_without_enough_stock_changes_nothing(self):
         with self.assertRaises(Conflict):
             orders.place_order(self.conn, self.ann, [(self.mug, 2), (self.plate, 4)])
-        self.assertEqual(orders.list_orders(self.conn, self.ann), [])
+        self.assertEqual(self.stock(self.mug), 10)
+        self.assertEqual(orders.list_orders(self.conn, self.ann["id"]), [])
 
     def test_the_newest_order_comes_first(self):
         placed = [orders.place_order(self.conn, self.ann, [(self.mug, 1)]) for _ in range(3)]
-        self.assertEqual([order["id"] for order in orders.list_orders(self.conn, self.ann)], placed[::-1])
+        self.assertEqual([order["id"] for order in orders.list_orders(self.conn, self.ann["id"])], placed[::-1])
 
     def test_a_customer_cannot_see_the_order_of_someone_else(self):
         order_id = orders.place_order(self.conn, self.ann, [(self.mug, 1)])

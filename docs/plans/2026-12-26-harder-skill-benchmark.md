@@ -196,7 +196,8 @@ $env:DISABLE_AUTOUPDATER = "1"
 
 | Date | Task | State | Evidence | Notes |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-26 | 1 to 3 | Done | 6 tests failed first for the expected reasons, then 64 of 64 pass. Commit 7861af2 | |
+| 2026-12-26 | 4 to 8 | Built | 22 of 22 benchmark tests pass | See section 8 |
 
 ## 8. Open questions and deviations
 
@@ -204,3 +205,6 @@ $env:DISABLE_AUTOUPDATER = "1"
 |---|---|---|---|
 | Do plugin skills open their extra files, such as checklists, without approval in a headless run? | Checked in the first plugin run of task 11 | | |
 | Is $1 for each run enough for the larger tasks? | Checked in the pilot. If a run is cut off by it, I ask you before raising it | | |
+| Tasks 1 to 3 are one commit, and tasks 4 to 8 another | They change the same functions and test files | Claude Code | 2026-12-26 |
+| The scoring of tasks 4 to 8 was written together with its tests, so these did not fail first | Checked by breaking the scoring and the planted mistakes on purpose, in copies | Claude Code | 2026-12-26 |
+| AC-8: `yearly_sales` still counts a cancelled order, not the yearly export | The export uses the monthly report, so it cannot be wrong on its own | Claude Code | 2026-12-26 |

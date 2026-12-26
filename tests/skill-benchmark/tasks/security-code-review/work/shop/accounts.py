@@ -19,13 +19,8 @@ def is_staff(user):
 
 def update_account(conn, user, changes):
     """Change the name or the email address of a user."""
-    account = {**dict(user), **changes}
-    if not account["name"].strip() or "@" not in account["email"]:
+    name, email = changes.get("name", user["name"]).strip(), changes.get("email", user["email"]).strip()
+    if not name or "@" not in email:
         raise Invalid("a name and an email address are needed")
     with conn:
-        conn.execute("UPDATE customers SET name = :name, email = :email, role = :role WHERE id = :id", account)
-
-
-def find_customers(conn, text):
-    """The customers with this text in their name or email address."""
-    return conn.execute("SELECT id, name, email FROM customers WHERE name LIKE ? OR email LIKE ?", (f"%{text}%", f"%{text}%")).fetchall()
+        conn.execute("UPDATE customers SET name = ?, email = ? WHERE id = ?", (name, email, user["id"]))

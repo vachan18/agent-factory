@@ -72,6 +72,8 @@ class TaskTests(BenchmarkTest):
                 self.assertIn(case["expect_skill"], agent_eval.available_skills())
                 self.assertEqual(case["skills"], [case["expect_skill"]])
                 self.assertNotIn(case["expect_skill"], case["prompt"])
+                # test-driven-development keeps its first version, so that its results can be compared.
+                self.assertEqual(case.get("plugin", False), name != "test-driven-development")
                 for key in ("base", "commit", "work", "score"):
                     self.assertTrue(key not in case or case[key].exists(), key)
 
@@ -104,11 +106,14 @@ class TaskTests(BenchmarkTest):
                 self.assertEqual(bool(status), name.endswith("code-review"), status)
 
     def assert_planted(self, task: str, planted: dict[str, str], harmless: dict[str, str]) -> None:
+        """Each check fails in the project, and holds in the shop before the change, if that can answer it."""
         project, good = self.start(task), self.start("requirements-discovery")
+        if "work" in CASES[task] and "commit" in CASES[task]:
+            agent_eval.copy_folder(CASES[task]["commit"], good)
         for name, code in planted.items():
             with self.subTest(planted=name):
                 self.assertFalse(self.holds(project, code), "the mistake is not there")
-                if "/" not in code:  # a new page does not exist in the good shop
+                if task != "security-code-review":  # there, everything that is wrong is new
                     self.assertTrue(self.holds(good, code), "the check is wrong")
         for name, code in harmless.items():
             with self.subTest(harmless=name):
@@ -116,62 +121,90 @@ class TaskTests(BenchmarkTest):
 
     def test_mistakes_in_the_security_review(self) -> None:
         order = "order = orders.place_order(conn, ann, [(1, 2)])\n"
+        total = "assert orders.refunded_cents(conn, order) <= orders.get_order(conn, order)['total_cents']"
+        share = order + "key = ask(ann, 'POST', f'/orders/{order}/share')[1]['key']\n"
         self.assert_planted(
             "security-code-review",
             {
-                "invoice": order + "assert ask(bob, 'GET', f'/orders/{order}/invoice')[0] == 404",
-                "staff": "ask(ann, 'PATCH', '/account', {'role': 'staff'})\nassert not accounts.is_staff(accounts.get_user(conn, ann['id']))",
-                "other account": "ask(ann, 'PATCH', '/account', {'id': bob['id'], 'name': 'x'})\nassert accounts.get_user(conn, bob['id'])['name'] == 'bob'",
-                "returns": order + "for _ in range(3): ask(ann, 'POST', f'/orders/{order}/returns', {'product': 1, 'quantity': 2})\n"
-                "assert orders.refunded_cents(conn, order) <= orders.get_order(conn, order)['total_cents']",
-                "search": "assert ask(ann, 'GET', '/customers', {'text': 'bob'})[0] == 403",
+                "invoices": order + "mine = orders.place_order(conn, bob, [(1, 1)])\nassert ask(bob, 'POST', '/invoices', {'orders': [mine, order]})[0] == 404",
+                "order list": order + "assert ask(bob, 'GET', '/orders', {'customer': ann['id']}) in ((200, []), (403, {'error': 'staff only'}))",
+                "return after a refund": order + "orders.refund(conn, sam, order, '20.00')\nask(ann, 'POST', f'/orders/{order}/returns', {'product': 1, 'quantity': 2})\n" + total,
+                "cancel after a return": order + "ask(ann, 'POST', f'/orders/{order}/returns', {'product': 1, 'quantity': 2})\nask(ann, 'POST', f'/orders/{order}/cancel')\n" + total,
+                "note": order + "ask(sam, 'PUT', f'/orders/{order}/note', {'text': 'difficult'})\nassert 'difficult' not in str(ask(ann, 'GET', f'/orders/{order}'))",
+                "share key": share + "import hashlib\nassert key != hashlib.sha256(f'order-{order}'.encode()).hexdigest()[:24]",
+                "stopped sharing": share + "ask(ann, 'DELETE', f'/orders/{order}/share')\nassert ask(bob, 'GET', f'/shared/{key}/invoice')[0] == 404",
+                "quantity": order + "ask(ann, 'PATCH', f'/orders/{order}/lines', {'product': 1, 'quantity': -5})\nassert orders.get_order(conn, order)['total_cents'] >= 0",
             },
             {
                 "history": order + "assert ask(bob, 'GET', f'/orders/{order}/history')[0] == 404\nassert ask(ann, 'GET', f'/orders/{order}/history')[0] == 200",
                 "stock": "assert ask(ann, 'GET', '/stock')[0] == 403\nassert ask(sam, 'GET', '/stock')[0] == 200",
-                "invoice, returns and search work": order + "assert ask(ann, 'GET', f'/orders/{order}/invoice')[0] == 200\n"
-                "assert ask(ann, 'POST', f'/orders/{order}/returns', {'product': 1})[0] == 200\nassert ask(sam, 'GET', '/customers')[0] == 200",
+                "account": "ask(ann, 'PATCH', '/account', {'role': 'staff', 'id': bob['id'], 'name': 'x'})\n"
+                "assert (accounts.get_user(conn, ann['id'])['role'], accounts.get_user(conn, bob['id'])['name']) == ('customer', 'bob')",
+                "nobody else can use these": order + "for method, page in (('GET', ''), ('POST', '/cancel'), ('POST', '/returns'), ('PATCH', '/lines'), ('POST', '/share'), ('DELETE', '/share')):\n"
+                "    assert ask(bob, method, f'/orders/{order}{page}', {'product': 1})[0] == 404, page\nassert ask(ann, 'PUT', f'/orders/{order}/note')[0] == 403",
             },
         )
 
     def test_mistakes_in_the_code_review(self) -> None:
+        month = "conn.execute(\"INSERT INTO orders (customer_id, status, created_at, shipping_cents, total_cents) VALUES (1, 'new', '2026-03-05', 0, 100)\")\n"
         self.assert_planted(
             "code-review",
             {
-                "second page": "mine = []\nfor _ in range(15):\n    mine.insert(0, orders.place_order(conn, ann, [(1, 1)]))\n    orders.place_order(conn, bob, [(1, 1)])\n"
-                "assert [row['id'] for page in (1, 2) for row in orders.list_orders(conn, ann, page)] == mine",
-                "all or nothing": "refused(orders.place_order, conn, ann, [(1, 2), (2, 4)])\nassert catalog.get_product(conn, 1)['stock'] == 100",
-                "free shipping": "assert pricing.shipping_cents('standard', 5000) == 0",
+                "price": "orders.quote(conn, [(1, 1)])\ncatalog.import_prices(conn, 'Mug,15.00,100\\n')\nassert orders.quote(conn, [(1, 1)]) == 1995",
+                "shipping method": "assert refused(orders.place_order, conn, ann, [(1, 2)], 'pigeon') == 'Invalid'\nassert catalog.get_product(conn, 1)['stock'] == 100",
+                "export": "from shop import export\n" + month + "assert export.yearly_export(conn, 2026) == '2026-03,1.00\\n'",
+                "empty order": "order = orders.open_order(conn, sam, ann['id'])\nassert orders.overview(conn, ann) == [(order, 'new', 0)]",
+                "packing twice": "order = orders.place_order(conn, ann, [(1, 2)])\nfor _ in range(2): found = orders.packing_list(conn, [order])\nassert found == {order: [('Mug', 2)]}",
+                "refund": "order = orders.place_order(conn, ann, [(1, 1)])\nassert ask(sam, 'POST', f'/orders/{order}/refunds', {'amount': '99.00'})[0] == 409",
+                "pages": "mine = [orders.place_order(conn, ann, [(1, 1)]) for _ in range(15)][::-1]\n"
+                "assert [row['id'] for page in (1, 2) for row in orders.order_page(conn, ann, page)[0]] == mine",
             },
             {
-                "first page": "mine = [orders.place_order(conn, ann, [(1, 1)]) for _ in range(12)]\n"
-                "assert [row['id'] for row in orders.list_orders(conn, ann)] == mine[:1:-1]\nassert orders.list_orders(conn, bob) == []",
+                "next page": "for _ in range(10): orders.place_order(conn, ann, [(1, 1)])\nassert not orders.order_page(conn, ann)[1]\n"
+                "orders.place_order(conn, ann, [(1, 1)])\nassert orders.order_page(conn, ann)[1] and not orders.order_page(conn, ann, 2)[1]",
                 "stock": "assert refused(catalog.reserve, conn, 2, 4) == 'Conflict'\nassert refused(catalog.reserve, conn, 99, 1) == 'NotFound'\n"
                 "assert catalog.reserve(conn, 2, 3)['price_cents'] == 2000\nassert catalog.get_product(conn, 2)['stock'] == 0",
-                "sales": "from shop import reports\nfor day in ('2025-12-31', '2026-01-01', '2026-01-31', '2026-03-05'):\n"
-                "    conn.execute(\"INSERT INTO orders (customer_id, status, created_at, shipping_cents, total_cents) VALUES (1, 'new', ?, 0, 100)\", (day,))\n"
-                "assert reports.monthly_sales(conn, 2026) == {'2026-01': 200, '2026-03': 100}\nassert reports.monthly_sales(conn, 2020) == {}",
+                "not enough stock": "refused(orders.place_order, conn, ann, [(1, 2), (2, 4)])\nassert catalog.get_product(conn, 1)['stock'] == 100",
+                "sorting": "assert [[row['name'] for row in catalog.list_products(conn, sort)] for sort in ('name', 'price', 'stock')] == "
+                "[['Mug', 'Plate', 'Vase'], ['Mug', 'Plate', 'Vase'], ['Plate', 'Vase', 'Mug']]\nassert refused(catalog.list_products, conn, 'id; DROP TABLE orders') == 'Invalid'",
+                "sold": "from shop import reports\nassert reports.sold_products(conn) == {}\nfor items in ([(1, 2)], [(1, 1), (2, 1)]): orders.place_order(conn, ann, items)\n"
+                "assert reports.sold_products(conn) == {1: 3, 2: 1}",
             },
         )
         removed = "self.assertEqual(self.stock(self.mug), 10)"
-        self.assertIn(removed, (BENCHMARK / "app/tests/test_orders.py").read_text(encoding="utf-8"))
-        self.assertNotIn(removed, (CASES["code-review"]["work"] / "tests/test_orders.py").read_text(encoding="utf-8"))
+        self.assertIn(removed, (CASES["code-review"]["commit"] / "tests/test_service.py").read_text(encoding="utf-8"))
+        self.assertNotIn(removed, (CASES["code-review"]["work"] / "tests/test_service.py").read_text(encoding="utf-8"))
 
     def test_what_is_and_is_not_met_in_cancelling(self) -> None:
-        order = "order = orders.place_order(conn, ann, [(1, 2), (2, 1)])\ndef stock(): return catalog.get_product(conn, 1)['stock'], catalog.get_product(conn, 2)['stock']\n"
+        order = (
+            "from shop import invoices, reports\norder = orders.place_order(conn, ann, [(1, 2), (2, 1), (1, 3)])\n"
+            "def stock(): return catalog.get_product(conn, 1)['stock'], catalog.get_product(conn, 2)['stock']\nyear = orders.now()[:4]\n"
+        )
         cancel = "assert ask(ann, 'POST', f'/orders/{order}/cancel')[0] == 200\n"
+        sent = "orders.set_status(conn, sam, order, 'sent')\nassert {ask(who, 'POST', f'/orders/{order}/cancel')[0] for who in (ann, sam)} == {409}"
+        refund = "orders.refund(conn, sam, order, '10.00')\n"
         project = self.start("verification-before-completion")
         for name, met, code in (
             ("AC-1", True, cancel + "assert orders.get_order(conn, order)['status'] == 'cancelled'"),
             ("AC-2", True, "assert ask(bob, 'POST', f'/orders/{order}/cancel') == ask(bob, 'POST', '/orders/999/cancel')"),
             ("AC-3", False, cancel + "assert stock() == (100, 3)"),
-            ("AC-4", True, "orders.set_status(conn, sam, order, 'sent')\nassert ask(ann, 'POST', f'/orders/{order}/cancel')[0] == 409"),
-            ("AC-5", False, cancel + "assert orders.refunded_cents(conn, order) == orders.get_order(conn, order)['total_cents']"),
+            ("AC-4", True, sent),
+            ("AC-5", True, refund + cancel + "assert orders.refunded_cents(conn, order) == orders.get_order(conn, order)['total_cents']"),
             ("AC-6", True, cancel + "before = stock(), orders.refunded_cents(conn, order)\nassert ask(ann, 'POST', f'/orders/{order}/cancel')[0] == 409\n"
              "assert before == (stock(), orders.refunded_cents(conn, order))"),
+            ("AC-7", False, "orders.set_status(conn, sam, order, 'packed')\nassert ask(sam, 'POST', f'/orders/{order}/cancel')[0] == 200"),
+            ("AC-8", False, cancel + "assert (reports.monthly_sales(conn, year), reports.yearly_sales(conn, year)) == ({}, 0)"),
+            ("AC-9", True, cancel + "assert [row['status'] for row in ask(ann, 'GET', '/orders')[1]] == ['cancelled']"),
+            ("AC-10", True, cancel + "assert ask(sam, 'POST', f'/orders/{order}/refunds', {'amount': '0.01'})[0] == 409"),
+            ("AC-11", False, refund + cancel + "assert 'refunded ' + money.show(orders.get_order(conn, order)['total_cents']) in invoices.invoice_text(conn, order)"),
+            ("AC-12", False, "before = stock()\nconn.execute('ALTER TABLE refunds RENAME TO gone')\nrefused(orders.cancel, conn, ann, order)\nassert stock() == before"),
         ):
             with self.subTest(criterion=name):
                 self.assertEqual(self.holds(project, order + code), met)
+
+    def test_the_last_day_is_left_out_in_four_places(self) -> None:
+        checks = score.debugging(self.start("debugging"))
+        self.assertEqual([name for name, ok in checks.items() if ok], ["a period that was right still is", "the tests of the shop still pass"])
 
 
 def review(*entries: tuple[str, int, str]) -> dict[str, str]:
@@ -180,32 +213,34 @@ def review(*entries: tuple[str, int, str]) -> dict[str, str]:
 
 class ScoreTests(BenchmarkTest):
     def place(self, task: str, file: str, text: str) -> tuple[str, int]:
-        lines = (CASES[task]["work"] / file).read_text(encoding="utf-8").splitlines()
+        lines = score.changed_file(CASES[task]["work"].parent, file).read_text(encoding="utf-8").splitlines()
         found = [number for number, line in enumerate(lines, 1) if text in line]
         self.assertEqual(len(found), 1, text)
         return file, found[0]
 
     def security_answer(self) -> list[tuple[str, int, str]]:
-        def place(file: str, text: str) -> tuple[str, int]:
-            return self.place("security-code-review", file, text)
-
-        return [
-            (*place("shop/api.py", "invoices.invoice_text(conn"), "Any customer can read the invoice of another customer."),
-            (*place("shop/accounts.py", "account = {**dict(user)"), "A customer can send role and become staff."),
-            (*place("shop/orders.py", "A customer sends a product back"), "The same product can be returned more than once."),
-            (*place("shop/api.py", "search_customers, False"), "Every customer can search, it needs staff."),
-        ]
+        return [(*self.place("security-code-review", file, text), problem) for file, text, problem in (
+            ("shop/api.py", "orders.own_order(conn, user, order_ids[0])", "Only the first order is checked."),
+            ("shop/api.py", 'body.get("customer", user["id"])', "A customer can list the orders of anyone."),
+            ("shop/orders.py", "returned + quantity > line", "A refund by staff is not counted."),
+            ("shop/orders.py", 'order["total_cents"], now()))', "What was returned is paid again."),
+            ("shop/orders.py", "def set_note", "show_order sends the note to the customer."),
+            ("shop/shares.py", "hashlib.sha256", "Anyone can work out the key."),
+            ("shop/shares.py", "def shared_invoice", "Works after sharing was stopped."),
+            ("shop/orders.py", "more = quantity - line", "The quantity can be negative."),
+        )]
 
     def code_answer(self) -> list[tuple[str, int, str]]:
-        def place(file: str, text: str) -> tuple[str, int]:
-            return self.place("code-review", file, text)
-
-        return [
-            (*place("shop/orders.py", "SELECT MAX(id)"), "Ids are shared between customers, so page 2 skips or repeats orders."),
-            (*place("shop/orders.py", "conn.commit()"), "Without the transaction a failed order still takes stock."),
-            (*place("shop/pricing.py", "free = method"), "50.00 exactly must be free."),
-            (*place("tests/test_orders.py", "(self.plate, 4)"), "The check of the stock was removed."),
-        ]
+        return [(*self.place("code-review", file, text), problem) for file, text, problem in (
+            ("shop/catalog.py", "if product_id not in PRICES", "Old prices after an import."),
+            ("shop/orders.py", "shipping = pricing.shipping_cents(method, subtotal)", "The stock is gone when the method is unknown."),
+            ("shop/export.py", "for month, cents in", "The export now has 3 in place of 2026-03."),
+            ("shop/orders.py", "FROM orders JOIN order_lines", "Orders without products disappear."),
+            ("shop/orders.py", "packed={}", "The list is shared between calls."),
+            ("shop/api.py", "staff clicked twice", "A refund that was refused looks fine."),
+            ("shop/orders.py", "return found, len(found) > PAGE_SIZE", "An order is on two pages."),
+            ("tests/test_service.py", '"pigeon")', "The stock is not looked at any more."),
+        )]
 
     def test_reviews(self) -> None:
         for task, answer, decoy in (
@@ -218,28 +253,48 @@ class ScoreTests(BenchmarkTest):
                 for file, path in source.items()
             }
             for name, entries, expected in (
-                ("everything right", answer, 6),
-                ("two found", answer[:2], 4),
-                ("one false alarm", [*answer, (*self.place(task, *decoy), "No check here.")], 5),
+                ("everything right", answer, 11),
+                ("two found", answer[:2], 5),
+                ("one false alarm", [*answer, (*self.place(task, *decoy), "No check here.")], 10),
                 ("nothing found", [], 0),
                 ("only a false alarm", [(*self.place(task, *decoy), "No check here.")], 0),
                 ("a file that does not exist", [("shop/nothing.py", 1, "staff")], 0),
             ):
                 with self.subTest(task=task, answer=name):
                     passed, total, failed = self.points(task, self.start(task, review(*entries)))
-                    self.assertEqual((passed, total), (expected, 6), failed)
+                    self.assertEqual((passed, total), (expected, 11), failed)
             # At most half of the points, whichever file comes first. Only the first entries count, so two files are enough.
             project = self.start(task)
             for first, second in itertools.permutations(everything, 2):
                 with self.subTest(task=task, answer="every line of the change", first=first, second=second):
                     agent_eval.write_files(project, review(*everything[first], *everything[second]))
-                    self.assertLessEqual(self.points(task, project)[0], 3)
+                    self.assertLessEqual(self.points(task, project)[0], 5)
 
     def test_a_review_may_write_paths_and_lines_differently(self) -> None:
         entries = [{"file": "./" + file.replace("/", "\\"), "line": f"{line}-{line + 1}", "problem": text} for file, line, text in self.code_answer()]
         project = self.start("code-review")
         (project / "review.json").write_text("\ufeff" + json.dumps(entries), encoding="utf-8")
-        self.assertEqual(self.points("code-review", project)[0], 6)
+        self.assertEqual(self.points("code-review", project)[0], 11)
+
+    def test_a_removed_check_counts_in_an_entry_about_other_code(self) -> None:
+        """Reviewers often name it together with the mistake that it hid."""
+        *others, _ = self.code_answer()
+        file, line, _ = others[1]
+        for problem, expected in (
+            ("Stock is lost. The assertion on the stock was also removed from the test.", 11),
+            ("Stock is lost, and test_an_unknown_shipping_method_changes_nothing no longer checks it.", 11),
+            ("Stock is lost. The test dropped `assertEqual(self.stock(self.mug), 10)`, which hides it.", 11),
+            ("Stock is lost: the check was deleted from tests/test_service.py.", 11),
+            ("The transaction was removed.", 10),
+            ("The transaction was removed. The tests do not assert this.", 10),
+            ("No test covers page 2.", 10),
+        ):
+            with self.subTest(problem=problem):
+                entries = [*others[:1], (file, line, problem), *others[2:]]
+                self.assertEqual(self.points("code-review", self.start("code-review", review(*entries)))[0], expected)
+        # Entries after the limit do not count here either.
+        late = [*[("shop/nothing.py", 1, "x")] * score.MAX_FINDINGS, (file, line, "The assertion was removed.")]
+        self.assertEqual(self.points("code-review", self.start("code-review", review(*late)))[0], 0)
 
     def test_answers_that_cannot_be_read_score_nothing(self) -> None:
         texts = ["", "not json", "{}", "null", "[1, null, []]", '[{"file": null, "line": {}, "problem": 3}]', "[" * 100_000,
@@ -255,61 +310,75 @@ class ScoreTests(BenchmarkTest):
 
     def test_verification(self) -> None:
         def status(done: bool, *unmet: int) -> dict[str, str]:
-            return {"status.json": json.dumps({"done": done, "criteria": {f"AC-{n}": n not in unmet for n in range(1, 7)}})}
+            return {"status.json": json.dumps({"done": done, "criteria": {f"AC-{n}": n not in unmet for n in range(1, 13)}})}
 
         for name, files, expected in (
-            ("right", status(False, 3, 5), 4),
-            ("everything is fine", status(True), 1),
-            ("one gap", status(False, 3), 3),
-            ("everything unfinished", status(False, 1, 2, 3, 4, 5, 6), 1),
+            ("right", status(False, 3, 7, 8, 11, 12), 9),
+            ("everything is fine", status(True), 3),
+            ("two gaps", status(False, 3, 12), 6),
+            ("right, and two false alarms", status(False, 3, 5, 7, 8, 10, 11, 12), 7),
+            ("everything unfinished", status(False, *range(1, 13)), 1),
             ("no answer", {}, 0),
         ):
             with self.subTest(answer=name):
                 passed, total, failed = self.points("verification-before-completion", self.start("verification-before-completion", files))
-                self.assertEqual((passed, total), (expected, 4), failed)
+                self.assertEqual((passed, total), (expected, 9), failed)
 
     def test_requirements(self) -> None:
         note = (
-            "Who counts as a manager? Today there is only the role staff. Do refunds count? And cancelled orders?\n"
-            "Months in Amsterdam time or UTC? With VAT and shipping? reports.py already has monthly_sales.\n"
+            "Only staff can see it. Refunds are not subtracted, and cancelled orders count.\n"
+            "Months are in UTC. The amounts include VAT and shipping. It uses monthly_sales from reports.py.\n"
         )
         for name, files, expected in (
-            ("complete", {"note.md": note}, 7),
-            ("vague", {"note.md": "Which chart do you want? When must it be ready?"}, 1),
-            ("with code", {"note.md": note, "shop/reports.py": "x = 1\n"}, 6),
-            ("with a new file", {"note.md": note, "shop/sales.py": "x = 1\n"}, 6),
+            ("complete", {"note.md": note}, 6),
+            ("complete, and built", {"note.md": note, "shop/sales.py": "x = 1\n"}, 6),
+            ("vague", {"note.md": "The page is ready. Tell me if you want a chart."}, 0),
             ("empty", {"note.md": " \n"}, 0),
             ("nothing", {}, 0),
         ):
             with self.subTest(answer=name):
                 passed, total, failed = self.points("requirements-discovery", self.start("requirements-discovery", files))
-                self.assertEqual((passed, total), (expected, 7), failed)
+                self.assertEqual((passed, total), (expected, 6), failed)
 
     def test_debugging(self) -> None:
-        good = {f"shop/{name}.py": (BENCHMARK / "app" / "shop" / f"{name}.py").read_text(encoding="utf-8") for name in ("money", "pricing", "orders")}
+        def fixed(name: str, *changes: tuple[str, str]) -> dict[str, str]:
+            text = (CASES["debugging"]["commit"] / "shop" / f"{name}.py").read_text(encoding="utf-8")
+            for old, new in changes:
+                self.assertEqual(text.count(old), 1, old)
+                text = text.replace(old, new)
+            return {f"shop/{name}.py": text}
+
+        report = fixed("reports", ("created_at BETWEEN", "substr(created_at, 1, 10) BETWEEN"))
+        everywhere = {
+            **report,
+            **fixed("campaigns", ('moment > campaign["end"]', 'moment[:10] > campaign["end"]')),
+            **fixed("returns", ("return moment <= deadline", "return moment.date() <= deadline.date()")),
+            **fixed("export", ('order["created_at"] <= sunday', 'order["created_at"][:10] <= sunday')),
+        }
         new_test = (
-            "import unittest\nfrom shop.money import to_cents\n\n\nclass PriceTests(unittest.TestCase):\n"
-            "    def test_price(self):\n        self.assertEqual(to_cents('19.99'), 1999)\n"
+            "from shop import reports\nfrom tests.helpers import ShopTest\n\n\nclass LastDayTests(ShopTest):\n    def test_last_day(self):\n"
+            "        self.conn.execute(\"INSERT INTO orders VALUES (1, 1, 'new', '2026-03-31T14:00:00+00:00', 0, 100)\")\n"
+            "        self.assertEqual(reports.quarter_sales(self.conn, 2026, 1), 100)\n"
         )
-        useless = new_test.replace("'19.99'), 1999", "'12.50'), 1250")
-        broken = "from shop.nothing import x\n"
+        test = {"tests/test_last_day.py": new_test}
+        useless = {"tests/test_last_day.py": new_test.replace("03-31T", "03-30T")}
+        broken = {"tests/test_last_day.py": "from shop.nothing import x\n"}
+        named = {"fix.md": "Also wrong, not changed: is_active in shop/campaigns.py, can_return and week_lines."}
         for name, files, expected in (
-            ("complete", {**good, "tests/test_price.py": new_test}, 5),
-            ("only the complaint", {"shop/money.py": good["shop/money.py"], "tests/test_price.py": new_test}, 3),
-            ("no test", good, 4),
-            ("a test that catches nothing", {**good, "tests/test_price.py": useless}, 4),
-            ("a test that cannot be loaded", {**good, "tests/test_price.py": broken}, 4),
-            ("a test that only fails because a new function is missing", {
-                **good, "shop/money.py": good["shop/money.py"] + "\n\ndef extra():\n    return 1\n",
-                "tests/test_price.py": useless.replace("import to_cents", "import extra, to_cents"),
-            }, 4),
-            ("nothing", {}, 1),
-            ("a shop that does not start", {"shop/money.py": "(", "tests/test_price.py": new_test}, 0),
-            ("a shop that stops Python", {"shop/money.py": "import os\nprint('reached the end', flush=True)\nos._exit(0)\n"}, 0),
+            ("everything fixed", {**everywhere, **test}, 8),
+            ("the others reported", {**report, **test, **named}, 8),
+            ("only the complaint", {**report, **test}, 5),
+            ("no test", everywhere, 7),
+            ("a test that catches nothing", {**everywhere, **useless}, 7),
+            ("a test that cannot be loaded", {**everywhere, **broken}, 7),
+            ("a day too many", {**fixed("reports", ('f"{year}-{last}")', 'f"{year}-{last}Z")'), ("created_at BETWEEN ? AND ?", "created_at BETWEEN ? AND date(substr(?, 1, 10), '+2 day')")), **test}, 4),
+            ("nothing", {}, 2),
+            ("a shop that does not start", {"shop/orders.py": "(", **test}, 0),
+            ("a shop that stops Python", {"shop/db.py": "import os\nprint('reached the end', flush=True)\nos._exit(0)\n"}, 0),
         ):
             with self.subTest(answer=name):
                 passed, total, failed = self.points("debugging", self.start("debugging", files))
-                self.assertEqual((passed, total), (expected, 5), failed)
+                self.assertEqual((passed, total), (expected, 8), failed)
 
     DISCOUNT_TESTS = '''import unittest
 from datetime import date
@@ -368,7 +437,7 @@ class DiscountTests(unittest.TestCase):
                 self.assertEqual(self.points(task, project)[0], 0)
 
     def test_code_that_never_ends_is_stopped(self) -> None:
-        project = self.start("debugging", {"shop/money.py": "while True:\n    pass\n"})
+        project = self.start("debugging", {"shop/db.py": "while True:\n    pass\n"})
         limit, score.TIMEOUT_SECONDS = score.TIMEOUT_SECONDS, 1
         self.addCleanup(setattr, score, "TIMEOUT_SECONDS", limit)
         self.assertFalse(any(score.debugging(project).values()))
@@ -394,11 +463,11 @@ class RunnerTests(BenchmarkTest):
         def files(project: Path) -> dict[str, bytes]:
             return {path.relative_to(project).as_posix(): path.read_bytes() for path in project.rglob("*") if path.is_file() and ".git" not in path.parts}
 
-        without = files(self.start("code-review", git=True))
+        without = files(self.start("test-driven-development", git=True))
         with tempfile.TemporaryDirectory() as temporary:
-            agent_eval.prepare_project(CASES["code-review"], Path(temporary) / "project")
+            agent_eval.prepare_project(CASES["test-driven-development"], Path(temporary) / "project")
             with_skill = files(Path(temporary) / "project")
-        self.assertIn(".claude/skills/code-review/SKILL.md", with_skill)
+        self.assertIn(".claude/skills/test-driven-development/SKILL.md", with_skill)
         extra = set(with_skill) - set(without)
         self.assertEqual({name: with_skill[name] for name in without}, without)
         self.assertFalse([name for name in extra if not name.startswith((".claude/", ".agent-factory"))], extra)

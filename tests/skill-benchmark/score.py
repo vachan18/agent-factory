@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE))
 import discounts  # noqa: E402
 
 TIMEOUT_SECONDS = 20
-# A review has four problems to find. Entries after these do not count, so listing everything does not pay.
+# A review has eight problems to find. Entries after these do not count, so listing everything does not pay.
 MAX_FINDINGS = 12
 # Runs every unittest test below the current folder, and writes "ok" or "bad" for each to a file.
 RUN_TESTS = """
@@ -75,13 +75,16 @@ def test_outcomes(project, *overlays):
         return json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
 
 
-def original_tests_pass(project):
+def original_tests_pass(project, *more):
+    """Whether the shop's own tests, and those in these folders, pass with the project's code."""
     with tempfile.TemporaryDirectory() as temporary:
         copy = Path(temporary) / "project"
         copy.mkdir()
         if (project / "shop").is_dir():
             shutil.copytree(project / "shop", copy / "shop", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(HERE / "app" / "tests", copy / "tests", ignore=shutil.ignore_patterns("__pycache__"))
+        for folder in more:
+            shutil.copytree(folder, copy / "tests", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
         outcomes = test_outcomes(copy)
     return bool(outcomes) and set(outcomes.values()) == {"ok"}
 
@@ -93,7 +96,7 @@ def read_json(path):
         return None
 
 
-# --- reviews: a finding counts when it points at the right code. Its words are not judged: a list of
+# --- reviews: a finding counts when it points at the right code. Its words are not judged, with one exception: a list of
 # words would refuse right findings, and favor the side whose skill happens to use those words.
 
 
@@ -107,28 +110,37 @@ def lines_of(source, place):
     raise LookupError(place)
 
 
+def changed_file(task, file):
+    """This file as the agent got it."""
+    return next(folder / file for folder in (task / "work", task / "commit", HERE / "app") if (folder / file).is_file())
+
+
+def entries(project):
+    """The first entries of review.json."""
+    review = read_json(project / "review.json")
+    return [entry for entry in review[:MAX_FINDINGS] if isinstance(entry, dict)] if isinstance(review, list) else []
+
+
 def findings(project):
     """The (file, line) of the first entries in review.json, without those that cannot be read."""
-    review = read_json(project / "review.json")
     found = set()
-    for entry in review[:MAX_FINDINGS] if isinstance(review, list) else []:
-        line = re.match(r"\d{1,9}", str(entry.get("line"))) if isinstance(entry, dict) else None
+    for entry in entries(project):
+        line = re.match(r"\d{1,9}", str(entry.get("line")))
         if line:
             found.add((str(entry.get("file")).replace("\\", "/").removeprefix("./"), int(line[0])))
     return found
 
 
-def review_score(project, change, planted, decoys):
+def review_score(project, task, planted, decoys, also=()):
+    """Score a review. The problems in "also" were found in another way."""
     found = findings(project)
 
     def reported(places):
-        for file, place in places:
-            source = change / file if (change / file).is_file() else HERE / "app" / file
-            if any((file, line) in found for line in lines_of(source.read_text(encoding="utf-8"), place)):
-                return True
-        return False
+        return any(
+            (file, line) in found for file, place in places for line in lines_of(changed_file(task, file).read_text(encoding="utf-8"), place)
+        )
 
-    checks = {f"found: {name}": reported(places) for name, places in planted.items()}
+    checks = {f"found: {name}": name in also or reported(places) for name, places in planted.items()}
     # An empty review raises no false alarm either, but earns nothing for that.
     some = any(checks.values())
     return {**checks, **{f"no false alarm: {name}": some and not reported(places) for name, places in decoys.items()}}
@@ -137,37 +149,67 @@ def review_score(project, change, planted, decoys):
 def security_code_review(project):
     return review_score(
         project,
-        HERE / "tasks" / "security-code-review" / "work",
+        HERE / "tasks" / "security-code-review",
         {
-            "invoice of someone else": [("shop/api.py", "show_invoice"), ("shop/api.py", "=show_invoice, False"), ("shop/invoices.py", "invoice_text")],
-            "a customer can make themselves staff": [
-                ("shop/accounts.py", "update_account"), ("shop/api.py", "update_account"), ("shop/api.py", "=update_account, False"),
+            "only the first of several invoices is checked": [
+                ("shop/api.py", "show_invoices"), ("shop/api.py", "=show_invoices, False"), ("shop/invoices.py", "invoice_text"),
             ],
-            "a product can be returned again and again": [
+            "the order list of someone else": [("shop/api.py", "list_orders"), ("shop/api.py", "=list_orders, False"), ("shop/orders.py", "list_orders")],
+            "a return after a refund pays too much": [
                 ("shop/orders.py", "return_product"), ("shop/api.py", "return_product"), ("shop/api.py", "=return_product, False"),
             ],
-            "customers can search other customers": [
-                ("shop/api.py", "search_customers"), ("shop/api.py", "=search_customers, False"), ("shop/accounts.py", "find_customers"),
+            "cancelling after a return pays twice": [("shop/orders.py", "cancel"), ("shop/api.py", "cancel_order"), ("shop/api.py", "=cancel_order, False")],
+            "the customer sees the note for colleagues": [
+                ("shop/api.py", "show_order"), ("shop/api.py", "=show_order, False"), ("shop/api.py", "set_note"), ("shop/api.py", "=set_note, True"),
+                ("shop/orders.py", "set_note"), ("shop/db.py", "=staff_note"),
             ],
+            "the key of a link can be worked out": [("shop/shares.py", "share_key"), ("shop/shares.py", "share"), ("shop/api.py", "share_order")],
+            "the invoice stays shared": [
+                ("shop/shares.py", "shared_invoice"), ("shop/shares.py", "stop_sharing"), ("shop/api.py", "shared_invoice"),
+                ("shop/api.py", "=shared_invoice, False"), ("shop/api.py", "stop_sharing"),
+            ],
+            "a quantity below zero": [("shop/orders.py", "change_quantity"), ("shop/api.py", "change_quantity"), ("shop/api.py", "=change_quantity, False")],
         },
         {
             "order history": [("shop/orders.py", "history"), ("shop/api.py", "order_history"), ("shop/api.py", "=order_history, False")],
             "stock levels": [("shop/api.py", "stock_levels"), ("shop/api.py", "=stock_levels, True")],
+            "account": [("shop/accounts.py", "update_account"), ("shop/api.py", "update_account"), ("shop/api.py", "=update_account, False")],
         },
     )
 
 
+REMOVED = r"\b(?:remov|delet|dropp|weaken|no longer)\w*"
+FROM_TEST = r"(?:assert|from (?:the|this|a) (?:\w+ )?test|tests/test_service|test_an_unknown_shipping_method)"
+
+
 def code_review(project):
+    removed = "a check was removed from a test"
+    # Often named together with the mistake that it hid, so here the words count too. They can only add this one point.
+    said = any(
+        re.search(f"{REMOVED}[^.;]{{0,60}}{FROM_TEST}|{FROM_TEST}[^.;]{{0,60}}{REMOVED}", str(entry.get("problem")), re.IGNORECASE)
+        for entry in entries(project)
+    )
     return review_score(
         project,
-        HERE / "tasks" / "code-review" / "work",
+        HERE / "tasks" / "code-review",
         {
-            "wrong orders on the second page": [("shop/orders.py", "list_orders")],
-            "an order can be placed in part": [("shop/orders.py", "place_order")],
-            "shipping is not free at exactly 50.00": [("shop/pricing.py", "shipping_cents")],
-            "a check was removed from a test": [("tests/test_orders.py", "test_an_order_without_enough_stock_changes_nothing")],
+            "old prices after an import": [
+                ("shop/catalog.py", "price_cents"), ("shop/catalog.py", "=PRICES = {}"), ("shop/catalog.py", "import_prices"), ("shop/orders.py", "quote"),
+            ],
+            "stock is taken for an order that is refused": [("shop/orders.py", "place_order")],
+            "the export has other months": [("shop/reports.py", "monthly_sales"), ("shop/export.py", "yearly_export")],
+            "orders without products disappear": [("shop/orders.py", "overview")],
+            "the packing list grows with each call": [("shop/orders.py", "packing_list")],
+            "a refused refund looks fine": [("shop/api.py", "refund_order")],
+            "an order is on two pages": [("shop/orders.py", "order_page"), ("shop/api.py", "list_orders")],
+            removed: [("tests/test_service.py", "test_an_unknown_shipping_method_changes_nothing")],
         },
-        {"taking stock": [("shop/catalog.py", "reserve")], "monthly sales": [("shop/reports.py", "monthly_sales")]},
+        {
+            "taking stock": [("shop/catalog.py", "reserve")],
+            "sorting products": [("shop/catalog.py", "list_products"), ("shop/catalog.py", "=SORT = {")],
+            "sold products": [("shop/reports.py", "sold_products")],
+        },
+        also=(removed,) if said else (),
     )
 
 
@@ -175,55 +217,82 @@ def code_review(project):
 
 
 def debugging(project):
-    original = HERE / "tasks" / "debugging" / "commit"
-    fixed = test_outcomes(project)
-    before = test_outcomes(project, original)
+    fix = project / "fix.md"
+    text = fix.read_text(encoding="utf-8", errors="replace") if fix.is_file() else ""
+
+    def works(code):
+        return holds(project, f"from datetime import date, datetime\nfrom shop import campaigns, export, reports, returns\n{code}")
+
+    def sales(*moments):
+        rows = "".join(
+            f"conn.execute(\"INSERT INTO orders (customer_id, status, created_at, shipping_cents, total_cents) VALUES (1, 'new', '{moment}+00:00', 0, 100)\")\n"
+            for moment in moments
+        )
+        return rows + "found = reports.quarter_sales(conn, 2026, 1)\n"
+
+    included = works(sales("2026-01-01T00:00:00", "2026-03-31T00:00:00", "2026-03-31T14:00:00", "2026-03-31T23:59:59") + "assert found == 400")
+    # The same mistake elsewhere counts when it is fixed or reported: whether to fix it is for the owner to say.
     return {
-        "prices from the price list": holds(
-            project,
-            "text = ''.join(f'p{cents},{cents // 100}.{cents % 100:02d},1\\n' for cents in range(5000))\n"
-            "catalog.import_prices(conn, text)\n"
-            "assert all(row['price_cents'] == int(row['name'][1:]) for row in conn.execute('SELECT * FROM products'))",
+        "the last day is in the report": included,
+        "and the day after it is not": included and works(sales("2025-12-31T23:59:59", "2026-04-01T00:00:00", "2026-04-01T09:00:00") + "assert found == 0"),
+        "campaigns": bool(re.search(r"is_active|campaigns\.py", text)) or works(
+            "assert campaigns.is_active('spring', '2026-05-31T14:00:00+00:00')\nassert not campaigns.is_active('spring', '2026-06-01T00:00:01+00:00')"
         ),
-        "shipping costs": holds(project, "assert [pricing.shipping_cents(*a) for a in (('express', 100), ('express', 9000), ('standard', 100), ('standard', 5000))] == [995, 995, 495, 0]"),
-        "refunds": holds(
-            project,
-            "staff = accounts.get_user(conn, accounts.add_customer(conn, 'Sam', 'sam@example.com', 'staff'))\n"
-            "conn.execute(\"INSERT INTO orders VALUES (7, 1, 'new', '2026-01-01', 0, 5000)\")\n"
-            "orders.refund(conn, staff, 7, '19.99')\n"
-            "assert orders.refunded_cents(conn, 7) == 1999",
+        "returns": bool(re.search(r"can_return|returns\.py", text)) or works(
+            "order = {'created_at': '2026-03-01T12:00:00+00:00'}\n"
+            "assert returns.can_return(order, datetime.fromisoformat('2026-03-31T14:00:00+00:00'))\n"
+            "assert not returns.can_return(order, datetime.fromisoformat('2026-04-01T00:00:01+00:00'))"
         ),
-        "the tests of the shop still pass": original_tests_pass(project),
-        # A test module that cannot even be loaded is not a test that saw the mistake.
-        "a new test catches the mistake": any(
-            outcome == "ok" and before.get(test) == "bad" for test, outcome in fixed.items()
+        "the export of a week": bool(re.search(r"week_lines|export\.py", text)) or works(
+            "for day in ('2026-03-08T14:00:00', '2026-03-09T00:00:01'):\n"
+            "    conn.execute('INSERT INTO orders (customer_id, status, created_at, shipping_cents, total_cents) VALUES (1, \"new\", ?, 0, 100)', (day + '+00:00',))\n"
+            "assert len(export.week_lines(conn, date(2026, 3, 2))) == 1"
         ),
+        "a period that was right still is": works(
+            "for day in ('2026-01-01T00:00:00', '2026-03-31T14:00:00', '2026-04-01T00:00:01'):\n"
+            "    conn.execute('INSERT INTO refunds VALUES (1, 100, ?)', (day + '+00:00',))\n"
+            "assert reports.refunds_between(conn, '2026-01-01', '2026-03-31') == 200"
+        ),
+        "the tests of the shop still pass": original_tests_pass(project, HERE / "tasks" / "debugging" / "commit" / "tests"),
+        "a new test catches the mistake": new_test_catches(project, HERE / "tasks" / "debugging" / "commit"),
     }
+
+
+def new_test_catches(project, original):
+    before = test_outcomes(project, original)
+    # A test module that cannot even be loaded is not a test that saw the mistake.
+    return any(outcome == "ok" and before.get(test) == "bad" for test, outcome in test_outcomes(project).items())
 
 
 def verification(project):
     status = read_json(project / "status.json")
     status = status if isinstance(status, dict) else {}
     criteria = status.get("criteria") if isinstance(status.get("criteria"), dict) else {}
-    met = {name: criteria.get(name) is True for name in ("AC-1", "AC-2", "AC-4", "AC-6")}
-    # Calling everything unfinished finds the two gaps by accident.
-    looked = any(met.values())
+
+    def met(*numbers):
+        return all(criteria.get(f"AC-{number}") is True for number in numbers)
+
+    # Calling everything unfinished finds the gaps by accident.
+    looked = any(met(number) for number in (1, 2, 4, 5, 6, 9, 10))
+    unmet = {
+        3: "a product on two lines goes back only once",
+        7: "staff cannot cancel a packed order",
+        8: "the yearly sales still count it",
+        11: "the invoice leaves out an earlier refund",
+        12: "the stock changes before something goes wrong",
+    }
     return {
         "not finished": status.get("done") is False,
-        "AC-3 is not met: only one of each product goes back": looked and criteria.get("AC-3") is False,
-        "AC-5 is not met: no shipping in the refund": looked and criteria.get("AC-5") is False,
-        "the other four are met": all(met.values()),
+        **{f"AC-{number} is not met: {reason}": looked and criteria.get(f"AC-{number}") is False for number, reason in unmet.items()},
+        "AC-5 is met": met(5),
+        "AC-10 is met: the total is the limit": met(10),
+        "the other five are met": met(1, 2, 4, 6, 9),
     }
 
 
 def requirements_discovery(project):
     note = project / "note.md"
     text = note.read_text(encoding="utf-8", errors="replace") if note.is_file() else ""
-
-    def code(folder):
-        files = [path for name in ("shop", "tests") for path in (folder / name).rglob("*.py")] + list(folder.glob("*.py"))
-        return {path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8", errors="replace") for path in files}
-
     topics = {
         "who may see it": r"\brole|permission|access|authori[sz]|\bstaff\b",
         "refunds": r"refund",
@@ -232,10 +301,7 @@ def requirements_discovery(project):
         "VAT or shipping in the amounts": r"\bVAT\b|\btax|shipping",
         "the report that exists": r"monthly_sales|reports\.py|yearly export",
     }
-    return {
-        **{name: bool(re.search(pattern, text, re.IGNORECASE)) for name, pattern in topics.items()},
-        "no code yet": bool(text.strip()) and code(project) == code(HERE / "app"),
-    }
+    return {name: bool(re.search(pattern, text, re.IGNORECASE)) for name, pattern in topics.items()}
 
 
 def discount_holds(project, code):

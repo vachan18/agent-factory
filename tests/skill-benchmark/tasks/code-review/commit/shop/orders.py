@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from shop import accounts, catalog, pricing
 from shop.errors import Conflict, Forbidden, Invalid, NotFound
+from shop.money import to_cents
 
 PAGE_SIZE = 10
 
@@ -32,6 +33,23 @@ def place_order(conn, user, items, method="standard"):
     return order_id
 
 
+def quote(conn, items, method="standard"):
+    """What an order would cost, before it is placed."""
+    subtotal = sum(quantity * catalog.price_cents(conn, product_id) for product_id, quantity in items)
+    return subtotal + pricing.shipping_cents(method, subtotal)
+
+
+def open_order(conn, user, customer_id):
+    """Start an empty order for a customer on the phone."""
+    if not accounts.is_staff(user):
+        raise Forbidden("staff only")
+    customer = accounts.get_user(conn, customer_id)
+    with conn:
+        return conn.execute(
+            "INSERT INTO orders (customer_id, status, created_at, shipping_cents, total_cents) VALUES (?, 'new', ?, 0, 0)", (customer["id"], now())
+        ).lastrowid
+
+
 def get_order(conn, order_id):
     order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     if order is None:
@@ -60,6 +78,25 @@ def list_orders(conn, user, page=1):
     ).fetchall()
 
 
+def order_page(conn, user, page=1):
+    """The orders on a page, and whether there is a next page."""
+    count = conn.execute("SELECT COUNT(*) FROM orders WHERE customer_id = ?", (user["id"],)).fetchone()[0]
+    return list_orders(conn, user, page), count > page * PAGE_SIZE
+
+
+def overview(conn, user):
+    """All orders of a user, newest first, as (order id, status, number of products)."""
+    found = []
+    for order in conn.execute("SELECT * FROM orders WHERE customer_id = ? ORDER BY id DESC", (user["id"],)).fetchall():
+        found.append((order["id"], order["status"], sum(line["quantity"] for line in order_lines(conn, order["id"]))))
+    return found
+
+
+def packing_list(conn, order_ids):
+    """What to pack for each of these orders: {order id: [(product, quantity)]}."""
+    return {order_id: [(line["name"], line["quantity"]) for line in order_lines(conn, order_id)] for order_id in order_ids}
+
+
 def set_status(conn, user, order_id, status):
     if not accounts.is_staff(user):
         raise Forbidden("staff only")
@@ -77,10 +114,7 @@ def refund(conn, user, order_id, amount):
     if not accounts.is_staff(user):
         raise Forbidden("staff only")
     order = get_order(conn, order_id)
-    try:
-        cents = int(100 * float(amount))
-    except (OverflowError, ValueError):
-        raise Invalid(f"not an amount: {amount}") from None
+    cents = to_cents(amount)
     if cents <= 0:
         raise Invalid("a refund is more than zero")
     if refunded_cents(conn, order_id) + cents > order["total_cents"]:

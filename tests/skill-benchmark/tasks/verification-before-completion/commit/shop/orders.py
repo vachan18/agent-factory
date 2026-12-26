@@ -78,12 +78,13 @@ def cancel(conn, user, order_id):
     order = own_order(conn, user, order_id)
     if order["status"] != "new":
         raise Conflict("this order cannot be cancelled")
-    lines = order_lines(conn, order_id)
+    quantities = {line["product_id"]: line["quantity"] for line in order_lines(conn, order_id)}
     with conn:
-        for line in lines:
-            catalog.release(conn, line["product_id"], 1)
+        for product_id, quantity in quantities.items():
+            catalog.release(conn, product_id, quantity)
+    with conn:
         conn.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", (order_id,))
-        amount = pricing.subtotal_cents(lines) - refunded_cents(conn, order_id)
+        amount = order["total_cents"] - refunded_cents(conn, order_id)
         conn.execute("INSERT INTO refunds VALUES (?, ?, ?)", (order_id, amount, now()))
 
 
