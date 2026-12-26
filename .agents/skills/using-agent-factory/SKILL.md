@@ -28,7 +28,7 @@ Agent Factory skills are installed. Before you act on a task, check the table be
 | Turn an approved specification or issue into step-by-step build tasks | `implementation-planning` |
 | Isolate work from the current checkout, or run several branches or agents at once | `git-worktrees` |
 | Build an approved plan that has several tasks, using subagents | `subagent-driven-development` |
-| Add a feature, change behavior, or write a bug fix in code that has tests | `test-driven-development` |
+| Add a feature, change behavior, or write a bug fix in code that has tests, even when the change is small | `test-driven-development` |
 | Add or change an endpoint, RPC method, or event | `api-design` |
 | Change tables, columns, indexes, or migrations | `database-design` |
 | Build or change a screen, form, or user flow | `ui-ux-accessibility` |
