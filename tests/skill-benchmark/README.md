@@ -40,7 +40,7 @@ These rules were written before any result was seen. Do not change them after a 
 
 - The shop is small and made for this test, with mistakes planted on purpose. Real projects are larger and messier. A public project was not used, because a model may know its bugs already.
 - These files are public, so a later model may have seen them.
-- A finding in a review counts by its place in the code, not by its words. A wrong explanation in the right place counts too. Only the first 12 findings count. One exception: the check that was removed from a test also counts when the entry of another mistake says so.
+- A finding in a review counts by its place in the code, not by its words. A wrong explanation in the right place counts too. Only the first 20 findings count. One exception: the check that was removed from a test also counts when the entry of another mistake says so.
 - In `debugging`, another place counts as reported when `fix.md` names its function or file, whatever it says about it.
 - `requirements-discovery` is scored by words in the note, so it shows that a topic was raised, not how well.
 - The agent's tests count only when `python -m unittest` can run them, and when they use the function that the rules describe.

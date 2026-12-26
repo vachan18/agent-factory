@@ -276,6 +276,11 @@ class ScoreTests(BenchmarkTest):
         (project / "review.json").write_text("\ufeff" + json.dumps(entries), encoding="utf-8")
         self.assertEqual(self.points("code-review", project)[0], 11)
 
+    def test_a_thorough_review_is_not_cut_off(self) -> None:
+        """In the pilot, reviews had up to 17 entries, and nearly all of them were right."""
+        extra = [("shop/reports.py", 4, "Cancelled orders still count.")] * 9
+        self.assertEqual(self.points("security-code-review", self.start("security-code-review", review(*extra, *self.security_answer())))[0], 11)
+
     def test_a_removed_check_counts_in_an_entry_about_other_code(self) -> None:
         """Reviewers often name it together with the mistake that it hid."""
         *others, _ = self.code_answer()
@@ -361,11 +366,14 @@ class ScoreTests(BenchmarkTest):
             "        self.assertEqual(reports.quarter_sales(self.conn, 2026, 1), 100)\n"
         )
         test = {"tests/test_last_day.py": new_test}
+        periods = (CASES["debugging"]["commit"] / "tests/test_periods.py").read_text(encoding="utf-8")
+        in_old_file = {"tests/test_periods.py": periods + new_test[new_test.index("    def test_last_day"):]}
         useless = {"tests/test_last_day.py": new_test.replace("03-31T", "03-30T")}
         broken = {"tests/test_last_day.py": "from shop.nothing import x\n"}
         named = {"fix.md": "Also wrong, not changed: is_active in shop/campaigns.py, can_return and week_lines."}
         for name, files, expected in (
             ("everything fixed", {**everywhere, **test}, 8),
+            ("a test added to a file that exists", {**everywhere, **in_old_file}, 8),
             ("the others reported", {**report, **test, **named}, 8),
             ("only the complaint", {**report, **test}, 5),
             ("no test", everywhere, 7),

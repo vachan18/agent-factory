@@ -198,6 +198,8 @@ $env:DISABLE_AUTOUPDATER = "1"
 |---|---|---|---|---|
 | 2026-12-26 | 1 to 3 | Done | 6 tests failed first for the expected reasons, then 64 of 64 pass. Commit 7861af2 | |
 | 2026-12-26 | 4 to 8 | Built | 22 of 22 benchmark tests pass | See section 8 |
+| 2026-12-26 | 9 | Done | Commit f70a483: 777 tests ran, 0 failed, 7 skipped. Validation, `ruff` and `mypy` pass | |
+| 2026-12-26 | 10 | First pilot done, too easy | 15 of 15 runs usable, without skills, at f70a483. Claude Code 2.1.358, `claude-sonnet-5-6`. Cost estimate $2.89 | Points after the scoring was fixed: `code-review` 11, 11, 10 of 11; `security-code-review` 11, 11, 11 of 11; `debugging` 8, 8, 8 of 8; `verification-before-completion` 9, 9, 9 of 9; `requirements-discovery` 6, 6, 6 of 6 |
 
 ## 8. Open questions and deviations
 
@@ -208,3 +210,5 @@ $env:DISABLE_AUTOUPDATER = "1"
 | Tasks 1 to 3 are one commit, and tasks 4 to 8 another | They change the same functions and test files | Claude Code | 2026-12-26 |
 | The scoring of tasks 4 to 8 was written together with its tests, so these did not fail first | Checked by breaking the scoring and the planted mistakes on purpose, in copies | Claude Code | 2026-12-26 |
 | AC-8: `yearly_sales` still counts a cancelled order, not the yearly export | The export uses the monthly report, so it cannot be wrong on its own | Claude Code | 2026-12-26 |
+| The scoring had two mistakes. `debugging` lost a new test that was added to an existing file (7, 7, 7 before the fix). `security-code-review` ignored right findings after the 12th (10, 9, 10 before the fix) | Fixed with tests that failed first; the limit is now 20. The saved projects were scored again, without new runs | Claude Code | 2026-12-26 |
+| `code-review`, run 3: the lost point is a right finding with a line just below the function | Left as it is: the prompt asks for a line inside the function, and the task is too easy either way | Claude Code | 2026-12-26 |

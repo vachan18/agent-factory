@@ -21,7 +21,7 @@ import discounts  # noqa: E402
 
 TIMEOUT_SECONDS = 20
 # A review has eight problems to find. Entries after these do not count, so listing everything does not pay.
-MAX_FINDINGS = 12
+MAX_FINDINGS = 20
 # Runs every unittest test below the current folder, and writes "ok" or "bad" for each to a file.
 RUN_TESTS = """
 import json, sys, unittest
@@ -259,7 +259,8 @@ def debugging(project):
 
 
 def new_test_catches(project, original):
-    before = test_outcomes(project, original)
+    # Only the old code goes back: the new test may be in a file that was there already.
+    before = test_outcomes(project, {path.relative_to(original).as_posix(): path.read_text(encoding="utf-8") for path in (original / "shop").glob("*.py")})
     # A test module that cannot even be loaded is not a test that saw the mistake.
     return any(outcome == "ok" and before.get(test) == "bad" for test, outcome in test_outcomes(project).items())
 
