@@ -5,7 +5,7 @@ Before a tool call, it reads the call as JSON on stdin and exits 2 (block), with
 stdout, when the call:
 - runs a destructive shell command (recursive delete, including PowerShell's and cmd's; force push,
   including a +refspec; deleting remote branches; hard reset; forced clean; forced branch delete; deleting Docker Compose
-  volumes);
+  volumes), except a recursive delete of only the folders that the project lists in guard-delete.txt;
 - reads, writes or names a secret file (.env, private keys, the logins that tools save, and the project's own list in
   guard-paths.txt), or names a file pattern (glob) that can match one;
 - writes a secret, such as a token or a private key, or holds one in a command;
@@ -149,6 +149,8 @@ SECRET_NAME = re.compile(
 )
 # The project's own rules for secret files. See README.md.
 PROJECT_PATHS = Path(__file__).with_name("guard-paths.txt")
+# Folders the agent may delete with everything in them, such as node_modules: one plain name on each line. See README.md.
+DELETABLE_FOLDERS = Path(__file__).with_name("guard-delete.txt")
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template)$", re.IGNORECASE)
 # Stands for any name in the examples below. It is not a letter people use, so x* and *_* do not match it.
 ANY_NAME = "\u02cd"
@@ -201,6 +203,7 @@ HOOK_EXAMPLES = tuple(
     tuple(path.split("/"))
     for path in (
         ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks", ".claude/hooks/guard.py", ".claude/hooks/guard-paths.txt",
+        ".claude/hooks/guard-delete.txt", ".github/hooks/guard-delete.txt",
         ".github/hooks", ".github/hooks/guard.py", ".github/hooks/copilot-guard.json", ".github/copilot/settings.json", ".git/hooks/pre-commit", ".git/config",
     )
 )  # fmt: skip
@@ -512,6 +515,40 @@ def load_project_rules() -> None:
             pattern = "".join(wildcards.get(part) or re.escape(part) for part in re.split(r"(\*\*/|\*\*|\*|\?)", path))
             # It matches at any depth. A folder also stands for everything in it.
             project_rules.append((re.compile(f"/{pattern}(?:/|$)"), path, not rule.startswith("!")))
+
+
+deletable_folders: set[str] = set()
+
+
+def load_deletable_folders() -> None:
+    deletable_folders.clear()
+    try:
+        lines = DELETABLE_FOLDERS.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{DELETABLE_FOLDERS.name}: {error}") from None
+    for name in filter(None, map(str.strip, lines)):
+        if name.startswith("#"):
+            continue
+        # Not a path or a wildcard, and no name with a dot, such as .git, except a cache.
+        if not re.fullmatch(r"\w[\w-]*|\.[\w-]*cache", name):
+            raise ValueError(f"{DELETABLE_FOLDERS.name}: {name} is not a plain folder name")
+        deletable_folders.add(name)
+
+
+def deletes_only_listed_folders(command: str) -> bool:
+    """True for one delete command that names nothing but folders from guard-delete.txt, such as rm -rf dist."""
+    name, *words = command.split() or [""]
+    options = [word for word in words if word.startswith("-")]
+    folders = {word.removeprefix("./") for word in words if not word.startswith("-")}
+    return (
+        "\n" not in command.strip()
+        and name in ("rm", "Remove-Item")
+        and bool(folders)
+        and folders <= deletable_folders
+        and all(re.fullmatch(r"-([rRfv]+|-recursive|-force|Recurse|Force)", option) for option in options)
+    )
 
 
 def project_rule(normalized: str) -> bool | None:
@@ -1024,7 +1061,7 @@ def check_text(command: str, only_text: bool = False) -> str | None:
         return None
     command = without_commit_messages(LINE_CONTINUATION.sub(" ", command))
     command = QUOTED_OPTION.sub(r"\2", command)
-    if not only_text:
+    if not only_text and not deletes_only_listed_folders(command):
         label = next((label for words, options, label in DESTRUCTIVE if runs(command, words, options)), None)
         if not label and SQL_CLIENT.search(command) and SQL_DROP.search(command):
             label = "deleting a table or database (DROP)"
@@ -1425,6 +1462,7 @@ def named_values(value: object, key: str = "") -> Iterator[tuple[str, str]]:
 def check(call: dict) -> str | None:
     global protected
     load_project_rules()
+    load_deletable_folders()
     protected = EVERYTHING
     reason = check_call(call)
     if reason != HOOK_CONFIG_MESSAGE:
