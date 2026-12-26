@@ -17,10 +17,12 @@ import datetime
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+from fractions import Fraction
 from pathlib import Path
 
 
@@ -48,7 +50,7 @@ ALLOWED_TOOLS = ",".join(
 SCORE_TIMEOUT_SECONDS = 300
 # The rule for a verdict, set before any result was seen; see tests/skill-benchmark/README.md.
 MIN_RUNS = 5
-MIN_DIFFERENCE = 0.15
+MIN_DIFFERENCE = Fraction(15, 100)  # exact, because a difference of exactly 15% counts
 MAX_CHANCE = 0.05
 GIT_IDENTITY = ["-c", "user.name=agent-eval", "-c", "user.email=agent-eval@example.invalid"]
 
@@ -268,7 +270,8 @@ def run_case(
     baseline: bool = False,
 ) -> dict:
     name = f"{case['id']}-baseline" if baseline else case["id"]
-    project_dir = work_root / name
+    # The agent sees this path, so it must not name the skill or say which side of the comparison this is.
+    project_dir = work_root / f"project-{secrets.token_hex(4)}"
     prepare_project(case, project_dir, install_skills=not baseline)
     command = [
         *claude_command,
@@ -351,7 +354,7 @@ def chance_of_difference(with_skill: list[int], without: list[int]) -> float:
 def verdict(with_skill: list[int], without: list[int], total: int) -> str:
     if min(len(with_skill), len(without)) < MIN_RUNS:
         return "too few runs"
-    difference = sum(with_skill) / len(with_skill) - sum(without) / len(without)
+    difference = Fraction(sum(with_skill), len(with_skill)) - Fraction(sum(without), len(without))
     if abs(difference) < MIN_DIFFERENCE * total or chance_of_difference(with_skill, without) > MAX_CHANCE:
         return "no clear difference"
     return "helps" if difference > 0 else "worse"

@@ -254,6 +254,11 @@ class BaselineTableTests(unittest.TestCase):
             with self.subTest(with_skill=with_skill, without=without):
                 self.assertEqual(agent_eval.verdict(with_skill, without, 10), expected)
 
+    def test_a_difference_of_exactly_the_minimum_is_enough(self) -> None:
+        # 76 and 64 points in 20 runs differ by 0.6 of 4 checks: exactly 15%, but slightly less in floating point.
+        self.assertEqual(agent_eval.verdict([4] * 16 + [3] * 4, [4] * 4 + [3] * 16, 4), "helps")
+        self.assertEqual(agent_eval.verdict([4] * 15 + [3] * 5, [4] * 4 + [3] * 16, 4), "no clear difference")
+
     def test_chance_counts_every_way_to_split_the_runs(self) -> None:
         # Of the 252 ways to split ten runs, only the real one and its mirror differ this much.
         self.assertAlmostEqual(agent_eval.chance_of_difference([1] * 5, [0] * 5), 2 / 252)
@@ -592,7 +597,8 @@ class RunTests(unittest.TestCase):
         finally:
             del os.environ["FAKE_TRANSCRIPT"], os.environ["FAKE_FILES"]
 
-        self.assertEqual(project.name, "pr-ticket-quality-positive-baseline")
+        # The agent sees the path of its project, so that must not name the skill or the side of the comparison.
+        self.assertRegex(project.relative_to(temporary).as_posix(), r"^project-[0-9a-f]{8}$")
         self.assertFalse(has_skills)
         self.assertTrue(has_case_files)
         self.assertTrue(transcript_saved)
