@@ -23,6 +23,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - The README and the getting-started guide say what to type on macOS and Linux, where `python` often does not exist. Agent Factory has now been tested on macOS; see the [results](docs/COMPATIBILITY-TESTS.md#macos-test-results).
 - **The example guard hook now blocks more commands that destroy data:** `terraform destroy` and `terraform apply -destroy` (also `tofu`), `kubectl delete`, `DROP TABLE`, `DROP DATABASE` and `DROP SCHEMA` sent to a database client, `dd` that writes to a disk, and `git stash clear`. Its README names more that it still misses.
+- **The example guard hook now blocks a PowerShell pipeline that deletes a whole folder tree,** such as `Get-ChildItem x -Recurse -File | Remove-Item -Force`. Before, it allowed this, because `-Recurse` belongs to the first command. Its README names the forms that it still misses. **If you use the hook, copy `guard.py` again.**
 - The example guard hook no longer blocks a command that only searches or shows text, such as `grep -rn 'git reset --hard' docs` or `echo "never run rm -rf"`. It still blocks the text when it goes to another program or a file.
 - A test of the example guard hook failed on macOS, whose bash is too old for `\u` escapes. The guard itself was not wrong. CI now also runs on macOS.
 - `security_scan.py --review` accepted `true` as the number of a line in the evidence of an agent. It is refused now.
