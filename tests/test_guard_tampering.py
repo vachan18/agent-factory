@@ -101,8 +101,16 @@ class TamperingTests(unittest.TestCase):
         self.assert_blocked("Bash", (
             "rm .cl*/settings.json", "rm .claude/hook?/guard.py", "rm .claude/{settings.json,x}", "mv .cl* old", "unknown-tool .claude/s*.json",
             "rm .[c]laude/settings.json", "rm .git/hooks/*",
+            # Any name in a folder of hooks, not only the ones the guard knows.
+            "echo x >> .git*/hooks/guard-paths.txt", "echo x >> .git*/hooks/guard-p*.txt", "echo x > .cla*/hooks/format.py", "rm .cla*/hooks/lib/util.py",
+            "echo x > .gi*/hooks/pre-push", "echo x > .claude/h*/format.py", "echo x > .claude/*/guard.py", "echo x > .github/cop*/settings.local.json",
+            "cp x ~/.cop*/config.json", "cp x ~/.cop*/hooks/a.json",
         ))
         self.assert_allowed("Bash", ("rm build/*", "rm *.json", "rm src/*/*.json", "npx prettier --write .claude/**/*.md", "ls .claude/*", "rm .cache*/x.json"))
+        self.assert_allowed("Bash", (
+            "cat .cla*/hooks/format.py", "ls .*/hooks/*", "git add .cla*/hooks/format.py", "rm .cla*/skills/x/a.md", "rm -f */hooks/x.ts", "rm .husky/pre*",
+            "rm .*/*/x.tmp", "rm */*", "eslint src/hooks/**/*.ts --fix",
+        ))
 
     def test_the_folder_of_the_command_counts(self) -> None:
         self.assert_blocked("Bash", (
@@ -111,6 +119,15 @@ class TamperingTests(unittest.TestCase):
             f"cd {'/tmp'} && cd '{self.root.as_posix()}/.claude' && rm settings.json",
         ))
         self.assert_blocked("PowerShell", ("Set-Location .claude; Set-Content settings.json x", "sl .claude\\hooks; ni guard.py"))
+        # A wildcard in the name of the folder.
+        self.assert_blocked("Bash", (
+            "cd .cla* && rm settings.json", "cd .cla* && echo x > hooks/format.py", "cd .gith*/hooks && echo x > guard-paths.txt",
+            "pushd .cla*/hooks && rm format.py", "cd .claude && echo x > h*/format.py", "git -C .cla* checkout main -- settings.json",
+        ))
+        self.assert_blocked("Bash", ("cd .gith*/workflows && echo x > ci.yml",), WORKFLOW)
+        self.assert_allowed("Bash", (
+            "cd .cla* && cat settings.json", "cd .cla*/hooks && ls", "cd .cla*/skills && rm a.md", "cd packages/* && rm settings.json", "cd app/[id]/hooks && rm use.ts",
+        ))
         # From an earlier call: the shell of the session stays in the folder.
         self.assert_blocked("Bash", ("echo > guard.py", "unknown-tool guard.py", "cp ../../x .", "rm ../settings.json"), cwd=".claude/hooks")
         self.assertIn(CONFIG, self.check("Write", ".claude/hooks", file_path="guard.py", content="x") or "allowed")
