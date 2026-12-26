@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import json
 import subprocess
 import sys
@@ -212,11 +213,10 @@ class ScoreTests(BenchmarkTest):
             ("code-review", self.code_answer(), ("shop/catalog.py", "taken.rowcount")),
         ):
             source = {path.relative_to(CASES[task]["work"]).as_posix(): path for path in CASES[task]["work"].rglob("*.py")}
-            everything = [
-                (file, number, "This is a problem.")
+            everything = {
+                file: [(file, number, "This is a problem.") for number in range(1, len(path.read_text(encoding="utf-8").splitlines()) + 1)]
                 for file, path in source.items()
-                for number in range(1, len(path.read_text(encoding="utf-8").splitlines()) + 1)
-            ]
+            }
             for name, entries, expected in (
                 ("everything right", answer, 6),
                 ("two found", answer[:2], 4),
@@ -228,8 +228,12 @@ class ScoreTests(BenchmarkTest):
                 with self.subTest(task=task, answer=name):
                     passed, total, failed = self.points(task, self.start(task, review(*entries)))
                     self.assertEqual((passed, total), (expected, 6), failed)
-            with self.subTest(task=task, answer="every line of the change"):
-                self.assertLessEqual(self.points(task, self.start(task, review(*everything)))[0], 2)
+            # At most half of the points, whichever file comes first. Only the first entries count, so two files are enough.
+            project = self.start(task)
+            for first, second in itertools.permutations(everything, 2):
+                with self.subTest(task=task, answer="every line of the change", first=first, second=second):
+                    agent_eval.write_files(project, review(*everything[first], *everything[second]))
+                    self.assertLessEqual(self.points(task, project)[0], 3)
 
     def test_a_review_may_write_paths_and_lines_differently(self) -> None:
         entries = [{"file": "./" + file.replace("/", "\\"), "line": f"{line}-{line + 1}", "problem": text} for file, line, text in self.code_answer()]
