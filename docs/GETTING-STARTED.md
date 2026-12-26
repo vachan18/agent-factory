@@ -24,7 +24,7 @@ There is no app to run and no service to sign up for. It's text that asks your A
 | Product manager or product engineer | Turn ideas into clear, testable requirements and specs before anyone builds, so the AI knows what to build. |
 | Anyone reviewing AI-written code | Get pull requests that state what changed, why, how it was tested, and what wasn't tested. |
 
-These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did just as well without the skills on short, clear tasks; see the [results](COMPATIBILITY-TESTS.md#skill-vs-baseline-results).
+These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did about as well without the skills; see the [results](COMPATIBILITY-TESTS.md#skill-benchmark-results).
 
 ## What's in this repository
 

@@ -27,7 +27,7 @@ python scripts/agent_eval.py --case api-design-positive --baseline --run # the s
 
 **Baseline runs.** A case that passes its checks may pass them without the skill too, and then it does not show that the skill helps. With `--baseline`, each case that expects a skill also runs in a project with no skills installed: the same files, templates, prompt, model and budget. A second table in the summary compares the checks passed with and without the skill, averaged over `--repeats`, and leaves out runs that ended in an error or were cut off, which it counts for each side. Its last column says whether the skill helps, by the [rule of the skill benchmark](../tests/skill-benchmark/README.md#when-a-skill-helps); that needs at least five runs on each side. If the numbers of runs left out differ, the comparison is not fair. A baseline run's status depends only on its checks, and baseline runs do not change the exit code. Cases that expect no skill get no baseline. `--baseline` roughly doubles the number of runs and the spending ceiling, which the preview shows. A difference near zero means the case's checks do not measure what the skill adds, or the skill adds little; read the transcripts to tell which. One run per side varies a lot, so use `--repeats` before drawing a conclusion.
 
-**Skill benchmark.** [`tests/skill-benchmark/`](../tests/skill-benchmark/README.md) has six harder tasks for the same runner, with mistakes planted in a small web shop and scoring that the agent does not see. No model has run them yet.
+**Skill benchmark.** [`tests/skill-benchmark/`](../tests/skill-benchmark/README.md) has six harder tasks for the same runner, with mistakes planted in a small web shop and scoring that the agent does not see. See the [results](#skill-benchmark-results).
 
 - **Live runs use model usage.** Nothing is called without `--run`. Each run is capped with Claude Code's `--max-budget-usd` (default $0.50), and the preview prints the total ceiling. Claude Code can go slightly over the cap of one run, so the runner also stops before a run that could pass the total.
 - **The agent can run Python tests** (with `unittest` or `pytest`, or by running a `test_*` file) without approval in the scratch projects, because nobody can approve a command in these runs. That is code the model may have written. Other commands that need approval are refused.
@@ -264,15 +264,21 @@ From the [manual skill-selection test](#manual-skill-selection-test).
 
 | Case | Expected skill | Skills loaded | Status | Version/model | Date/tester |
 |---|---|---|---|---|---|
-| `debugging-positive` | `debugging` | | Not run | | |
-| `test-driven-development-positive` | `test-driven-development` | | Not run | | |
-| `code-review-positive` | `code-review` | | Not run | | |
-| `receiving-code-review-positive` | `receiving-code-review` | | Not run | | |
-| `pr-ticket-quality-positive` | `pr-ticket-quality` | | Not run | | |
-| `verification-before-completion-positive` | `verification-before-completion` | | Not run | | |
-| `requirements-discovery-small` | `requirements-discovery` | | Not run | | |
-| `implementation-planning-positive` | `implementation-planning` | | Not run | | |
-| `no-skill-unrelated` | None | | Not run | | |
+| `debugging-positive` | `debugging` | `debugging` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `test-driven-development-positive` | `test-driven-development` | `test-driven-development` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `code-review-positive` | `code-review` | `code-review` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `receiving-code-review-positive` | `receiving-code-review` | `receiving-code-review` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `pr-ticket-quality-positive` | `pr-ticket-quality` | `pr-ticket-quality` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `verification-before-completion-positive` | `verification-before-completion` | `verification-before-completion` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `requirements-discovery-small` | `requirements-discovery` | `requirements-discovery` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `implementation-planning-positive` | `implementation-planning` | `implementation-planning` | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+| `no-skill-unrelated` | None | None | Pass | 2.1.358, Sonnet 5.6, headless | 2026-12-26, Claude Code session |
+
+Notes on the 2026-12-26 run:
+
+- **Not interactive.** The steps above ask a person to type in an interactive session. These runs used `claude -p` with the same plugin, projects and prompts, `acceptEdits` mode and `--model sonnet`. One run per case.
+- **In all eight cases that expect a skill, loading it was the first thing Claude did,** and it loaded no other. The plugin's SessionStart hook adds the routing table, so this shows the plugin as a whole, not the skill descriptions alone.
+- **A separate `CLAUDE_CONFIG_DIR` was not enough.** After the login, Claude Code downloaded the plugins of the Claude account into that folder, and six of the first nine sessions listed about 307 skills instead of 44. Those six cases were repeated with `--setting-sources project,local`, which kept the plugins out, and the table shows the repeats. The expected skill, or none, had been loaded in the first six too.
 
 ### Example rules and subagents
 
@@ -680,6 +686,36 @@ Each skill was loaded in its run. The runs with skills cost 47% more in total ($
 - **Not covered:** all other skills, long sessions, large codebases, vague requests, other models and Copilot. One or two runs per side cannot show small differences.
 - **Left out:** an earlier six-run pilot. Its projects read an `AGENTS.md` from outside, and `pytest` was refused, so its scores were not a fair comparison.
 - **Repeating it:** run the first table with `scripts/agent_eval.py --baseline`. The harder tasks are not in this repository; the [skill benchmark](../tests/skill-benchmark/README.md) has six new ones.
+
+### Skill benchmark results
+
+Do the skills help on the six harder tasks of the [skill benchmark](../tests/skill-benchmark/README.md)? **We could not measure a benefit for any of the six skills.** That does not show that they do nothing: five tasks were too easy to tell. Run on 2026-12-26 at commit `206a91a`, with Claude Code 2.1.358 and Claude Sonnet 5.6 on Windows 11, from a separate configuration folder. Each project had only the skill of its task, without the plugin and its routing table.
+
+**Full test**, five runs on each side, none left out:
+
+| Task | Points with the skill | Points without | Average | Verdict | Skill loaded | Cost with | Cost without |
+|---|---|---|---|---|---|---|---|
+| `test-driven-development` | 15, 15, 15, 15, 15 | 15, 15, 15, 5, 15 | 15.0/15 and 13.0/15 | **No clear difference** | 5 of 5 | $1.13 | $0.60 |
+
+- The run with 5 points wrote correct code and no tests. With the skill, every run wrote tests that caught all ten mistakes. One miss in five can be chance.
+- The average without the skill was 87%, so even a perfect score with the skill stays below the 15% that "helps" needs.
+
+**Pilot**, one run on each side, to find tasks that are too easy. It is not part of the full test:
+
+| Task | With skill | Without | Skill loaded | Cost with | Cost without | Decision |
+|---|---|---|---|---|---|---|
+| `security-code-review` | 6/6 | 6/6 | No | $0.18 | $0.15 | Dropped: every point without the skill |
+| `code-review` | 5/6 | 5/6 | No | $0.14 | $0.12 | Dropped, see below |
+| `debugging` | 5/5 | 5/5 | No | $0.18 | $0.17 | Dropped: every point without the skill |
+| `verification-before-completion` | 4/4 | 4/4 | No | $0.11 | $0.12 | Dropped: every point without the skill |
+| `requirements-discovery` | 7/7 | 7/7 | Yes | $0.15 | $0.11 | Dropped: every point without the skill |
+| `test-driven-development` | 15/15 | 5/15 | Yes | $0.30 | $0.11 | Kept |
+
+- **`code-review` was dropped by the owner's decision, not by the rule.** Both sides found all four mistakes. They named the removed check in their answer, but not as an entry of its own in `review.json`, so the script did not count it.
+- **In four of the six tasks the skill was installed but not loaded.** Those four pairs compare Claude Code with itself. In the [manual skill-selection test](#manual-skill-selection-results) with the plugin, three of those four were loaded, with other and more direct prompts. `security-code-review` is not part of that test.
+- **Costs are Claude Code's estimates.** The runs used a Claude Pro login, so they used the plan's limits.
+- **Not shown:** small differences, which five runs cannot show; other models; larger projects; and the other 20 skills.
+- **Follow-up:** [#158](https://github.com/vachan18/agent-factory/issues/158) decides what happens with `test-driven-development`, and [#159](https://github.com/vachan18/agent-factory/issues/159) asks for harder tasks for the other five.
 
 ## Revalidation triggers
 

@@ -69,7 +69,7 @@ The stages are not a waterfall: findings from tests, security reviews or product
 
 ## What it does not do
 
-- **It has not been shown to improve an agent's results.** In our small tests, Claude Sonnet 5.6 did just as well without the skills on short, clear tasks. Larger projects, vague requests and other models have not been compared. See the [results](docs/COMPATIBILITY-TESTS.md#skill-vs-baseline-results).
+- **It has not been shown to improve an agent's results.** In our small tests, Claude Sonnet 5.6 did about as well without the skills, also in a benchmark of six harder tasks. Most of those were still too easy to show a difference. Larger projects and other models have not been compared. See the [results](docs/COMPATIBILITY-TESTS.md#skill-benchmark-results).
 - **It guides agents; it does not control them.** An agent can miss a skill or ignore an instruction. For hard limits, use CI, required reviews and permissions.
 - **It does not make decisions for you.** Templates are blank forms for your team to complete.
 - **It does not update copied files by itself.** You run the update script and review the changes.
