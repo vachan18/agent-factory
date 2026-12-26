@@ -173,6 +173,8 @@ SECRET_FOLDER = re.compile(
 # Code that reads environment variables, not a file: process.env (Node), import.meta.env (Vite),
 # Deno.env and Bun.env. A real file with one of these names would not be blocked in the shell.
 ENV_CODE = re.compile(r"([\w$]+\.)*(process|import\.meta|Deno|Bun)\.env")
+# Whole commands that keep a secret file out of git and never open it. Only spaces: a new line starts another command.
+IGNORES_FILE = re.compile(r"git check-ignore(?: -[qvn]+)*(?: (?!-)[\w./-]+)+|echo (['\"]?)[\w./*-]+\1 ?>> ?\.gitignore")
 GLOB_CHARACTERS = re.compile(r"[*?\[{]")
 # Claude Code's Grep takes several patterns in one glob, separated by spaces or commas outside {}.
 GLOB_LIST_ITEM = re.compile(r"(?:\{[^}]*\}|[^\s,{])+")
@@ -1017,6 +1019,9 @@ def without_commit_messages(command: str) -> str:
 
 def check_text(command: str, only_text: bool = False) -> str | None:
     """Check the text of a command. With only_text, one that only searches or shows text, it may name any command."""
+    # Before lines are joined: PowerShell runs what follows a \ at the end of a line as a new command.
+    if IGNORES_FILE.fullmatch(command):
+        return None
     command = without_commit_messages(LINE_CONTINUATION.sub(" ", command))
     command = QUOTED_OPTION.sub(r"\2", command)
     if not only_text:

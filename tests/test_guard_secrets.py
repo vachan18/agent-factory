@@ -437,6 +437,31 @@ class SecretFileTests(GuardTests):
                 with self.subTest(settings=name, allowed=path):
                     self.assertFalse(denied(path))
 
+    def test_ignoring_a_secret_file_is_allowed(self) -> None:
+        for command in (
+            "echo .env >> .gitignore", "echo '.env' >> .gitignore", 'echo ".env" >> .gitignore', "echo .env>>.gitignore", "echo '*.pem' >> .gitignore",
+            "git check-ignore .env", "git check-ignore -v .env", "git check-ignore -q .env", "git check-ignore -v -n .env config/.env.local",
+        ):
+            for tool in ("Bash", "PowerShell", "run_in_terminal"):
+                with self.subTest(tool=tool, command=command):
+                    self.assert_allowed(self.call(tool, command=command))
+
+    def test_ignoring_a_secret_file_does_not_allow_more(self) -> None:
+        every_tool = ("Bash", "PowerShell", "run_in_terminal")
+        cases = [(tool, command) for tool in every_tool for command in (
+            "git check-ignore .env | xargs cat", "git check-ignore .env; cat .env", "git check-ignore .env && cat .env",
+            "git check-ignore .env & cat .env", "git check-ignore .env\ncat .env", "git -c core.excludesFile=.env check-ignore -v x",
+            "cat .env >> .gitignore", "echo x >> .env", "echo $(cat .env) >> .gitignore", "echo `cat .env` >> .gitignore",
+            "echo .env > .gitignore", "echo '!.env' >> .gitignore", "echo .env >> .gitignore\ncat .env",
+        )]
+        # PowerShell does not continue a line that ends in a backslash: it runs the second line.
+        cases += [(tool, f"git check-ignore a\\{end}cat .env") for tool in every_tool[1:] for end in ("\n", "\r\n")]
+        for tool, command in cases:
+            with self.subTest(tool=tool, command=command):
+                self.assert_blocked(self.call(tool, command=command), "secret file")
+        with unittest.mock.patch.object(guard, "link_target", lambda path, cwd: "/x/.env" if path == ".gitignore" else None):
+            self.assert_blocked(self.call("Bash", command="echo foo >> .gitignore"), "secret file")
+
     def test_a_project_can_add_its_own_paths(self) -> None:
         self.paths.write_text("# Ours\n\n*.tfvars\n.npmrc\ndeploy/keys/\n/config/prod.yml\ndata/**/raw?.csv\n", encoding="utf-8")
         for path in ("prod.tfvars", "infra/a.tfvars", ".npmrc", "deploy/keys/a.txt", "deploy/keys/x/y", "./deploy//keys/a", "DEPLOY\\KEYS\\a",
