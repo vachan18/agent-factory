@@ -251,7 +251,7 @@ Choose one way per project:
 | Updates | `/plugin marketplace update` | `check_updates.py` and `update_adopted.py`, with a diff and backups |
 | Also installs | Nothing else. Templates, instructions, rules, subagents and the guard hook still come from `adopt.py` or by hand | The other `adopt.py` options |
 
-If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.12.0`. Tags before the first release that includes the plugin do not have it.
+If you use both, Claude sees each skill twice, such as `debugging` and `agent-factory:debugging`. Remove one. To pin a release instead of following the main branch, add the marketplace with a tag, such as `vachan18/agent-factory@v0.13.0`. Tags before the first release that includes the plugin do not have it.
 
 The plugin passes `claude plugin validate`, and installs from GitHub and from a local folder. In a Claude Code 2.1.358 session, all 26 skills were listed and the hook ran and returned the routing skill; see the [results record](COMPATIBILITY-TESTS.md#results-record). **Claude often loads the matching skill, but not always.** With Claude Sonnet 5.6, it loaded the right one in all eight [skill-selection cases](COMPATIBILITY-TESTS.md#manual-skill-selection-results), with one run each. On a small feature whose prompt did not mention tests, it loaded `test-driven-development` in 10 of 15 [benchmark runs](COMPATIBILITY-TESTS.md#skill-benchmark-results). A few skills copied into a project have been tested; see [agent compatibility](AGENT-COMPATIBILITY.md#supported-paths-and-evidence-status).
 
