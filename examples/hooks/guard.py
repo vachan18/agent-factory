@@ -198,15 +198,12 @@ ACCEPTED = "/.security/accepted.json"
 ACCEPTED_MESSAGE = "Blocked a change to the list of accepted security findings. Only a person may accept one: tell the user its ID and the reason. Reading the list is allowed."
 # The folders above those files. Moving or deleting one takes the hooks with it.
 HOOK_FOLDER = re.compile(r"/(\.claude|\.github|\.github/copilot|\.git|\.copilot)$")
-# Files to try a wildcard on.
-HOOK_EXAMPLES = tuple(
-    tuple(path.split("/"))
-    for path in (
-        ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks", ".claude/hooks/guard.py", ".claude/hooks/guard-paths.txt",
-        ".claude/hooks/guard-delete.txt", ".github/hooks/guard-delete.txt",
-        ".github/hooks", ".github/hooks/guard.py", ".github/hooks/copilot-guard.json", ".github/copilot/settings.json", ".git/hooks/pre-commit", ".git/config",
-    )
-)  # fmt: skip
+# Files and folders to try a wildcard on. Only below a folder that starts with a dot: *.json would match managed-settings.json.
+HOOK_FOLDERS = tuple(tuple(path.strip("/").split("/")) for path in HOOK_CONFIG if path.startswith("/.") and path[-1] == "/")
+HOOK_EXAMPLES = (
+    *(tuple(path.strip("/").split("/")) for path in HOOK_CONFIG if re.match(r"/\..+/", path)),
+    *((*folder, name) for folder in HOOK_FOLDERS for name in ("guard.py", "guard-paths.txt", "guard-delete.txt", "copilot-guard.json", "pre-commit")),
+)
 
 
 class Protected:
@@ -229,7 +226,7 @@ class Protected:
 
     def can_match(self, pattern: str) -> tuple[bool, bool]:
         """Whether a wildcard can match one of the files, and whether it can match a folder above them."""
-        file = any(can_match(pattern, example) for example in HOOK_EXAMPLES) or (self.workflows and matches_workflow(pattern))
+        file = matches_hook(pattern) or (self.workflows and matches_workflow(pattern))
         folders = (".claude", ".github", *([".security"] if self.accepted else []))
         return file or (self.accepted and can_match(pattern, (".security", "accepted.json"))), any(can_match(pattern, (name,)) for name in folders)
 
@@ -1177,7 +1174,7 @@ class HookPaths:
             inner = self.inside(path)
             hook = hook or self.is_hook(path)
             parent = parent or protected.is_parent(inner)
-            if GLOB_CHARACTERS.search(part):
+            if GLOB_CHARACTERS.search(inner):  # in the word, or in the folder, as after cd .cl*
                 head, brace, rest = inner.partition("{")
                 choices, _, tail = rest.partition("}")
                 for option in [head + choice + tail for choice in choices.split(",")[:20]] if brace else [inner]:
@@ -1213,6 +1210,17 @@ def can_match(pattern: str, path: tuple[str, ...]) -> bool:
     parts = pattern.split("/")[-len(path) :]
     return len(parts) == len(path) and all(
         part and fnmatch.fnmatchcase(name, part) and (name[0] != "." or part[0] in ".[") for name, part in zip(path, parts)
+    )
+
+
+def matches_hook(pattern: str) -> bool:
+    """True when a wildcard can match a hook file, or a path in a folder of hooks."""
+    parts = pattern.split("/")
+    return any(can_match(pattern, example) for example in HOOK_EXAMPLES) or any(
+        # Not when the name is only wildcards: .claude/**/*.md is about other files.
+        re.search(r"\w", name) and can_match(f"{parent}/{name}", folder)
+        for parent, name in zip(parts, parts[1:])
+        for folder in HOOK_FOLDERS
     )
 
 
