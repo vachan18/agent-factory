@@ -234,6 +234,38 @@ class BaselineTableTests(unittest.TestCase):
 
         self.assertIn("| c | 4.0/4 | ?/4 | ? | 0 and 1 |", table)
 
+    def test_total_is_right_when_the_first_run_was_not_scored(self) -> None:
+        unscored = {**fake_result("c", "skill", 0, "ERROR"), "checks_total": 0}
+
+        table = agent_eval.baseline_table([unscored, fake_result("c", "skill", 4), fake_result("c", "baseline", 2)])
+
+        self.assertIn("| c | 4.0/4 | 2.0/4 | +2.0 | 1 and 0 |", table)
+
+    def test_verdict_needs_enough_runs_and_a_clear_difference(self) -> None:
+        for with_skill, without, expected in (
+            ([10] * 4, [0] * 4, "too few runs"),
+            ([10] * 5, [5] * 5, "helps"),
+            ([5] * 5, [10] * 5, "worse"),
+            ([10] * 5, [9] * 5, "no clear difference"),  # sure, but less than 15% of the checks
+            ([10, 10, 10, 2, 2], [5, 5, 5, 5, 5], "no clear difference"),  # large, but may be luck
+            ([7] * 5, [7] * 5, "no clear difference"),
+            ([], [5] * 5, "too few runs"),
+        ):
+            with self.subTest(with_skill=with_skill, without=without):
+                self.assertEqual(agent_eval.verdict(with_skill, without, 10), expected)
+
+    def test_a_difference_of_exactly_the_minimum_is_enough(self) -> None:
+        # 76 and 64 points in 20 runs differ by 0.6 of 4 checks: exactly 15%, but slightly less in floating point.
+        self.assertEqual(agent_eval.verdict([4] * 16 + [3] * 4, [4] * 4 + [3] * 16, 4), "helps")
+        self.assertEqual(agent_eval.verdict([4] * 15 + [3] * 5, [4] * 4 + [3] * 16, 4), "no clear difference")
+
+    def test_chance_counts_every_way_to_split_the_runs(self) -> None:
+        # Of the 252 ways to split ten runs, only the real one and its mirror differ this much.
+        self.assertAlmostEqual(agent_eval.chance_of_difference([1] * 5, [0] * 5), 2 / 252)
+        self.assertEqual(agent_eval.chance_of_difference([3] * 5, [3] * 5), 1)
+        # Fast for many runs too: there are about 10**17 ways to split sixty.
+        self.assertLess(agent_eval.chance_of_difference([9] * 30, [8] * 30), 1e-9)
+
     def test_cases_without_a_baseline_are_not_listed(self) -> None:
         table = agent_eval.baseline_table([fake_result("only-skill", "skill", 4, "PASS")])
 
@@ -482,6 +514,64 @@ class RunTests(unittest.TestCase):
         self.assertFalse(result["activated"])
         self.assertEqual(result["status"], "FAIL")
 
+    def run_scored(self, scorer: str, **more: object) -> tuple[dict, list[str], str]:
+        """Run a case that has folders and a hidden scorer; also give the arguments and the git status."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name, text in {
+                "app/a.py": "a = 1\n", "app/b.py": "b = 1\n", "app/__pycache__/a.pyc": "x",
+                "commit/b.py": "b = 2\n", "work/a.py": "a = 2\n", "score.py": scorer,
+            }.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+                # As in a fresh clone. Git misses a change in a file with the same size and time.
+                os.utime(root / name, (1_700_000_000, 1_700_000_000))
+            (root / "cases.json").write_text(json.dumps({"cases": [{
+                "id": "c", "skills": [], "expect_skill": "api-design", "prompt": "p", "base": "app",
+                "commit": "commit", "work": "work", "score": "score.py",
+                "checks": [{"label": "reply", "file": None, "pattern": "."}], **more,
+            }]}), encoding="utf-8")
+            environment = {"FAKE_TRANSCRIPT": str(FIXTURES / "activated_skill_tool.jsonl"), "FAKE_FILES": "{}"}
+            with mock.patch.dict(os.environ, environment):
+                result = agent_eval.run_case(
+                    agent_eval.load_cases(root / "cases.json")[0],
+                    claude_command=[sys.executable, str(FIXTURES / "fake_claude.py")],
+                    model="sonnet", max_budget_usd=0.25, work_root=root / "out", baseline=True,
+                )
+            project = Path(result["project_dir"])
+            arguments = json.loads((project / "fake_claude_args.json").read_text(encoding="utf-8"))
+            status = subprocess.run(
+                ["git", "-C", str(project), "status", "--porcelain"], capture_output=True, text=True, check=True
+            ).stdout
+            self.assertFalse((project / "score.py").exists(), "the agent must not see the scoring")
+            self.assertFalse((project / "__pycache__").exists())
+        return result, arguments, status
+
+    def test_case_with_folders_and_a_hidden_scorer(self) -> None:
+        scorer = (
+            "import json, pathlib, sys\n"
+            "case, project = sys.argv[1], pathlib.Path(sys.argv[2])\n"
+            "print(json.dumps({'id': case == 'c', 'work': 'a = 2' in (project / 'a.py').read_text(),"
+            " 'commit': 'b = 2' in (project / 'b.py').read_text(), 'no': False}))\n"
+        )
+
+        result, arguments, status = self.run_scored(scorer, max_turns=60)
+
+        self.assertEqual((result["checks_passed"], result["checks_total"]), (4, 5))
+        self.assertEqual(result["failed_checks"], ["no"])
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(arguments[arguments.index("--max-turns") + 1], "60")
+        self.assertIn(" M a.py", status)
+        self.assertNotIn("b.py", status)
+
+    def test_scorer_that_breaks_is_an_error_and_not_a_low_score(self) -> None:
+        for scorer in ("raise SystemExit('broken')", "print('not json')", "print('{}')", "print('[1]')", "print('{\"a\": 1}')"):
+            with self.subTest(scorer=scorer), contextlib.redirect_stderr(io.StringIO()) as stderr:
+                result, _, _ = self.run_scored(scorer)
+                self.assertEqual(result["status"], "ERROR")
+                self.assertIn("scoring c failed", stderr.getvalue())
+                self.assertEqual("broken" in stderr.getvalue(), "broken" in scorer, "the real error must be shown")
+
     def test_baseline_run_installs_no_skills(self) -> None:
         case = next(
             case
@@ -507,7 +597,8 @@ class RunTests(unittest.TestCase):
         finally:
             del os.environ["FAKE_TRANSCRIPT"], os.environ["FAKE_FILES"]
 
-        self.assertEqual(project.name, "pr-ticket-quality-positive-baseline")
+        # The agent sees the path of its project, so that must not name the skill or the side of the comparison.
+        self.assertRegex(project.relative_to(temporary).as_posix(), r"^project-[0-9a-f]{8}$")
         self.assertFalse(has_skills)
         self.assertTrue(has_case_files)
         self.assertTrue(transcript_saved)

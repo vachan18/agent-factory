@@ -17,10 +17,12 @@ import datetime
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+from fractions import Fraction
 from pathlib import Path
 
 
@@ -45,6 +47,11 @@ ALLOWED_TOOLS = ",".join(
         "python test_*",
     )
 )
+SCORE_TIMEOUT_SECONDS = 300
+# The rule for a verdict, set before any result was seen; see tests/skill-benchmark/README.md.
+MIN_RUNS = 5
+MIN_DIFFERENCE = Fraction(15, 100)  # exact, because a difference of exactly 15% counts
+MAX_CHANCE = 0.05
 GIT_IDENTITY = ["-c", "user.name=agent-eval", "-c", "user.email=agent-eval@example.invalid"]
 
 
@@ -55,6 +62,9 @@ def available_skills() -> list[str]:
 def load_cases(path: Path) -> list[dict]:
     cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
     for case in cases:
+        for key in ("base", "commit", "work", "score"):
+            if key in case:
+                case[key] = path.resolve().parent / case[key]
         if case["skills"] == "all":
             case["skills"] = available_skills()
     return cases
@@ -119,9 +129,34 @@ def parse_transcript(lines: list[str]) -> dict:
     }
 
 
+def hidden_checks(case: dict, project_dir: Path) -> dict[str, bool] | None:
+    """Score a project with the script of its case, which the agent never sees. None if the script broke."""
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-B", str(case["score"]), case["id"], str(project_dir)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=SCORE_TIMEOUT_SECONDS,
+        )
+        problem = completed.stderr or completed.stdout
+        if completed.returncode == 0:
+            checks = json.loads(completed.stdout)
+            if isinstance(checks, dict) and checks and all(isinstance(value, bool) for value in checks.values()):
+                return checks
+    except (subprocess.TimeoutExpired, json.JSONDecodeError) as error:
+        problem = str(error)
+    print(f"scoring {case['id']} failed: {problem.strip()[-2000:]}", file=sys.stderr)
+    return None
+
+
 def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = False) -> dict:
-    failed: list[str] = []
-    passed = 0
+    # A run that was cut off is left out of the comparison, so there is nothing to score.
+    scored = hidden_checks(case, project_dir) if case.get("score") and not parsed["is_error"] else {}
+    failed = [label for label, ok in (scored or {}).items() if not ok]
+    passed = len(scored or {}) - len(failed)
     for check in case["checks"]:
         if "ran" in check:
             if any(re.search(check["ran"], text, re.IGNORECASE | re.MULTILINE) for text in parsed["ran"]):
@@ -155,7 +190,7 @@ def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = Fa
         activated = expected in parsed["activated"]
         activation_ok = activated
 
-    if parsed["is_error"]:
+    if parsed["is_error"] or scored is None:
         status = "ERROR"
     elif activation_ok and not failed:
         status = "PASS"
@@ -169,7 +204,7 @@ def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = Fa
         "activated": activated,
         "activated_skills": parsed["activated"],
         "checks_passed": passed,
-        "checks_total": len(case["checks"]),
+        "checks_total": len(case["checks"]) + len(scored or {}),
         "failed_checks": failed,
         "skills_loaded": len(parsed["skills_listed"]),
         "cost_usd": parsed["cost_usd"],
@@ -183,6 +218,17 @@ def write_files(project_dir: Path, files: dict[str, str]) -> None:
         path.write_text(content, encoding="utf-8")
 
 
+def copy_folder(source: Path, project_dir: Path) -> None:
+    # copyfile gives each copy a new time. With the old one, Git can miss a change in a file of the same size.
+    shutil.copytree(
+        source,
+        project_dir,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("__pycache__"),
+        copy_function=shutil.copyfile,
+    )
+
+
 def prepare_project(case: dict, project_dir: Path, *, install_skills: bool = True) -> None:
     project_dir.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(project_dir)], check=True)
@@ -191,13 +237,18 @@ def prepare_project(case: dict, project_dir: Path, *, install_skills: bool = Tru
     write_files(project_dir, {"CLAUDE.md": "This is a scratch project.\n"})
     with (project_dir / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
         exclude.write("/CLAUDE.md\n")
-    if case.get("commit_files"):
-        write_files(project_dir, case["commit_files"])
-        subprocess.run(["git", "-C", str(project_dir), "add", "-A"], check=True)
+    folders = [case[key] for key in ("base", "commit") if key in case]
+    for folder in folders:
+        copy_folder(folder, project_dir)
+    if folders or case.get("commit_files"):
+        write_files(project_dir, case.get("commit_files", {}))
+        subprocess.run(["git", "-C", str(project_dir), "add", "-A"], check=True, capture_output=True)
         subprocess.run(
             ["git", "-C", str(project_dir), *GIT_IDENTITY, "commit", "-q", "-m", "Base for eval"],
             check=True,
         )
+    if "work" in case:
+        copy_folder(case["work"], project_dir)
     write_files(project_dir, case.get("files", {}))
     adopt = [sys.executable, str(ADOPT), str(project_dir), "--agent", "claude-code", "--apply"]
     if install_skills:
@@ -216,11 +267,11 @@ def run_case(
     model: str,
     max_budget_usd: float,
     work_root: Path,
-    timeout_seconds: int = 600,
     baseline: bool = False,
 ) -> dict:
     name = f"{case['id']}-baseline" if baseline else case["id"]
-    project_dir = work_root / name
+    # The agent sees this path, so it must not name the skill or say which side of the comparison this is.
+    project_dir = work_root / f"project-{secrets.token_hex(4)}"
     prepare_project(case, project_dir, install_skills=not baseline)
     command = [
         *claude_command,
@@ -235,7 +286,7 @@ def run_case(
         str(max_budget_usd),
         "--max-turns",
         # A run cut off here is left out of the comparison, and loading a skill takes turns too.
-        "30",
+        str(case.get("max_turns", 30)),
         "--permission-mode",
         "acceptEdits",
         "--allowedTools",
@@ -256,7 +307,7 @@ def run_case(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=timeout_seconds,
+            timeout=case.get("timeout_seconds", 600),
         )
         output = completed.stdout
     except subprocess.TimeoutExpired as error:
@@ -282,18 +333,46 @@ def summary_table(results: list[dict]) -> str:
     return "\n".join(rows)
 
 
+def chance_of_difference(with_skill: list[int], without: list[int]) -> float:
+    """How often splitting the same runs at random gives a difference at least this large (permutation test)."""
+    runs = with_skill + without
+    size, rest, total = len(with_skill), len(without), sum(runs)
+
+    def difference(first: int) -> int:
+        return abs(first * rest - (total - first) * size)
+
+    # How many ways there are to pick a number of runs with a given sum.
+    ways = {(0, 0): 1}
+    for score in runs:
+        for (count, first), number in list(ways.items()):
+            ways[count + 1, first + score] = ways.get((count + 1, first + score), 0) + number
+    splits = {first: number for (count, first), number in ways.items() if count == size}
+    observed = difference(sum(with_skill))
+    return sum(number for first, number in splits.items() if difference(first) >= observed) / sum(splits.values())
+
+
+def verdict(with_skill: list[int], without: list[int], total: int) -> str:
+    if min(len(with_skill), len(without)) < MIN_RUNS:
+        return "too few runs"
+    difference = Fraction(sum(with_skill), len(with_skill)) - Fraction(sum(without), len(without))
+    if abs(difference) < MIN_DIFFERENCE * total or chance_of_difference(with_skill, without) > MAX_CHANCE:
+        return "no clear difference"
+    return "helps" if difference > 0 else "worse"
+
+
 def baseline_table(results: list[dict]) -> str:
     """Compare checks passed with and without skills, averaged over repeats.
 
     Runs that ended in an error are left out, since their checks say nothing.
     """
     rows = [
-        "| Case | Checks with skill | Checks without skills | Difference | Left out (with and without) |",
-        "|---|---|---|---|---|",
+        "| Case | Checks with skill | Checks without skills | Difference | Left out (with and without) | Verdict |",
+        "|---|---|---|---|---|---|",
     ]
     cases = dict.fromkeys(result["case"] for result in results if result["variant"] == "baseline")
     for case in cases:
         means = {}
+        counted = {}
         left_out = {}
         for variant in ("skill", "baseline"):
             scores = [
@@ -305,14 +384,17 @@ def baseline_table(results: list[dict]) -> str:
                 result["case"] == case and result["variant"] == variant and result["status"] == "ERROR"
                 for result in results
             )
+            counted[variant] = scores
             means[variant] = sum(scores) / len(scores) if scores else None
-        total = next(result["checks_total"] for result in results if result["case"] == case)
+        # A run that was not scored has a lower total.
+        total = max(result["checks_total"] for result in results if result["case"] == case)
         with_skill, without = means["skill"], means["baseline"]
         difference = "?" if with_skill is None or without is None else f"{with_skill - without:+.1f}"
         rows.append(
             f"| {case} | {'?' if with_skill is None else f'{with_skill:.1f}'}/{total} "
             f"| {'?' if without is None else f'{without:.1f}'}/{total} | {difference} "
-            f"| {left_out['skill']} and {left_out['baseline']} |"
+            f"| {left_out['skill']} and {left_out['baseline']} "
+            f"| {verdict(counted['skill'], counted['baseline'], total)} |"
         )
     return "\n".join(rows)
 
