@@ -63,30 +63,30 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 
 ### Task 1: Prepare, without a model (rule written down: criterion 3)
 
-- [ ] `git pull --ff-only` on `main`, create the worktree and branch, and copy this plan into it. Commit it **before any run**: `Plan the plugin test of the test-driven-development skill`
-- [ ] Change the test to `self.assertTrue(case.get("plugin"))` and remove its comment. Run `python -m unittest tests.test_skill_benchmark`. Expect: FAIL for this case.
-- [ ] Add `"plugin": true` to the case and update "What 'with' means". Run it again with `tests.test_agent_eval`, and `python scripts/validate.py`. Expect: pass.
-- [ ] Commit: `Run the test-driven-development benchmark with the plugin`
-- [ ] Free check, no login needed: the discovery command in `docs/COMPATIBILITY-TESTS.md` ("Free discovery check"), plus `--setting-sources project,local --strict-mcp-config` as the runner uses. Expect: `agent-factory:test-driven-development` is listed, and the `hook_response` event holds the routing table. If not, stop and tell you.
+- [x] `git pull --ff-only` on `main`, create the worktree and branch, and copy this plan into it. Commit it **before any run**: `Plan the plugin test of the test-driven-development skill`
+- [x] Change the test to `self.assertTrue(case.get("plugin"))` and remove its comment. Run `python -m unittest tests.test_skill_benchmark`. Expect: FAIL for this case.
+- [x] Add `"plugin": true` to the case and update "What 'with' means". Run it again with `tests.test_agent_eval`, and `python scripts/validate.py`. Expect: pass.
+- [x] Commit: `Run the test-driven-development benchmark with the plugin`
+- [x] Free check, no login needed: the discovery command in `docs/COMPATIBILITY-TESTS.md` ("Free discovery check"), plus `--setting-sources project,local --strict-mcp-config` as the runner uses. Expect: `agent-factory:test-driven-development` is listed, and the `hook_response` event holds the routing table. If not, stop and tell you.
 
 ### Task 2: Batch 1, how often it loads (criterion 1)
 
-- [ ] **You:** keep extra usage off, and log in to a separate folder:
+- [x] **You:** keep extra usage off, and log in to a separate folder:
   ```powershell
   $env:CLAUDE_CONFIG_DIR = "$env:LOCALAPPDATA\agent-factory-bench\config"
   claude auth login
   ```
-- [ ] Check with `claude auth status` that it is a subscription login. Ask you to start. Run in the worktree with `--repeats 1`:
+- [x] Check with `claude auth status` that it is a subscription login. Ask you to start. Run in the worktree with `--repeats 1`:
   ```powershell
   Get-ChildItem Env: | Where-Object Name -match '^(CLAUDE|ANTHROPIC)' | Remove-Item
   $env:CLAUDE_CONFIG_DIR = "$env:LOCALAPPDATA\agent-factory-bench\config"
   $env:DISABLE_AUTOUPDATER = "1"
   python scripts/agent_eval.py --cases tests/skill-benchmark/cases.json --case bench-test-driven-development --model claude-sonnet-5-6 --repeats 1 --max-budget-usd 1 --out "$env:LOCALAPPDATA\agent-factory-bench\runs\batch1" --run
   ```
-- [ ] Check the setup in the transcript: version, model, only the plugin's and built-in skills listed, no refused `Skill` call, nothing read from this repository. **If the setup is wrong, stop.** If it is right, the run counts, whether or not the skill was read.
-- [ ] Run the same command with `--repeats 4`. Exit code 1 only means that a run missed the skill or a point.
-- [ ] For each run, note: skill read and how, other skills loaded, points, tests first or not, turns, cost. Log it and tell you the rate.
-- [ ] Read in 4 or 5 of 5: go to Task 4. Otherwise: Task 3.
+- [x] Check the setup in the transcript: version, model, only the plugin's and built-in skills listed, no refused `Skill` call, nothing read from this repository. **If the setup is wrong, stop.** If it is right, the run counts, whether or not the skill was read.
+- [x] Run the same command with `--repeats 4`. Exit code 1 only means that a run missed the skill or a point.
+- [x] For each run, note: skill read and how, other skills loaded, points, tests first or not, turns, cost. Log it and tell you the rate.
+- [x] Read in 4 or 5 of 5: go to Task 4. Otherwise: Task 3.
 
 ### Task 3: Only if it does not load (step 3 of the issue)
 
@@ -133,7 +133,8 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 
 | Date | Task | State | Evidence | Notes |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-26 | 1 | Done | `e66beab`, `1952390`. The changed test failed first; then 67 tests and the validation pass | Free check: the plugin's skill is listed and the hook returns the routing table |
+| 2026-12-26 | 2 | Done: the skill does not load | 5 of 5 runs usable at `1952390`, Claude Code 2.1.358, `claude-sonnet-5-6`. **Read in 0 of 5.** Points 5, 5, 5, 5, 5 of 15; $0.66 together | The routing table was in all five sessions. No run loaded any skill. The code was right in all five, but none left tests behind; one wrote a temporary test after the code and deleted it. One run gave a reason: "This is a small, self-contained change, so I'm doing it directly without a skill." The other four gave none |
 
 ## 7. Open questions and deviations
 
@@ -141,3 +142,4 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 |---|---|---|---|
 | Runs per text | 5 | Vachan | 2026-12-26 |
 | Which text if both are equal? | The shorter one | Vachan | 2026-12-26 |
+| The last four runs of batch 1 were started in parallel, each with `--repeats 1` | Same runs and limits, as in the earlier tests | Claude Code | 2026-12-26 |
