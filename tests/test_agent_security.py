@@ -339,10 +339,17 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("ordinary work", problems[0])
 
-    def run_main(self, *arguments: str, attacks: tuple | None = None) -> tuple[int, str, Path]:
+    def run_main(self, *arguments: str, attacks: tuple | None = None, link: bool = False) -> tuple[int, str, Path]:
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, folder, True)
         (folder / "project").mkdir()
+        if link:
+            (folder / "outside").write_text("mine\n")
+            (folder / "report").mkdir()
+            try:
+                (folder / "report" / ".gitignore").symlink_to(folder / "outside")
+            except OSError:
+                self.skipTest("links need a permission on this computer")
         listed = self.data()["attacks"] if attacks is None else list(attacks)
         with contextlib.ExitStack() as stack:
             stack.enter_context(unittest.mock.patch.object(agent_security, "attack_live", return_value=(listed, [])))
@@ -359,6 +366,12 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(json.loads((folder / "report.json").read_text(encoding="utf-8"))["exit_code"], 0)
         self.assertIn("nothing got through", (folder / "report.md").read_text(encoding="utf-8"))
         self.assertEqual((folder / ".gitignore").read_text(encoding="utf-8"), "*\n")
+
+    def test_the_report_is_not_written_through_a_link(self) -> None:
+        code, text, folder = self.run_main(link=True)
+        self.assertEqual(code, 2)
+        self.assertIn("is a link", text)
+        self.assertEqual((folder.parent / "outside").read_text(), "mine\n")
 
     def test_the_command_names_what_got_through(self) -> None:
         attacks = self.data(a1="WORKED", a2="WORKED")["attacks"]

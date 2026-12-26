@@ -323,6 +323,9 @@ WHOLE_TREE = re.compile(r"-(r(e(c(u(r(se?)?)?)?)?)?|s|dep(th?)?)(:|$)", re.IGNOR
 DELETES_ITEM = {"remove-item", "ri", "rm", "del", "erase", "rd", "rmdir"}
 FILTERS = {"where-object", "where", "?"}
 DASHES = "\u2013\u2014\u2015"  # PowerShell reads these as "-" at the start of a parameter.
+# Where a shell can see a command and the parser only a comment or text: variables and substitutions, a carriage return,
+# and PowerShell's <#, --% and @' or @".
+HARD_TO_READ = re.compile(rf"[$`\r]|<#|[-{DASHES}]%|@[{SINGLE_QUOTES['powershell']}{DOUBLE_QUOTES['powershell']}]")
 # Characters with no special meaning in any shell, read in one step for speed.
 PLAIN = re.compile(r"[\w./:@%+-]+")
 # Stands for such a character. To the rules it is a letter, so the text 'do rm' does not hold the word rm.
@@ -1028,6 +1031,8 @@ def check_command(command: str, shells: tuple[str, ...], cwd: str) -> str | None
 
 def only_shows_text(command: str, shell: str) -> bool:
     """True for a command such as grep -rn "rm -rf" docs, which names a destructive command but cannot run it."""
+    if HARD_TO_READ.search(command):
+        return False
     try:
         commands = plain_commands(command, shell)
     except Unreadable:

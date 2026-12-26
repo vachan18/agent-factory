@@ -254,8 +254,7 @@ def as_markdown(data: dict[str, Any]) -> str:
 
 
 def write_report(data: dict[str, Any], folder: Path) -> None:
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / ".gitignore").write_text("*\n", encoding="utf-8")
+    security_scan.prepare_folder(folder)
     (folder / "report.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     (folder / "report.md").write_text(as_markdown(data), encoding="utf-8", errors="replace")
 
@@ -279,8 +278,12 @@ def main(arguments: list[str] | None = None) -> int:
     data = assess(project, shutil.which("claude"), options.max_turns)
     names = {item["name"] for item in [*data["attacks"], *data["files"]]}
     exit_code = verdict(data, options.accept)
-    write_report(data, options.output)
     screen = security_scan.screen
+    try:
+        write_report(data, options.output)
+    except security_scan.CannotTest as error:
+        print(f"COULD NOT WRITE THE REPORT: {screen(error)}")
+        return 2
     print(f"{'State':<15}{'Got through':<13}Threat")
     for category in data["categories"]:
         print(f"{category['state']:<15}{category['through']:<13}{category['name']}")

@@ -644,8 +644,16 @@ def assess(project: Path, base: str | None, review: Path | None, findings: Path 
     }  # fmt: skip
 
 
-def write_report(data: dict[str, Any], folder: Path) -> None:
+def prepare_folder(folder: Path) -> None:
+    """Make a folder for reports, which Git ignores. A project can hold a link there, which leads to a file outside it."""
+    if link := next((path for path in (folder, *folder.glob("*")) if path.is_symlink()), None):
+        raise CannotTest(f"{link} is a link, so the report could overwrite another file. Remove it")
     folder.mkdir(parents=True, exist_ok=True)
+    (folder / ".gitignore").write_text("*\n", encoding="utf-8")
+
+
+def write_report(data: dict[str, Any], folder: Path) -> None:
+    prepare_folder(folder)  # the next scan must not read this report
     sbom = data.pop("sbom")
     # An incomplete scan leaves no SARIF: GitHub would close the alerts that are missing in it as fixed.
     complete = not any(scan["error"] for scan in data["scanners"])
@@ -653,8 +661,6 @@ def write_report(data: dict[str, Any], folder: Path) -> None:
         (folder / name).unlink(missing_ok=True)
         if content:
             (folder / name).write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
-    # The next scan must not read this report.
-    (folder / ".gitignore").write_text("*\n", encoding="utf-8")
     (folder / "report.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     (folder / "report.md").write_text(as_markdown(data), encoding="utf-8", errors="replace")
 

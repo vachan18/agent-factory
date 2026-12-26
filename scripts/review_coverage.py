@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from security_findings import redact, screen
-from security_scan import CannotTest, git, load
+from security_scan import CannotTest, git, load, prepare_folder
 
 FOLDER = "security-report"
 RECORD = f"{FOLDER}/reviewed.json"
@@ -122,8 +122,7 @@ def record(project: Path, findings: Path) -> None:
     for name in found & known.keys():
         known[name]["finding"] = True
     path = project / RECORD
-    path.parent.mkdir(exist_ok=True)
-    (path.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    prepare_folder(path.parent)
     path.write_text(json.dumps(known, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     print(f"Recorded {len(read)} file{'' if len(read) == 1 else 's'} in {RECORD}")
 
