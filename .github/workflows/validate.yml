@@ -29,7 +29,11 @@ jobs:
       - name: Validate local Markdown links and skills
         run: python scripts/validate.py
       - name: Test adoption CLI
-        run: python -m unittest discover -s tests -v
+        # Four test files at a time, each in its own process. Its output is shown when it ends. xargs fails if one of them fails.
+        shell: bash
+        run: >-
+          ls tests/test_*.py | xargs -P 4 -n 1 bash -c
+          'output=$(python -m unittest -v "$1" 2>&1); code=$?; echo "$output"; echo "$1: exit code $code"; exit $code' _
 
   lint:
     runs-on: ubuntu-latest
