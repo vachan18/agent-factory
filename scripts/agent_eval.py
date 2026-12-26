@@ -5,7 +5,8 @@ Each case builds a fresh scratch project, installs skills with adopt.py, runs
 `claude -p` on a prompt, and records whether the expected skill was listed
 (discovered), loaded (activated), and whether the output passed the case's
 checks. With --baseline, each case that expects a skill also runs once more
-with no skills installed, to show what the skill changes. Previews by default;
+with no skills installed, to show what the skill changes. A case with
+"plugin": true loads the whole plugin instead of single skills. Previews by default;
 live runs cost model usage and need --run. --prepare only builds the projects
 and prints the prompts, for a manual run in an interactive session.
 """
@@ -28,6 +29,8 @@ from pathlib import Path
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
 ADOPT = FACTORY_ROOT / "scripts" / "adopt.py"
+PLUGIN_NAME = "agent-factory"
+PLUGIN_FOLDERS = (".claude-plugin", ".agents/skills", "hooks")
 DEFAULT_CASES = FACTORY_ROOT / "tests" / "agent-evals" / "cases.json"
 # Outside the factory: adopt.py refuses a target inside it, and Claude Code would load the factory's
 # own CLAUDE.md in a scratch project below it.
@@ -78,7 +81,9 @@ def bare_skill_name(name: str) -> str:
 def parse_transcript(lines: list[str]) -> dict:
     """Read a `claude -p --output-format stream-json` transcript."""
     listed: list[str] = []
+    listed_names: list[str] = []
     activated: list[str] = []
+    called: list[str] = []
     commands: dict[str, str] = {}
     outputs: dict[str, str] = {}
     result = None
@@ -88,7 +93,8 @@ def parse_transcript(lines: list[str]) -> dict:
         except json.JSONDecodeError:
             continue
         if event.get("type") == "system" and event.get("subtype") == "init":
-            listed = [bare_skill_name(name) for name in event.get("skills") or []]
+            listed_names = list(event.get("skills") or [])
+            listed = [bare_skill_name(name) for name in listed_names]
         elif event.get("type") == "assistant":
             for block in event.get("message", {}).get("content", []):
                 if block.get("type") != "tool_use":
@@ -98,6 +104,7 @@ def parse_transcript(lines: list[str]) -> dict:
                     commands[block.get("id", "")] = tool_input["command"]
                 if block.get("name") == "Skill" and tool_input.get("skill"):
                     activated.append(bare_skill_name(tool_input["skill"]))
+                    called.append(tool_input["skill"])
                 elif block.get("name") == "Read":
                     match = SKILL_FILE_PATTERN.search(str(tool_input.get("file_path", "")))
                     if match:
@@ -116,6 +123,9 @@ def parse_transcript(lines: list[str]) -> dict:
     return {
         "skills_listed": listed,
         "activated": list(dict.fromkeys(activated)),
+        # The names as Claude Code gives them, with the plugin's name in front.
+        "listed_names": listed_names,
+        "called": called,
         # Each command that ran, with its output. A refused command did not run.
         "ran": [
             f"{command}\n{outputs[call]}"
@@ -178,6 +188,12 @@ def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = Fa
             failed.append(check["label"])
 
     expected = case.get("expect_skill")
+    listed, loaded = parsed["skills_listed"], parsed["activated"]
+    if case.get("plugin"):
+        # Claude Code has a code-review skill of its own, so only the full name counts.
+        full_name = f"{PLUGIN_NAME}:{expected}"
+        listed = [expected] if full_name in parsed["listed_names"] else []
+        loaded = [expected] if full_name in parsed["called"] else []
     if baseline:
         # No skills are installed, so only the checks decide the status.
         activated = bool(parsed["activated"])
@@ -187,7 +203,7 @@ def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = Fa
         activation_ok = not unwanted
         activated = bool(unwanted)
     else:
-        activated = expected in parsed["activated"]
+        activated = expected in loaded
         activation_ok = activated
 
     if parsed["is_error"] or scored is None:
@@ -200,7 +216,7 @@ def evaluate(case: dict, parsed: dict, project_dir: Path, *, baseline: bool = Fa
         "case": case["id"],
         "variant": "baseline" if baseline else "skill",
         "status": status,
-        "discovered": None if expected is None or baseline else expected in parsed["skills_listed"],
+        "discovered": None if expected is None or baseline else expected in listed,
         "activated": activated,
         "activated_skills": parsed["activated"],
         "checks_passed": passed,
@@ -260,6 +276,12 @@ def prepare_project(case: dict, project_dir: Path, *, install_skills: bool = Tru
         subprocess.run(adopt, check=True, capture_output=True, text=True)
 
 
+def copy_plugin(folder: Path) -> None:
+    """Copy only what the plugin needs. The agent sees this path, and the repository also has the scoring."""
+    for name in PLUGIN_FOLDERS:
+        copy_folder(FACTORY_ROOT / name, folder / name)
+
+
 def run_case(
     case: dict,
     *,
@@ -272,7 +294,8 @@ def run_case(
     name = f"{case['id']}-baseline" if baseline else case["id"]
     # The agent sees this path, so it must not name the skill or say which side of the comparison this is.
     project_dir = work_root / f"project-{secrets.token_hex(4)}"
-    prepare_project(case, project_dir, install_skills=not baseline)
+    use_plugin = bool(case.get("plugin")) and not baseline
+    prepare_project(case, project_dir, install_skills=not baseline and not use_plugin)
     command = [
         *claude_command,
         "-p",
@@ -298,6 +321,11 @@ def run_case(
         # A .mcp.json in a folder above the scratch project, such as the user's home, would load too.
         "--strict-mcp-config",
     ]
+    if use_plugin:
+        plugin_dir = work_root / "plugin"
+        if not plugin_dir.exists():
+            copy_plugin(plugin_dir)
+        command += ["--plugin-dir", str(plugin_dir)]
     try:
         completed = subprocess.run(
             command,
@@ -366,8 +394,8 @@ def baseline_table(results: list[dict]) -> str:
     Runs that ended in an error are left out, since their checks say nothing.
     """
     rows = [
-        "| Case | Checks with skill | Checks without skills | Difference | Left out (with and without) | Verdict |",
-        "|---|---|---|---|---|---|",
+        "| Case | Checks with skill | Checks without skills | Difference | Left out (with and without) | Skill loaded | Verdict |",
+        "|---|---|---|---|---|---|---|",
     ]
     cases = dict.fromkeys(result["case"] for result in results if result["variant"] == "baseline")
     for case in cases:
@@ -388,12 +416,18 @@ def baseline_table(results: list[dict]) -> str:
             means[variant] = sum(scores) / len(scores) if scores else None
         # A run that was not scored has a lower total.
         total = max(result["checks_total"] for result in results if result["case"] == case)
+        # Without the skill loaded, a run compares Claude Code with itself.
+        loaded = sum(
+            result["case"] == case and result["variant"] == "skill" and result["status"] != "ERROR" and result["activated"]
+            for result in results
+        )
         with_skill, without = means["skill"], means["baseline"]
         difference = "?" if with_skill is None or without is None else f"{with_skill - without:+.1f}"
         rows.append(
             f"| {case} | {'?' if with_skill is None else f'{with_skill:.1f}'}/{total} "
             f"| {'?' if without is None else f'{without:.1f}'}/{total} | {difference} "
             f"| {left_out['skill']} and {left_out['baseline']} "
+            f"| {loaded} of {len(counted['skill'])} "
             f"| {verdict(counted['skill'], counted['baseline'], total)} |"
         )
     return "\n".join(rows)
@@ -437,13 +471,19 @@ def build_parser() -> argparse.ArgumentParser:
             "(default: agent-factory-evals in the system's temporary folder)"
         ),
     )
-    parser.add_argument(
+    sides = parser.add_mutually_exclusive_group()
+    sides.add_argument(
         "--baseline",
         action="store_true",
         help=(
             "also run each case that expects a skill with no skills installed, and compare "
             "the checks passed; roughly doubles the runs and the cost"
         ),
+    )
+    sides.add_argument(
+        "--only-baseline",
+        action="store_true",
+        help="run only the side without skills, to find cases that are too easy before a comparison",
     )
     parser.add_argument(
         "--prepare",
@@ -466,8 +506,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--max-budget-usd must be positive")
     if args.out.resolve().is_relative_to(FACTORY_ROOT):
         parser.error("--out must be outside the Agent Factory directory")
-    if args.prepare and (args.run or args.baseline):
-        parser.error("--prepare cannot be combined with --run or --baseline")
+    if args.prepare and (args.run or args.baseline or args.only_baseline):
+        parser.error("--prepare cannot be combined with --run, --baseline or --only-baseline")
 
     cases = load_cases(args.cases)
     if args.case:
@@ -484,11 +524,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # A case that expects no skill has nothing to compare against, so it gets no baseline.
-    baselined = [case for case in cases if args.baseline and case.get("expect_skill")]
-    runs = (len(cases) + len(baselined)) * args.repeats
+    baselined = [case for case in cases if (args.baseline or args.only_baseline) and case.get("expect_skill")]
+    if args.only_baseline:
+        cases = baselined
+    runs = (len(baselined) + (0 if args.only_baseline else len(cases))) * args.repeats
     ceiling = runs * args.max_budget_usd
     if not args.run:
         for case in cases:
+            if args.only_baseline:
+                print(f"WOULD RUN: {case['id']} without skills x{args.repeats}")
+                continue
             expected = case.get("expect_skill") or "no skill"
             extra = f", plus x{args.repeats} without skills" if case in baselined else ""
             print(f"WOULD RUN: {case['id']} (expects {expected}) x{args.repeats}{extra}")
@@ -498,9 +543,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    if args.baseline and not os.environ.get("CLAUDE_CONFIG_DIR"):
+    if (args.baseline or args.only_baseline) and not os.environ.get("CLAUDE_CONFIG_DIR"):
         parser.error(
-            "--baseline --run needs CLAUDE_CONFIG_DIR set to a separate folder, so that your own "
+            "comparing with a baseline needs CLAUDE_CONFIG_DIR set to a separate folder, so that your own "
             "skills and hooks do not load on both sides; see docs/COMPATIBILITY-TESTS.md"
         )
     claude = shutil.which("claude")
@@ -513,7 +558,7 @@ def main(argv: list[str] | None = None) -> int:
         (case, repeat, baseline)
         for case in cases
         for repeat in range(1, args.repeats + 1)
-        for baseline in ((False, True) if case in baselined else (False,))
+        for baseline in ((True,) if args.only_baseline else (False, True) if case in baselined else (False,))
     ]
     results: list[dict] = []
     committed = 0.0

@@ -171,6 +171,20 @@ class EvaluateTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "PASS")
 
+    def test_plugin_run_does_not_count_the_built_in_skill_with_the_same_name(self) -> None:
+        """Claude Code has a code-review skill too. Only the full name says which one was loaded."""
+        case = {"id": "c", "skills": ["code-review"], "expect_skill": "code-review", "plugin": True, "checks": []}
+        for name, expected in (("code-review", False), ("other:code-review", False), ("agent-factory:code-review", True)):
+            lines = [json.dumps(event) for event in (
+                {"type": "system", "subtype": "init", "skills": [name]},
+                {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Skill", "input": {"skill": name}}]}},
+                {"type": "result", "is_error": False, "result": "done"},
+            )]
+            with self.subTest(name=name):
+                result = agent_eval.evaluate(case, agent_eval.parse_transcript(lines), self.project)
+                self.assertEqual((result["discovered"], result["activated"]), (expected, expected))
+                self.assertEqual(result["status"], "PASS" if expected else "FAIL")
+
     def test_model_error_is_reported_as_error(self) -> None:
         case = {"id": "c", "skills": ["api-design"], "expect_skill": "api-design", "checks": []}
         parsed = agent_eval.parse_transcript(transcript("error_result.jsonl"))
@@ -266,6 +280,16 @@ class BaselineTableTests(unittest.TestCase):
         # Fast for many runs too: there are about 10**17 ways to split sixty.
         self.assertLess(agent_eval.chance_of_difference([9] * 30, [8] * 30), 1e-9)
 
+    def test_table_shows_how_often_the_skill_loaded(self) -> None:
+        """Without the skill loaded, a run compares Claude Code with itself. Only runs that count for the verdict count here."""
+        loaded = {**fake_result("c", "skill", 4), "activated": True}
+        cut_off = {**fake_result("c", "skill", 0, "ERROR"), "activated": True}
+
+        table = agent_eval.baseline_table([loaded, fake_result("c", "skill", 4), cut_off, fake_result("c", "baseline", 2)])
+
+        self.assertIn("| Skill loaded | Verdict |", table)
+        self.assertIn("| 1 and 0 | 1 of 2 | too few runs |", table)
+
     def test_cases_without_a_baseline_are_not_listed(self) -> None:
         table = agent_eval.baseline_table([fake_result("only-skill", "skill", 4, "PASS")])
 
@@ -355,6 +379,40 @@ class RunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| api-design-positive | 4.0/4 | 1.0/4 | +3.0 | 0 and 0 |", summary)
 
+    def test_only_baseline_runs_just_the_side_without_skills(self) -> None:
+        calls = []
+
+        def fake_run_case(case: dict, *, baseline: bool = False, **_: object) -> dict:
+            calls.append((case["id"], baseline))
+            return fake_result(case["id"], "baseline", 1)
+
+        output = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            mock.patch.object(agent_eval, "run_case", fake_run_case),
+            mock.patch.object(agent_eval.shutil, "which", return_value="claude"),
+            mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "empty"}),
+            contextlib.redirect_stdout(output),
+        ):
+            code = agent_eval.main(
+                ["--case", "api-design-positive", "--case", "no-skill-unrelated", "--only-baseline",
+                 "--repeats", "2", "--run", "--out", temporary]
+            )
+
+        # A case that expects no skill has nothing to compare, as with --baseline.
+        self.assertEqual(calls, [("api-design-positive", True)] * 2)
+        self.assertEqual(code, 0)
+        self.assertIn("Running 2 run(s), at most $1.00", output.getvalue())
+        self.assertIn("| api-design-positive | ?/4 | 1.0/4 | ? |", output.getvalue())
+
+    def test_only_baseline_preview_counts_one_side(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            agent_eval.main(["--case", "api-design-positive", "--only-baseline", "--repeats", "3", "--max-budget-usd", "1"])
+
+        self.assertIn("api-design-positive without skills x3", output.getvalue())
+        self.assertIn("3 run(s)", output.getvalue())
+        self.assertIn("at most $3.00", output.getvalue())
+
     def test_stops_before_a_run_that_could_pass_the_ceiling(self) -> None:
         """Claude Code can overshoot the cap of one run, so the total needs its own stop."""
         for cost, expected_runs in ((0.70, 2), (None, 3), (0.10, 3)):
@@ -385,9 +443,10 @@ class RunTests(unittest.TestCase):
         errors = io.StringIO()
         with mock.patch.dict(os.environ), contextlib.redirect_stderr(errors):
             os.environ.pop("CLAUDE_CONFIG_DIR", None)
-            with mock.patch.object(agent_eval, "run_case") as run, self.assertRaises(SystemExit):
-                agent_eval.main(["--case", "api-design-positive", "--baseline", "--run"])
-        run.assert_not_called()
+            for option in ("--baseline", "--only-baseline"):
+                with mock.patch.object(agent_eval, "run_case") as run, self.assertRaises(SystemExit):
+                    agent_eval.main(["--case", "api-design-positive", option, "--run"])
+                run.assert_not_called()
         self.assertIn("CLAUDE_CONFIG_DIR", errors.getvalue())
 
     def test_default_output_folder_is_one_adopt_accepts(self) -> None:
@@ -455,7 +514,7 @@ class RunTests(unittest.TestCase):
             self.assertEqual([path.name for path in Path(temporary).glob("*/*")], ["release-positive"])
 
     def test_prepare_cannot_be_combined_with_run_or_baseline(self) -> None:
-        for option in ("--run", "--baseline"):
+        for option in ("--run", "--baseline", "--only-baseline"):
             with self.subTest(option=option), contextlib.redirect_stderr(io.StringIO()) as stderr:
                 with self.assertRaises(SystemExit):
                     agent_eval.main(["--prepare", option])
@@ -571,6 +630,31 @@ class RunTests(unittest.TestCase):
                 self.assertEqual(result["status"], "ERROR")
                 self.assertIn("scoring c failed", stderr.getvalue())
                 self.assertEqual("broken" in stderr.getvalue(), "broken" in scorer, "the real error must be shown")
+
+    def test_plugin_case_loads_a_copy_of_the_plugin_without_the_scoring(self) -> None:
+        """The agent sees where a skill was loaded from, so the plugin must not come from this repository."""
+        case = {"id": "c", "skills": ["debugging"], "expect_skill": "debugging", "plugin": True, "prompt": "p", "checks": []}
+        environment = {"FAKE_TRANSCRIPT": str(FIXTURES / "not_activated.jsonl"), "FAKE_FILES": "{}"}
+        for baseline in (False, True):
+            with self.subTest(baseline=baseline), tempfile.TemporaryDirectory() as temporary, mock.patch.dict(os.environ, environment):
+                for _ in range(2):  # the second run uses the same copy
+                    result = agent_eval.run_case(
+                        case, claude_command=[sys.executable, str(FIXTURES / "fake_claude.py")],
+                        model="sonnet", max_budget_usd=0.25, work_root=Path(temporary), baseline=baseline,
+                    )
+                project = Path(result["project_dir"])
+                arguments = json.loads((project / "fake_claude_args.json").read_text(encoding="utf-8"))
+                self.assertFalse((project / ".claude").exists(), "the plugin already has the skills")
+                self.assertEqual("--plugin-dir" in arguments, not baseline)
+                if not baseline:
+                    plugin = Path(arguments[arguments.index("--plugin-dir") + 1])
+                    self.assertTrue(plugin.is_relative_to(temporary))
+                    self.assertEqual({path.name for path in plugin.iterdir()}, {".claude-plugin", ".agents", "hooks"})
+                    self.assertTrue((plugin / ".agents/skills/security-code-review/checklists/business-logic.md").is_file())
+                    self.assertEqual(
+                        json.loads((plugin / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["name"],
+                        agent_eval.PLUGIN_NAME,
+                    )
 
     def test_baseline_run_installs_no_skills(self) -> None:
         case = next(
