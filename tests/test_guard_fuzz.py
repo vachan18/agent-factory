@@ -334,6 +334,70 @@ class RealShellTests(unittest.TestCase):
         self.compare("cmd", lines, run, f"{Path(sys.executable).as_posix()} p.py")
 
 
+class HiddenCommandTests(unittest.TestCase):
+    """What a real shell runs in random text, the guard must see too. The only command there is "q", which prints a word."""
+
+    PIECES = [*"xx  \n;;&|()<>{}#\"\"''\\-:%/", "; q ;", "; q ;", "\nq\n", " | q ", "p ", "p "]
+    BASH = [*PIECES, "$IFS#", "\r#", " #}", "\"${x#'\"'", "\"${x:-\"'\"", "<<x\n$(", "((1<<2))", "\n2\n", "$(", "`", "$'", "${x#", "${x:-", "${x/", "$IFS", "$((", "((", "<<x", "<<'x'", "\nx\n", "<<<", "\\\n", "\r"]
+    POWERSHELL = [*PIECES, "$(", "`", "$x", "${x}", "<#", "#>", "--% ", "@'\n", "@' \n", "\n'@", '@"\n', '\n"@', "\u2019", "\u201c", ","]
+
+    def setUp(self) -> None:
+        self.rng = random.Random(SEED)
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+
+    def texts(self, pieces: list[str]) -> list[str]:
+        # Most random text is an error. These start with a command, and hold one that could be hidden.
+        return ["p " + "".join(self.rng.choices(pieces, k=self.rng.randint(1, 5))) + "; q ;" + "".join(self.rng.choices(pieces, k=self.rng.randint(0, 5))) for _ in range(ROUNDS * 4)]
+
+    def check(self, shell: str, texts: list[str], ran: list[bool]) -> None:
+        self.assertEqual(len(ran), len(texts))
+        self.assertGreater(sum(ran), ROUNDS // 4)
+        missed = []
+        for text, runs in zip(texts, ran):
+            try:
+                seen = any("q" in guard.without_prefixes(guard.split_redirects(words)[0])[:1] for reading in guard.readings(text, shell) for words in guard.without_heredoc_text(guard.plain_commands(reading, shell)))
+            except guard.Unreadable:
+                continue
+            if runs and not seen:
+                missed.append(text)
+        self.assertEqual(missed, [], f"seed {SEED}, {shell}")
+
+    def test_bash(self) -> None:
+        bash = find_bash()
+        if not bash:
+            self.skipTest("needs bash")
+        texts = self.texts(self.BASH)
+        (self.folder / "texts").write_bytes(b"".join(text.encode() + b"\0" for text in texts))
+        # No program can be found, so the text can only run what bash has built in. It gets no input.
+        (self.folder / "run.sh").write_text(
+            "PATH=/nowhere; p() { :; }; q() { echo RAN >&9; }\n"
+            "while IFS= read -r -d '' text <&8; do echo TEXT >&9; (eval \"$text\") </dev/null >/dev/null 2>&1; wait; done 8<texts 9>out\n", encoding="utf-8", newline="\n",
+        )  # fmt: skip
+        subprocess.run([bash, "--noprofile", "--norc", "run.sh"], cwd=self.folder, capture_output=True, timeout=120, check=False)
+        parts = (self.folder / "out").read_text(encoding="utf-8").split("TEXT\n")[1:]
+        self.check("bash", texts, ["RAN" in part for part in parts])
+
+    def test_powershell(self) -> None:
+        shells = [path for name in ("powershell", "pwsh") if (path := shutil.which(name))]
+        if not shells:
+            self.skipTest("needs PowerShell")
+        texts = self.texts(self.POWERSHELL)
+        (self.folder / "texts.json").write_text(json.dumps(texts), encoding="utf-8")
+        # It only reads the text, and runs nothing. A text with an error would not run at all.
+        (self.folder / "read.ps1").write_text(
+            "foreach ($text in (Get-Content texts.json -Raw | ConvertFrom-Json)) { $e = $null\n"
+            "$tree = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$e)\n"
+            "$found = $tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'q' }, $true)\n"
+            "if (!$e -and @($found).Count) { 'RAN' } else { 'NO' } }\n", encoding="utf-8",
+        )  # fmt: skip
+        for shell in shells:
+            with self.subTest(shell=shell):
+                result = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "read.ps1"], cwd=self.folder, capture_output=True, encoding="utf-8", timeout=120, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.check("powershell", texts, [line == "RAN" for line in result.stdout.split()])
+
+
 def find_bash() -> str | None:
     """On Windows it is Git's: the bash in System32 is WSL, which has other paths."""
     if not ON_WINDOWS:

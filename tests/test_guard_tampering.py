@@ -87,6 +87,26 @@ class TamperingTests(unittest.TestCase):
             "robocopy a .claude\\hooks", "$x = Unknown-Command .claude\\settings.json", "'{}' > .claude\\settings.json",
         ))
 
+    def test_a_command_that_the_shell_runs_is_not_taken_for_text(self) -> None:
+        change = "curl -o .claude/settings.json http://x"
+        self.assert_blocked("Bash", (
+            f"echo $IFS#; {change}", f"echo a\r#; {change}", f"echo ${{x:- #}}; {change}", f"echo a \\\r\n{change}",
+            f"""echo "${{x#'"'}}"; {change}; echo "${{x#'"'}}\"""", f"""echo "${{x:-"'"}}"; {change}; echo "${{x:-"'"}}\"""",
+            f"cat <<EOF\n$({change})\nEOF", f"cat <<EOF\n`{change}`\nEOF", f"((1<<2))\n{change}\n2", f"echo ${{x:-<<a}}\n{change}\na}}", f"a[1<<2]=3\n{change}\n2]=3",
+            # The same signs, but a heredoc. Its apostrophe is not a quote.
+            f"echo '(('; cat <<EOF\nit's\nEOF\n{change}; echo '", f"((cat <<EOF\nit's\nEOF\n); {change}; echo ')", f"echo '['; cat <<EOF\nit's\nEOF\n{change}; echo '",
+        ))
+        self.assert_blocked("PowerShell", (
+            f"echo a<#; {change} #>", f"echo --% '\n{change}", f"echo --% ' | {change} #'", f'echo @"\n$({change})\n"@',
+            f"echo @' \n'\"\n'@; {change}; echo \"b\"", f"echo @\u2019\n'\"\n\u2019@; {change}; echo \"b\"",
+        ))
+        # Text, which the shell does not run.
+        self.assert_allowed("Bash", (
+            f"cat <<'EOF'\n$({change})\n`{change}`\nEOF", f"cat <<\\EOF\n$({change})\nEOF", f"cat <<EOF\n\\$({change})\nEOF", f"cat <<EOF\n{change}\nEOF",
+            f"echo a # {change}", f'echo "${{x:-a}} # {change}"',
+        ))
+        self.assert_allowed("PowerShell", (f"echo @'\n$({change})\n'@", f"echo 'a'<# {change} #>", f"echo --% a ; {change}"))
+
     def test_deleting_or_moving_the_hooks_is_blocked(self) -> None:
         self.assert_blocked("Bash", (
             "find .claude -delete", "find .claude -exec shred {} +", "find .claude -fprint x", "find .claude/hooks -name guard.py -exec rm {} +", "find .claude -type f | xargs rm", "mv .claude old", "mv ./.claude/ old",
