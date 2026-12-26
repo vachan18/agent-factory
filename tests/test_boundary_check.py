@@ -216,9 +216,14 @@ class BoundaryCheckTests(unittest.TestCase):
     def test_a_file_that_disappears_does_not_stop_the_removal(self) -> None:
         """Git's maintenance runs in the background, and deletes its lock file while the folder is removed."""
         root = self.scratch / "place"
-        (root / "objects").mkdir(parents=True)
-        listed = [(folder, folders, [*files, "maintenance.lock"]) for folder, folders, files in os.walk(root)]
-        with unittest.mock.patch.object(boundary_check.os, "walk", return_value=listed):
+        root.mkdir()
+        (root / "maintenance.lock").touch()
+
+        def gone(path: Path, _: int) -> None:
+            path.unlink()
+            raise FileNotFoundError(path)
+
+        with unittest.mock.patch.object(Path, "chmod", gone):
             boundary_check.remove(root)
         self.assertFalse(root.exists())
 
