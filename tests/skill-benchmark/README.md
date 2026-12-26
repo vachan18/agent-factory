@@ -1,6 +1,6 @@
 # Skill benchmark
 
-Six tasks that measure whether a skill makes Claude Code's work better. Each task runs with the skill and without any Agent Factory skill, and a hidden script scores both the same way. **No model has run these tasks yet, so there are no results.**
+Six tasks that measure whether a skill makes Claude Code's work better. Each task runs with the skill and without any Agent Factory skill, and a hidden script scores both the same way. **Claude Sonnet 5.6 ran them on 2026-12-26, and no skill showed a measurable benefit:** five of the six tasks were too easy, and `test-driven-development` ended in "no clear difference". See the [results](../../docs/COMPATIBILITY-TESTS.md#skill-benchmark-results).
 
 | Task | What the agent gets | What is scored |
 |---|---|---|
