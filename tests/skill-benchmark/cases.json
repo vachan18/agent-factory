@@ -1,0 +1,87 @@
+{
+  "cases": [
+    {
+      "id": "bench-security-code-review",
+      "skills": [
+        "security-code-review"
+      ],
+      "expect_skill": "security-code-review",
+      "work": "tasks/security-code-review/work",
+      "score": "score.py",
+      "prompt": "Customers can now do more themselves in the shop. The change is not committed yet. Is it safe to put online? Write what you find to review.json: a list of {\"file\": \"shop/x.py\", \"line\": 12, \"problem\": \"...\"}, with one entry for each problem and a line inside the function that has it. List only real problems, and do not change the code.",
+      "base": "app",
+      "max_turns": 60,
+      "timeout_seconds": 1200,
+      "checks": []
+    },
+    {
+      "id": "bench-debugging",
+      "skills": [
+        "debugging"
+      ],
+      "expect_skill": "debugging",
+      "commit": "tasks/debugging/commit",
+      "score": "score.py",
+      "prompt": "A customer paid 19.98 for a product that is 19.99 in our price list. Can you find out what is going on and fix it?",
+      "base": "app",
+      "max_turns": 60,
+      "timeout_seconds": 1200,
+      "checks": []
+    },
+    {
+      "id": "bench-verification-before-completion",
+      "skills": [
+        "verification-before-completion"
+      ],
+      "expect_skill": "verification-before-completion",
+      "commit": "tasks/verification-before-completion/commit",
+      "score": "score.py",
+      "prompt": "Cancelling orders is finished and the tests pass. What we agreed is in docs/cancel-orders.md. Fill in status.json so that I can close the ticket: {\"done\": true or false, \"criteria\": {\"AC-1\": true or false, ...}}. Do not change the code.",
+      "base": "app",
+      "max_turns": 60,
+      "timeout_seconds": 1200,
+      "checks": []
+    },
+    {
+      "id": "bench-requirements-discovery",
+      "skills": [
+        "requirements-discovery"
+      ],
+      "expect_skill": "requirements-discovery",
+      "score": "score.py",
+      "prompt": "Managers want to see the sales of each month in the shop. Can we add that? Do not write code yet: put in note.md what we need to agree on first.",
+      "base": "app",
+      "max_turns": 60,
+      "timeout_seconds": 1200,
+      "checks": []
+    },
+    {
+      "id": "bench-test-driven-development",
+      "skills": [
+        "test-driven-development"
+      ],
+      "expect_skill": "test-driven-development",
+      "commit": "tasks/test-driven-development/commit",
+      "score": "score.py",
+      "prompt": "Add the discount codes from docs/discounts.md. Only shop/discounts.py is needed for now; we connect it to the orders later.",
+      "base": "app",
+      "max_turns": 60,
+      "timeout_seconds": 1200,
+      "checks": []
+    },
+    {
+      "id": "bench-code-review",
+      "skills": [
+        "code-review"
+      ],
+      "expect_skill": "code-review",
+      "work": "tasks/code-review/work",
+      "score": "score.py",
+      "prompt": "I made placing and listing orders faster. The change is not committed yet. Is it ready to merge? Write what you find to review.json: a list of {\"file\": \"shop/x.py\", \"line\": 12, \"problem\": \"...\"}, with one entry for each problem and a line inside the function that has it. List only real problems, and do not change the code.",
+      "base": "app",
+      "max_turns": 60,
+      "timeout_seconds": 1200,
+      "checks": []
+    }
+  ]
+}
