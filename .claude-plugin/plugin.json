@@ -1,6 +1,6 @@
 {
   "name": "agent-factory",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "AI-SDLC skills for Claude Code: requirements, specification, planning, test-driven and subagent-driven development, context and harness engineering, testing and evaluation, threat modeling, security scans, security code review, penetration testing, agent security testing, API, database and UI design, debugging, verification, code review, git worktrees, pull requests and releases.",
   "author": {
     "name": "Vachan U S"
