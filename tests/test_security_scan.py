@@ -253,6 +253,34 @@ class RunnerTests(ScanTest):
         self.base = self.git("rev-parse", "HEAD")
         self.assertEqual(self.against_base(), 0)
 
+    def test_the_report_is_not_written_through_a_link(self) -> None:
+        for name in (".gitignore", "report.json", "report.md"):
+            with self.subTest(name):
+                outside = self.root / f"outside-{name}"
+                outside.write_text("mine\n")
+                self.report.mkdir(exist_ok=True)
+                try:
+                    (self.report / name).symlink_to(outside)
+                except OSError:
+                    self.skipTest("links need a permission on this computer")
+                self.assertEqual(self.scan(), 2)
+                self.assertIn("is a link", self.printed.getvalue())
+                self.assertEqual(outside.read_text(), "mine\n")
+                (self.report / name).unlink()
+
+    def test_the_report_folder_is_not_a_link(self) -> None:
+        outside = self.root / "outside"
+        outside.mkdir()
+        try:
+            self.report.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest("links need a permission on this computer")
+        self.assertEqual(self.scan(), 2)
+        self.assertEqual(list(outside.iterdir()), [])
+        outside.rmdir()  # now the link leads nowhere
+        self.assertEqual(self.scan(), 2)
+        self.assertIn("is a link", self.printed.getvalue())
+
     def test_a_folder_that_is_not_a_repository_cannot_be_tested(self) -> None:
         self.project = self.root / "plain"
         self.project.mkdir()

@@ -62,6 +62,19 @@ class CoverageTests(test_security_scan.ScanTest):
     def test_with_no_record_everything_is_to_be_read(self) -> None:
         self.assertEqual(self.status(), {NEVER: ["app.py", "auth.py", "routes/ (2 files)"]})
 
+    def test_the_record_is_not_written_through_a_link(self) -> None:
+        outside = self.root / "outside"
+        outside.write_text("mine\n")
+        self.record_file.parent.mkdir()
+        try:
+            (self.record_file.parent / ".gitignore").symlink_to(outside)
+        except OSError:
+            self.skipTest("links need a permission on this computer")
+        self.assertEqual(self.record("auth.py"), 2)
+        self.assertIn("is a link", self.said.getvalue())
+        self.assertEqual(outside.read_text(), "mine\n")
+        self.assertFalse(self.record_file.exists())
+
     def test_only_what_changed_is_to_be_read_again(self) -> None:
         self.assertEqual(self.record("routes/", "app.py", "auth.py"), 0)
         self.assertEqual(self.status(), {SAME: ["app.py", "auth.py", "routes/ (2 files)"]})

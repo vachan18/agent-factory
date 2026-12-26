@@ -862,6 +862,22 @@ class ShellSyntaxTests(unittest.TestCase):
         self.assert_blocked("PowerShell", ("echo (rm -r x)", "echo x | % { rm -r x }"), "destructive")
         self.assert_blocked("Bash", ("grep KEY .env", "echo 'rm -rf' && cat .env"), "secret")
 
+    def test_text_that_the_guard_reads_in_another_way_than_the_shell_is_blocked(self) -> None:
+        # The shell runs the second command. The guard takes it for a comment, or for text in quotes.
+        self.assert_blocked("Bash", (
+            "echo $IFS#; rm -rf src",
+            "echo \"${x#'\"'}\"; rm -rf src; echo \"${x#'\"'}\"",
+            "echo a\r#; rm -rf src",
+            "echo $IFS#; git push --force",
+        ), "destructive")
+        self.assert_blocked("Bash", ("echo $IFS#; git commit --no-verify",), "git hooks")
+        self.assert_blocked("PowerShell", (
+            "echo a<#; rm -r src #>",
+            "echo --% ' | rm -r src #'",
+            'echo @\' \n\'"\n\'@; rm -r src; echo "b"',
+            "echo @\" \n\"'\n\"@; rm -r src; echo 'b'",
+        ), "destructive")
+
     def test_known_limits_are_still_as_documented(self) -> None:
         # "Limits" in examples/hooks/README.md lists these. If one is blocked now, update the README too.
         self.assert_allowed("Bash", (
