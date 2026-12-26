@@ -59,12 +59,12 @@ Not changed: the skill's name and purpose, the routing table, the guide's skill 
 
 ### Task 2: Batch 1, 10 runs (criteria 2 and 3)
 
-- [ ] **You:** keep extra usage off, and log in to a separate folder:
+- [x] **You:** keep extra usage off, and log in to a separate folder:
   ```powershell
   $env:CLAUDE_CONFIG_DIR = "$env:LOCALAPPDATA\agent-factory-bench\config"
   claude auth login
   ```
-- [ ] Check with `claude auth status` that it is a subscription login. Ask you to start. Then run in the worktree:
+- [x] Check with `claude auth status` that it is a subscription login. Ask you to start. Then run in the worktree:
   ```powershell
   Get-ChildItem Env: | Where-Object Name -match '^(CLAUDE|ANTHROPIC)' | Remove-Item
   $env:CLAUDE_CONFIG_DIR = "$env:LOCALAPPDATA\agent-factory-bench\config"
@@ -72,9 +72,9 @@ Not changed: the skill's name and purpose, the routing table, the guide's skill 
   python scripts/agent_eval.py --cases tests/skill-benchmark/cases.json --case bench-test-driven-development --model claude-sonnet-5-6 --baseline --repeats 5 --max-budget-usd 1 --out "$env:LOCALAPPDATA\agent-factory-bench\runs" --run
   ```
   Exit code 1 only means that a run with the skill missed a point.
-- [ ] Check all ten transcripts: version 2.1.358, model `claude-sonnet-5-6`, no personal skills or plugins, no `ERROR`. Repeat only runs that failed because of a usage limit, login or network, and only within the 15 runs.
-- [ ] Read the five transcripts with the skill for condition 3. For each run, note the number of test runs, turns, output tokens and cost.
-- [ ] Check the four conditions, log the result, and tell you.
+- [x] Check all ten transcripts: version 2.1.358, model `claude-sonnet-5-6`, no personal skills or plugins, no `ERROR`. Repeat only runs that failed because of a usage limit, login or network, and only within the 15 runs.
+- [x] Read the five transcripts with the skill for condition 3. For each run, note the number of test runs, turns, output tokens and cost.
+- [x] Check the four conditions, log the result, and tell you.
 
 ### Task 3: Batch 2, 5 runs, only if a condition failed
 
@@ -168,10 +168,12 @@ Report once, at the end, in a few lines: the behaviors and their tests, that the
 | Date | Task | State | Evidence | Notes |
 |---|---|---|---|---|
 | 2026-12-26 | 1 | Done | Validation passes, 67 tests pass | The text went from 1,118 to 660 words, and from 6,182 to 3,659 bytes |
+| 2026-12-26 | 2 | Done, conditions 1, 2 and 3 failed | 10 of 10 runs usable at `207968f`, Claude Code 2.1.358, `claude-sonnet-5-6`. With the skill 15, 15, 5, 15, 5 for $0.62; without 5, 5, 5, 5, 5 for $0.50. Verdict: no clear difference | The runner counts the skill as loaded in 1 of 5. In one more run Claude read the file with `cat`, which the runner does not count. Both of these runs wrote failing tests first and got 15/15, for $0.12 and $0.18. The other three did not read it: one wrote tests after the code, two wrote none |
 
 ## 7. Open questions and deviations
 
 | Question or deviation | Decision | By | Date |
 |---|---|---|---|
 | Does grouping lose quality on larger tasks? This benchmark has one small function and cannot show it | Say so in the results | This plan | 2026-12-26 |
-| | | | |
+| The side without the skill fell from 15, 15, 15, 5, 15 to five times 5, with the same prompt, files, model name and Claude Code version. The cause is unknown | The $1.13 from the first runs may no longer be a fair comparison. Ask the owner for a control with the old text | Open | 2026-12-26 |
+| The runs were started in five parallel groups | Same runs and limits, as in the first benchmark | Claude Code | 2026-12-26 |
