@@ -1,6 +1,6 @@
 # Implementation plan: make the test-driven-development skill shorter and cheaper
 
-> Source: [issue #158](https://github.com/vachan18/agent-factory/issues/158). Owner: Vachan. Status: In progress
+> Source: [issue #158](https://github.com/vachan18/agent-factory/issues/158). Owner: Vachan. Status: Decided, keep. Pull request and clean-up open
 > Branch: `feat/shorter-tdd-skill`, from an updated `main`, in the worktree `%LOCALAPPDATA%\agent-factory-bench\repo`
 > Uses your Claude subscription, at most 15 runs. No API key, no extra usage
 
@@ -170,6 +170,8 @@ Report once, at the end, in a few lines: the behaviors and their tests, that the
 | 2026-12-26 | 1 | Done | Validation passes, 67 tests pass | The text went from 1,118 to 660 words, and from 6,182 to 3,659 bytes |
 | 2026-12-26 | 2 | Done, conditions 1, 2 and 3 failed | 10 of 10 runs usable at `207968f`, Claude Code 2.1.358, `claude-sonnet-5-6`. With the skill 15, 15, 5, 15, 5 for $0.62; without 5, 5, 5, 5, 5 for $0.50. Verdict: no clear difference | The runner counts the skill as loaded in 1 of 5. In one more run Claude read the file with `cat`, which the runner does not count. Both of these runs wrote failing tests first and got 15/15, for $0.12 and $0.18. The other three did not read it: one wrote tests after the code, two wrote none |
 | 2026-12-26 | Control (not in the plan) | 4 of 5 runs finished | The old text at `e726898`, same setup, same day: 5, 15, 5, 5 points for $0.47. The skill loaded in 1 of 4, and no other run read the file. That run wrote failing tests first, got 15/15 and cost $0.17 | The fifth run was cut off when the session ended. It was not repeated: with it, at most 2 of 5 could load, and the limit set before the control was 4 |
+| 2026-12-26 | 3 | Skipped | | No clear cause in the text: the old text loads as rarely. No second batch was run |
+| 2026-12-26 | 4 | Decision: keep | The old `SKILL.md` is restored and is the same as on `main`. Results in `docs/COMPATIBILITY-TESTS.md` | The shorter text stays in section 5 and in `207968f` |
 
 ## 7. Open questions and deviations
 
@@ -178,3 +180,4 @@ Report once, at the end, in a few lines: the behaviors and their tests, that the
 | Does grouping lose quality on larger tasks? This benchmark has one small function and cannot show it | Say so in the results | This plan | 2026-12-26 |
 | The side without the skill fell from 15, 15, 15, 5, 15 to five times 5, with the same prompt, files, model name and Claude Code version. The cause is unknown | The $1.13 from the first runs may no longer be a fair comparison. Run the old text five times as a control | Vachan | 2026-12-26 |
 | The runs were started in five parallel groups | Same runs and limits, as in the first benchmark | Claude Code | 2026-12-26 |
+| Keep the old text, or adopt the shorter one although it failed the rule? | Keep the old text | Vachan | 2026-12-26 |
