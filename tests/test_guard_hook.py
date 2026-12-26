@@ -602,6 +602,82 @@ class ShellSyntaxTests(unittest.TestCase):
         ), "destructive")
         self.assert_blocked("PowerShell", ("gc .`env", "gc '.env'", "gc ('.e' + 'nv'), .en''v"), "secret")
 
+    def test_deleting_a_listed_folder_tree_is_blocked(self) -> None:
+        self.assert_blocked("PowerShell", (
+            "Get-ChildItem x -Recurse -File | Remove-Item -Force",
+            "Get-ChildItem x -Recurse | Remove-Item -Force",
+            "gci x -r -File | ri -Force",
+            "gci x -s -File | ri -Force",
+            "gci x -Depth 5 -File | ri -Force",
+            "gci x -Recurse:$true | ri",
+            "ls x -rec -File | % { ri $_.FullName -Force }",
+            "ls x -r | ri",
+            "gci x -Recurse | ? { $_.Name -like '*.log' } | ri",
+            "gci x -Recurse | ? { $_.Length -gt 0; } | ri",
+            "gci x -Recurse | Where-Object {\n $_.Length -gt 0\n} | Remove-Item",
+            "gci x -Recurse | sort Length | select -First 5 | ri",
+            "gci x -Recurse | ForEach-Object {\n  Remove-Item $_.FullName\n}",
+            "gci x -Recurse | % { $n = $_; ri $n }",
+            "gci x -Recurse | % { if ($_.Length) { ri $_ } }",
+            "gci x -Recurse |\n  ri",
+            "gci x -Recurse |\r\n  ri",
+            "gci x -Recurse `\n  | ri",
+            "gci x -Recurse |\n# the old files\nri",
+            "gci 'a;b' -Recurse | ri",
+            "gci 'R&D' -Recurse -File | Remove-Item",
+            "(gci x -Recurse) | ri",
+            "(gci x -Recurse).FullName | ri",
+            "$(gci x -Recurse) | ri",
+            "@(gci x -Recurse) | ri",
+            "(gci x -Recurse | sort Length) | ri",
+            "(gci x -Recurse | ? { $_.Length }) | ri",
+            "$(gci x -Recurse | sort Length) | ri",
+            "(gci x -Recurse) + (gci y) | ri",
+            "(gci x -Recurse).Where({ $_.Length }) | ri",
+            "'a','b' | % { gci $_ -Recurse -File } | ri",
+            "$deleted = gci x -Recurse | ri",
+            "if ($true) { gci x -Recurse | ri }",
+            "gci x -Recurse 2>&1 | ri",
+            "gci x -Recurse | & Remove-Item",
+            "gci x -Recurse | Microsoft.PowerShell.Management\\Remove-Item",
+            "gci x \u2013Recurse | ri",
+            "gci x '-Recurse' | ri",
+            "G`ci x -Recurse | R`i",
+            "iex 'gci x -Recurse | ri'",
+            f"powershell -enc {encoded('gci x -Recurse | ri')}",
+        ), "destructive")
+        self.assert_blocked("Bash", (
+            'powershell -Command "gci x -Recurse -File | Remove-Item"',
+            "powershell -Command 'gci \"a;b\" -Recurse | ri'",
+            f"pwsh -enc {encoded('gci x -Recurse | ri')}",
+        ), "destructive")
+        self.assert_blocked("run_in_terminal", ("gci x -Recurse | ri",), "destructive")
+
+    def test_listing_or_deleting_single_files_is_allowed(self) -> None:
+        self.assert_allowed("PowerShell", (
+            "gci *.log | Remove-Item",
+            "gci *.log -ErrorAction Stop | ri",
+            "gci x -Directory | ri",
+            "gci x -System | ri",
+            "gci x -Recurse | Measure-Object",
+            "gci x -Recurse; Remove-Item a.txt",
+            "gci x -Recurse\nRemove-Item a.txt",
+            "gci x -Recurse || ri a.txt",
+            "gci x -Recurse | % { $_.Name }; ri a.txt",
+            "gci x -Recurse | % { $_.Name }\nRemove-Item a.txt",
+            "gci x -Recurse | Select-String 'Remove-Item'",
+            "gci x -Recurse | Select-String '(ri|rm)'",
+            "if (gci x -Recurse) { ri a.txt }",
+            "if (gci x -Recurse | sort Length) { ri a.txt }",
+            "(gci x -Recurse | sort Length); ri a.txt",
+            "gci x -Directory | ? { !(gci $_ -Recurse -File) } | ri",  # only empty folders
+            "git commit -m 'Block gci x -Recurse | ri'",
+            "gh pr create --body 'gci x -Recurse | ri'",
+        ))
+        # In bash, ls -r sorts in reverse. This keeps the newest logs.
+        for tool in ("Bash", "run_in_terminal"):
+            self.assert_allowed(tool, ("ls -r *.log | tail -n +6 | xargs rm",))
+
     def test_cmd_quotes_and_escapes_are_removed(self) -> None:
         # No agent names a tool "cmd", so this is what a tool the guard does not know gets.
         self.assert_blocked("shell", ("r^d /s /q x", "rd ^/s x", 'rd "a & b" /s', "rd ^\n/s x", "rd;/s;x", "rd,/s,x"), "destructive")
@@ -802,11 +878,20 @@ class ShellSyntaxTests(unittest.TestCase):
             "git stash drop",
             "helm uninstall web",
         ))
+        self.assert_allowed("PowerShell", (
+            "[IO.Directory]::Delete('x', $true)",
+            "gci x -Recurse | % { $_.Delete() }",
+            "$f = gci x -Recurse; $f | ri",
+            "foreach ($f in gci x -Recurse) { ri $f }",
+            "(gci x -Recurse).ForEach({ ri $_ })",
+            "gci x -Recurse\n  | ri",
+        ))
 
     def test_parsing_is_fast_for_every_shell(self) -> None:
         for shell in guard.SHELLS:
             for text in ("a ", "'", '"', "\\", "`", "^", "$(", "${IFS", "<<a ", "<<a\n", "(", ")", "bash -c ", "eval ", "cmd /c ", "@'\n", "<#", "#",
-                         "$'", "\"$(", "a/../", "../", "git commit -m ", "powershell -e ", "> ", "'a' ", ";", "$'\\x", "\u2013", "() ", "a{} "):
+                         "$'", "\"$(", "a/../", "../", "git commit -m ", "powershell -e ", "> ", "'a' ", ";", "$'\\x", "\u2013", "() ", "a{} ",
+                         "gci -r|", "gci x -r | % { ", "(gci -r)|", "$(gci -r|"):
                 with self.subTest(shell=shell, text=text):
                     assert_fast(self, lambda size: guard.check_command(text * (size // len(text)), (shell,), str(ROOT)), 20000)
 
