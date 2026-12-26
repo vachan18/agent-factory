@@ -715,6 +715,7 @@ Do the skills help on the six harder tasks of the [skill benchmark](../tests/ski
 - **In four of the six tasks the skill was installed but not loaded.** Those four pairs compare Claude Code with itself. In the [manual skill-selection test](#manual-skill-selection-results) with the plugin, three of those four were loaded, with other and more direct prompts. `security-code-review` is not part of that test.
 - **Costs are Claude Code's estimates.** The runs used a Claude Pro login, so they used the plan's limits.
 - **Not shown:** small differences, which five runs cannot show; other models; larger projects; and the other 20 skills.
+- **Follow-up:** [#158](https://github.com/vachan18/agent-factory/issues/158) decides what happens with `test-driven-development`, and [#159](https://github.com/vachan18/agent-factory/issues/159) asks for harder tasks for the other five.
 
 ## Revalidation triggers
 
