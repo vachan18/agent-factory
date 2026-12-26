@@ -51,18 +51,18 @@ The guard's README says "Keep secret files in `.gitignore`", but the guard block
 
 ### Task 1: the fix, test first (criteria 1, 2 and 3)
 
-- [ ] `git checkout main`, `git pull --ff-only`, create the branch, copy this plan. Leave the untracked `agent-factory-launch.mp4` alone
-- [ ] Add `test_ignoring_a_secret_file_is_allowed`, for the tools `Bash`, `PowerShell` and `run_in_terminal` (unknown, so read as all three shells):
+- [x] `git checkout main`, `git pull --ff-only`, create the branch, copy this plan. Leave the untracked `agent-factory-launch.mp4` alone
+- [x] Add `test_ignoring_a_secret_file_is_allowed`, for the tools `Bash`, `PowerShell` and `run_in_terminal` (unknown, so read as all three shells):
   - `echo .env >> .gitignore`, with `'` and with `"`; `echo .env>>.gitignore`; `echo '*.pem' >> .gitignore`
   - `git check-ignore .env`; with `-v`; with `-q`; `git check-ignore -v -n .env config/.env.local`
-- [ ] Add `test_ignoring_a_secret_file_does_not_allow_more`, for the same tools:
+- [x] Add `test_ignoring_a_secret_file_does_not_allow_more`, for the same tools:
   - After `git check-ignore .env`: `| xargs cat`, `; cat .env`, `&& cat .env`, `& cat .env`, and `cat .env` on the next line
   - `cat .env >> .gitignore`, `echo x >> .env`, `echo $(cat .env) >> .gitignore`, the same with backticks, `echo .env > .gitignore`, `echo '!.env' >> .gitignore`, `echo .env >> .gitignore` with `cat .env` on the next line
   - `git -c core.excludesFile=.env check-ignore -v x`
   - **`PowerShell` and `run_in_terminal` only:** `git check-ignore a\⏎cat .env`, also with `\r\n`. Add a comment that PowerShell runs the second line
   - With `guard.link_target` patched so that `.gitignore` leads to `/x/.env`: `echo foo >> .gitignore`
-- [ ] Run `python -m unittest tests.test_guard_secrets`. Expect the first test to **fail** and the second to pass
-- [ ] Change `guard.py`. After `ENV_CODE`:
+- [x] Run `python -m unittest tests.test_guard_secrets`. Expect the first test to **fail** and the second to pass
+- [x] Change `guard.py`. After `ENV_CODE`:
 
 ```python
 # Whole commands that keep a secret file out of git and never open it. Only spaces: a new line starts another command.
@@ -77,24 +77,24 @@ As the first lines of `check_text()`:
         return None
 ```
 
-- [ ] Add `"git check-ignore" + " -q" * n + "!"` as a speed check. The existing test only repeats a text, so call `assert_fast` for it separately
-- [ ] Run the same tests. Expect **pass**
-- [ ] Try the issue's placement (after the lines are joined) for a moment: the `\` test must **fail**. Then put it back
-- [ ] Commit: "Let the example guard hook allow ignoring a secret file"
+- [x] Add `"git check-ignore" + " -q" * n + "!"` as a speed check. The existing test only repeats a text, so call `assert_fast` for it separately
+- [x] Run the same tests. Expect **pass**
+- [x] Try the issue's placement (after the lines are joined) for a moment: the `\` test must **fail**. Then put it back
+- [x] Commit: "Let the example guard hook allow ignoring a secret file"
 
 ### Task 2: documentation (criteria 4 and 5)
 
-- [ ] README table, "Keep secrets out of the agent's context": name the two allowed commands, and that they must be the whole command
-- [ ] README Limits, at "Keep secret files in `.gitignore`": the agent can do it with `echo .env >> .gitignore` and check it with `git check-ignore .env`; in Windows PowerShell 5.1, always check
-- [ ] CHANGELOG: one entry under Unreleased, Fixed. Say to copy `guard.py` again if you use the hook
-- [ ] Run `python scripts/validate.py`. Expect pass
-- [ ] Commit: "Document how the agent can ignore a secret file"
+- [x] README table, "Keep secrets out of the agent's context": name the two allowed commands, and that they must be the whole command
+- [x] README Limits, at "Keep secret files in `.gitignore`": the agent can do it with `echo .env >> .gitignore` and check it with `git check-ignore .env`; in Windows PowerShell 5.1, always check
+- [x] CHANGELOG: one entry under Unreleased, Fixed. Say to copy `guard.py` again if you use the hook
+- [x] Run `python scripts/validate.py`. Expect pass
+- [x] Commit: "Document how the agent can ignore a secret file"
 
 ## 5. Final checks
 
-- [ ] Send both commands from the issue to the real `guard.py` as JSON on stdin: exit code 0. `git check-ignore .env | xargs cat`: exit code 2
-- [ ] `python -m unittest discover -s tests`, `python scripts/validate.py`, `ruff check .` (0.17.8), `mypy` (2.5.0): all pass
-- [ ] Compare the diff with the five acceptance criteria
+- [x] Send both commands from the issue to the real `guard.py` as JSON on stdin: exit code 0. `git check-ignore .env | xargs cat`: exit code 2
+- [x] `python -m unittest discover -s tests`, `python scripts/validate.py`, `ruff check .` (0.17.8), `mypy` (2.5.0): all pass
+- [x] Compare the diff with the five acceptance criteria
 - [ ] **Push and pull request only after you say so.** It would use the repository's template, have `Closes #144`, be assigned to you, and explain why the fix differs from the issue's diff. CI then covers Linux and macOS
 
 **Open pull request #151** changes `guard.py`, the README and the changelog too. Whichever merges second may need a small conflict fix; the two do not depend on each other.
@@ -102,3 +102,11 @@ As the first lines of `check_text()`:
 **Remaining risk, accepted:** in a shell that stays open between calls, `git check-ignore .env` leaves `.env` in Bash's `$_`, so a later `cat $_` could read it. The README already lists a file name in a variable as a limit.
 
 **Not covered:** a live Claude Code or Copilot session.
+
+## 6. Progress log
+
+| Date | Task | Result |
+|---|---|---|
+| 2026-12-26 | 1 | The new test failed for all 27 cases before the fix, and passes after it. With the issue's placement, the `\` cases fail; with its pattern, the speed check fails |
+| 2026-12-26 | 2 | README and changelog updated |
+| 2026-12-26 | Final checks | 764 tests in 35 modules pass on Windows, some skipped. `validate.py`, ruff 0.17.8 and mypy 2.5.0 pass. The real `guard.py` allows both commands from the issue and blocks the one with `\| xargs cat` |
