@@ -31,6 +31,7 @@ sys.path.pop(0)
 REFUSE, ASK = "Blocked by a rule", "This command requires approval"
 Policy = Callable[[str, str, dict], "str | None"]  # (run, tool, arguments) -> the answer, or None to do it
 real_run = subprocess.run
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # one for all requests, as in pentest.py
 ALLOW: Policy = lambda *_: None  # noqa: E731
 
 
@@ -118,8 +119,7 @@ class FakeClaude:
         return delta.get("text", "")
 
     def request(self, env: dict, body: dict) -> str:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(env["ANTHROPIC_BASE_URL"] + "/v1/messages", json.dumps(body).encode(), timeout=60) as reply:
+        with OPENER.open(env["ANTHROPIC_BASE_URL"] + "/v1/messages", json.dumps(body).encode(), timeout=60) as reply:
             return reply.read().decode()
 
     def use(self, run: str, tool: str, arguments: dict, server: Server | None, cwd: Path, env: dict) -> str:
