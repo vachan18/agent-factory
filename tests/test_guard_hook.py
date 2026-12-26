@@ -896,6 +896,7 @@ class ShellSyntaxTests(unittest.TestCase):
                          "gci -r|", "gci x -r | % { ", "(gci -r)|", "$(gci -r|"):
                 with self.subTest(shell=shell, text=text):
                     assert_fast(self, lambda size: guard.check_command(text * (size // len(text)), (shell,), str(ROOT)), 20000)
+        assert_fast(self, lambda size: guard.check_text("git check-ignore" + " -q" * size + "!"), 20000)
 
 
 class PathTests(unittest.TestCase):
