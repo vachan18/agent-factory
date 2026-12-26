@@ -11,7 +11,7 @@ Six tasks that measure whether Agent Factory makes Claude Code's work better. Ea
 | `requirements-discovery` | A vague request to build something | 6 things that change the numbers or who sees them are mentioned in `note.md` |
 | `test-driven-development` | Rules for discount codes; the prompt does not mention tests | The rules work, and the agent's own tests catch 10 wrong versions |
 
-**What "with" means:** the first five tasks load the whole plugin with its routing table (`"plugin": true` in [`cases.json`](cases.json)), because Claude often did not load a skill that was installed alone. Their verdict is about Agent Factory as a whole on that task, not about the text of one skill. `test-driven-development` still installs only its own skill, so that its results can be compared with the earlier ones.
+**What "with" means:** all six tasks load the whole plugin with its routing table (`"plugin": true` in [`cases.json`](cases.json)), because Claude often did not load a skill that was installed alone. Their verdict is about Agent Factory as a whole on that task, not about the text of one skill. Until 2026-12-26, `test-driven-development` installed only its own skill, so its first two results cannot be compared with later ones.
 
 All tasks use the small web shop in [`app/`](app/). `tasks/` has the files that each task changes, [`score.py`](score.py) and [`discounts.py`](discounts.py) do the scoring, and [`cases.json`](cases.json) has the prompts. The agent gets a copy of the shop in a separate folder, without the scoring.
 
