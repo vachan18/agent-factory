@@ -145,3 +145,4 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 | Which text if both are equal? | The shorter one | Vachan | 2026-12-26 |
 | The last four runs of batch 1 were started in parallel, each with `--repeats 1` | Same runs and limits, as in the earlier tests | Claude Code | 2026-12-26 |
 | The second checkout must also have the new row | Create it from this branch, not from `main` | Claude Code | 2026-12-26 |
+| In three of the four runs that read the skill, one shell command ran the failing tests and then wrote the real code. The tests did fail first, but Claude wrote the code before it could see that | Condition 4 stays as written: the order in which things happened counts. Also report for each text in how many runs Claude saw the failure before it wrote the code. This does not decide | Claude Code, before batch 2 | 2026-12-26 |
