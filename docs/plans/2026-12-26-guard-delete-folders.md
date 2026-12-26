@@ -33,8 +33,6 @@ The guard blocks every recursive delete, including `rm -rf dist` and `rm -r node
 
 **Still blocked, although harmless.** This follows the issue's scope, and the README will say so: `dist/`, `'dist'`, `.\dist`, `dist, node_modules`, `remove-item` in lower case, `-Path`, `-ErrorAction`, `2>/dev/null`, `rmdir /s`, `rm -rf dist && npm run build`, and `packages/app/dist`.
 
-**Found, not included:** `.github/hooks/guard-paths.txt` has the same wildcard gap today (`echo x >> .git*/hooks/guard-p*.txt` is allowed). It is one more entry on the same line of code. I leave it out unless you want it in this change.
-
 ## 3. Files
 
 | File | Change |
