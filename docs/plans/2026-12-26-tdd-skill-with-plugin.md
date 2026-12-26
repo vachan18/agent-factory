@@ -90,10 +90,10 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 
 ### Task 3: Only if it does not load (step 3 of the issue)
 
-- [ ] Find the cause in the transcripts, such as another skill chosen, or the task treated as a small edit. Propose **one** change to the description or this skill's row, and ask you. It must not name the benchmark's task. If the cause is another line of the routing table, ask you first: that is outside the issue's scope.
-- [ ] Run `python scripts/validate.py`, commit, and run batch 1's command with `--repeats 5`.
-- [ ] Still below 4 of 5: undo the change, keep the current text, and go to Task 5. There is no comparison.
-- [ ] 4 or 5 of 5: go to Task 4, with this change in both texts. That uses all 20 runs, so a failed run cannot be repeated without your approval.
+- [x] Find the cause in the transcripts, such as another skill chosen, or the task treated as a small edit. Propose **one** change to the description or this skill's row, and ask you. It must not name the benchmark's task. If the cause is another line of the routing table, ask you first: that is outside the issue's scope.
+- [x] Run `python scripts/validate.py`, commit, and run batch 1's command with `--repeats 5`.
+- [ ] Not needed. Still below 4 of 5: undo the change, keep the current text, and go to Task 5. There is no comparison.
+- [x] 4 or 5 of 5: go to Task 4, with this change in both texts. That uses all 20 runs, so a failed run cannot be repeated without your approval.
 
 ### Task 4: Batch 2, compare the texts (criterion 2)
 
@@ -135,6 +135,7 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 |---|---|---|---|---|
 | 2026-12-26 | 1 | Done | `e66beab`, `1952390`. The changed test failed first; then 67 tests and the validation pass | Free check: the plugin's skill is listed and the hook returns the routing table |
 | 2026-12-26 | 2 | Done: the skill does not load | 5 of 5 runs usable at `1952390`, Claude Code 2.1.358, `claude-sonnet-5-6`. **Read in 0 of 5.** Points 5, 5, 5, 5, 5 of 15; $0.66 together | The routing table was in all five sessions. No run loaded any skill. The code was right in all five, but none left tests behind; one wrote a temporary test after the code and deleted it. One run gave a reason: "This is a small, self-contained change, so I'm doing it directly without a skill." The other four gave none |
+| 2026-12-26 | 3 | Done: the skill loads with the new row | `a7f46cc`: the routing row now ends with "even when the change is small". 5 of 5 runs usable. **Read in 4 of 5**, each time with a `Skill` call. Points 15, 15, 15, 5, 15 of 15; $0.75 together | Exactly the limit. The run without the skill said: "This is a small, fully specified module, so I'm not loading a skill." 0 of 5 against 4 of 5 is a difference that chance gives in about 5% of cases (Fisher's exact test, two-sided) |
 
 ## 7. Open questions and deviations
 
@@ -143,3 +144,4 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 | Runs per text | 5 | Vachan | 2026-12-26 |
 | Which text if both are equal? | The shorter one | Vachan | 2026-12-26 |
 | The last four runs of batch 1 were started in parallel, each with `--repeats 1` | Same runs and limits, as in the earlier tests | Claude Code | 2026-12-26 |
+| The second checkout must also have the new row | Create it from this branch, not from `main` | Claude Code | 2026-12-26 |
