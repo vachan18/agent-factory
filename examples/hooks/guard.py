@@ -315,6 +315,11 @@ BLANKS = {"bash": " \t\r", "powershell": " \t\r\v\f\x85\xa0", "cmd": " \t\r;,="}
 SEPARATORS = {"bash": ";&|", "powershell": ";&|", "cmd": "&|"}
 OPENING = {"bash": "(", "powershell": "({", "cmd": "("}
 CLOSING = {"bash": ")", "powershell": ")}", "cmd": ")"}
+# PowerShell can list a whole folder tree and pipe it to a delete: Get-ChildItem -Recurse -File | Remove-Item.
+LISTS_FOLDER = {"get-childitem", "gci", "dir", "ls"}
+WHOLE_TREE = re.compile(r"-(r(e(c(u(r(se?)?)?)?)?)?|s|dep(th?)?)(:|$)", re.IGNORECASE)
+DELETES_ITEM = {"remove-item", "ri", "rm", "del", "erase", "rd", "rmdir"}
+FILTERS = {"where-object", "where", "?"}
 DASHES = "\u2013\u2014\u2015"  # PowerShell reads these as "-" at the start of a parameter.
 # Characters with no special meaning in any shell, read in one step for speed.
 PLAIN = re.compile(r"[\w./:@%+-]+")
@@ -609,11 +614,15 @@ class Parser:
         self.words: list[str] = []  # the words of the current command; a redirect is one of its own
         self.word: list[str] | None = None  # the parts of the current word
         self.heredocs: list[tuple[str, bool]] = []  # end marks to look for, and whether tabs may precede them
+        self.lists_tree = False  # this part of a PowerShell pipeline lists a whole folder tree
+        self.gets_tree = False  # an earlier part of the pipeline does
+        self.after_pipe = False  # nothing was read since the last pipe
 
     def parse(self, until: str = "") -> list[list[str]]:
         """Read commands up to the closing character of a substitution, or to the end."""
         text, shell = self.text, self.shell
-        outer: list[list[str]] = []  # the words before each open bracket: the command goes on after it
+        # The words before each open bracket, with gets_tree and lists_tree there: the command goes on after it.
+        outer: list[tuple[list[str], bool, bool]] = []
         while self.position < len(text):
             character = text[self.position]
             if character == until and not outer:
@@ -621,23 +630,34 @@ class Parser:
             if character == "\n":
                 self.position += 1
                 self.end_command()
+                self.end_pipeline(outer)
                 self.skip_heredocs()
             elif character in BLANKS[shell]:
                 self.position += 1
                 self.end_word()
             elif character in SEPARATORS[shell]:
-                self.position += 1
                 self.end_command()
+                if character == "|" and not text.startswith("||", self.position):
+                    self.position += 1
+                    self.gets_tree = self.gets_tree or self.lists_tree
+                    self.lists_tree, self.after_pipe = False, True
+                else:
+                    self.position += 2 if character == "|" else 1
+                    self.end_pipeline(outer)
             elif character in OPENING[shell]:
                 self.position += 1
                 self.end_word()
-                outer.append(self.words)
+                outer.append((self.words, self.gets_tree, self.lists_tree))
                 self.words = []
+                self.lists_tree = self.after_pipe = False
             elif character in CLOSING[shell]:
                 self.position += 1
                 self.end_command()
                 if outer:
-                    self.words = outer.pop()
+                    result = self.lists_tree or self.gets_tree  # the last pipeline in the brackets gives a tree
+                    self.words, self.gets_tree, self.lists_tree = outer.pop()
+                    if not (self.words and program(self.words[0]) in FILTERS):
+                        self.lists_tree = self.lists_tree or result
                     self.words.append("_")
             elif character in "<>":
                 self.redirect(character)
@@ -646,9 +666,15 @@ class Parser:
             else:
                 self.word_part(character)
         self.end_command()
-        for self.words in outer:
+        for self.words, self.gets_tree, self.lists_tree in outer:
             self.end_command()
         return self.commands
+
+    def end_pipeline(self, outer: list[tuple[list[str], bool, bool]]) -> None:
+        """Forget what the pipeline lists. After a pipe, it goes on: on the next line, or after PowerShell's "&"."""
+        if not self.after_pipe:
+            self.gets_tree = bool(outer) and outer[-1][1]
+            self.lists_tree = False
 
     def find(self, mark: str) -> int:
         """Where the mark is next, or the end of the text."""
@@ -777,6 +803,7 @@ class Parser:
         inner = Parser(self.text, self.shell, self.depth + 1)
         inner.position = self.position + 2
         self.commands += inner.parse(until=")")
+        self.lists_tree = self.lists_tree or inner.lists_tree or inner.gets_tree
         self.position = inner.position + 1
         self.add("_")
 
@@ -855,6 +882,13 @@ class Parser:
         words, self.words = self.words, []
         if not words:
             return
+        self.after_pipe = False
+        if self.shell == "powershell":
+            started = without_prefixes(words)
+            if started and program(started[0]) in LISTS_FOLDER and any(map(WHOLE_TREE.match, started)):
+                self.lists_tree = True
+            if self.gets_tree and program(words[0]) in DELETES_ITEM:
+                words.append("-Recurse")  # that is what it amounts to, so the rule for Remove-Item -Recurse finds it
         self.commands += inner_commands(words, self.shell, self.depth + 1)
         if "git" in map(program, words) and "commit" in words:
             words = without_messages(words)
