@@ -1,6 +1,6 @@
 # Implementation plan: how often the test-driven-development skill loads with the plugin, and which text to keep
 
-> Source: [issue #163](https://github.com/vachan18/agent-factory/issues/163), follow-up of #158. Owner: Vachan. Status: In progress
+> Source: [issue #163](https://github.com/vachan18/agent-factory/issues/163), follow-up of #158. Owner: Vachan. Status: Decided, keep the current text. Pull request and clean-up open
 > Branch: `feat/tdd-skill-with-plugin`, from an updated `main`, in the worktree `%LOCALAPPDATA%\agent-factory-bench\repo`
 > Uses your Claude subscription: 15 runs planned, at most 20. No API key, no extra usage
 
@@ -97,22 +97,22 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 
 ### Task 4: Batch 2, compare the texts (criterion 2)
 
-- [ ] Create the second checkout. The agent does not see its name, because the runner copies the plugin to a folder called `plugin`:
+- [x] Create the second checkout. The agent does not see its name, because the runner copies the plugin to a folder called `plugin`:
   ```powershell
   git worktree add --detach "$env:LOCALAPPDATA\agent-factory-bench\short"
   git -C "$env:LOCALAPPDATA\agent-factory-bench\short" checkout 207968f -- .agents/skills/test-driven-development/SKILL.md
   ```
-- [ ] Check with `git diff --stat HEAD` that only this file differs. Run `python scripts/validate.py` there.
-- [ ] Ask you to start. Start batch 1's command with `--repeats 5` in both checkouts at the same time, with `--out` ending in `runs\current` and `runs\short`. The five runs of batch 1 do not count here.
-- [ ] Repeat only runs that failed because of a usage limit, login or network, on the same day and within the 20 runs.
-- [ ] Note the same facts for all ten transcripts, then apply the rule in section 2 as written.
+- [x] Check with `git diff --stat HEAD` that only this file differs. Run `python scripts/validate.py` there.
+- [x] Ask you to start. Start batch 1's command with `--repeats 5` in both checkouts at the same time, with `--out` ending in `runs\current` and `runs\short`. The five runs of batch 1 do not count here.
+- [ ] Not needed. Repeat only runs that failed because of a usage limit, login or network, on the same day and within the 20 runs.
+- [x] Note the same facts for all ten transcripts, then apply the rule in section 2 as written.
 
 ### Task 5: Record the decision and hand over (criterion 4)
 
-- [ ] If the shorter text won, take it over from `207968f`. Check that `examples/agents/implementer.md` still fits.
-- [ ] In `docs/COMPATIBILITY-TESTS.md`, record both batches, also a failed one: runs that read the skill, points, tests first, cost, other skills loaded, runs left out, the rule and its result, date, model, version, system and commits.
-- [ ] Say what is not shown: five runs per text cannot show small differences; costs are Claude Code's estimates; the task is one small function; the low rate when the skill is installed alone is not solved.
-- [ ] Update the other files in section 3, run the final checks, and commit: `Record how often the test-driven-development skill loads with the plugin`
+- [ ] Not needed. If the shorter text won, take it over from `207968f`. Check that `examples/agents/implementer.md` still fits.
+- [x] In `docs/COMPATIBILITY-TESTS.md`, record both batches, also a failed one: runs that read the skill, points, tests first, cost, other skills loaded, runs left out, the rule and its result, date, model, version, system and commits.
+- [x] Say what is not shown: five runs per text cannot show small differences; costs are Claude Code's estimates; the task is one small function; the low rate when the skill is installed alone is not solved.
+- [x] Update the other files in section 3, run the final checks, and commit: `Record how often the test-driven-development skill loads with the plugin`
 - [ ] Ask you before pushing. Then open the pull request with the project's template, assigned to you. Use "Closes #163" only if all criteria are met. You merge it.
 - [ ] After you confirm, delete `config`, which holds your login, and the scratch projects. Remove both worktrees after the merge.
 
@@ -136,6 +136,8 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 | 2026-12-26 | 1 | Done | `e66beab`, `1952390`. The changed test failed first; then 67 tests and the validation pass | Free check: the plugin's skill is listed and the hook returns the routing table |
 | 2026-12-26 | 2 | Done: the skill does not load | 5 of 5 runs usable at `1952390`, Claude Code 2.1.358, `claude-sonnet-5-6`. **Read in 0 of 5.** Points 5, 5, 5, 5, 5 of 15; $0.66 together | The routing table was in all five sessions. No run loaded any skill. The code was right in all five, but none left tests behind; one wrote a temporary test after the code and deleted it. One run gave a reason: "This is a small, self-contained change, so I'm doing it directly without a skill." The other four gave none |
 | 2026-12-26 | 3 | Done: the skill loads with the new row | `a7f46cc`: the routing row now ends with "even when the change is small". 5 of 5 runs usable. **Read in 4 of 5**, each time with a `Skill` call. Points 15, 15, 15, 5, 15 of 15; $0.75 together | Exactly the limit. The run without the skill said: "This is a small, fully specified module, so I'm not loading a skill." 0 of 5 against 4 of 5 is a difference that chance gives in about 5% of cases (Fisher's exact test, two-sided) |
+| 2026-12-26 | 4 | Done: condition 2 failed for both texts, so the current text stays | 10 of 10 runs usable, started together at `04810b6`. Current text: read in 3 of 5; 15, 5, 5, 15, 15 points; $0.73. Shorter text: read in 3 of 5; 5, 15, 15, 5, 15 points; $0.68 | In the runs that read the skill, tests ran and failed before the code was there in 3 of 3 on both sides. Claude saw the failure before it wrote the code in 1 of 3 (current) and 0 of 3 (shorter). All 20 runs are used |
+| 2026-12-26 | 5 | Results recorded | All 35 test modules, the validation, `ruff` 0.17.8 and `mypy` 2.5.0 pass. Numbers recalculated from `results.json` | Open: the owner's decision on the new row, push, pull request, clean-up |
 
 ## 7. Open questions and deviations
 
@@ -146,3 +148,4 @@ Otherwise keep the current text. **Condition 5 is my reading of your answer:** y
 | The last four runs of batch 1 were started in parallel, each with `--repeats 1` | Same runs and limits, as in the earlier tests | Claude Code | 2026-12-26 |
 | The second checkout must also have the new row | Create it from this branch, not from `main` | Claude Code | 2026-12-26 |
 | In three of the four runs that read the skill, one shell command ran the failing tests and then wrote the real code. The tests did fail first, but Claude wrote the code before it could see that | Condition 4 stays as written: the order in which things happened counts. Also report for each text in how many runs Claude saw the failure before it wrote the code. This does not decide | Claude Code, before batch 2 | 2026-12-26 |
+| The new row loaded the skill in 4, 3 and 3 of 5 runs, so 10 of 15. Keep it, although two of the three groups are below 4 of 5? The plan does not say | Open. Recommended: keep, because the old row gave 0 of 5 | Vachan | |

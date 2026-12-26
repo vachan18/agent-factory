@@ -749,7 +749,25 @@ Do the skills help on the six harder tasks of the [skill benchmark](../tests/ski
 - **How "read" is counted:** in one of the three, Claude opened the skill's file with a shell command. The runner does not count that, so it reports 1 of 5 for the shorter text.
 - **The results moved without a change on our side.** In the first test the skill loaded in 5 of 5 runs, and Claude wrote tests in 4 of 5 runs without it. The task, the old text, the model name and the Claude Code version were the same. We do not know the cause, so compare only runs of the same day.
 - **Left out:** a fifth run with the old text was cut off when the session ended. It was not repeated, because it could not change the decision.
-- **Not shown:** whether the skill loads with the plugin and its routing table, and whether the shorter text is cheaper when it is read. [#163](https://github.com/vachan18/agent-factory/issues/163) asks for both.
+- **Not shown:** whether the skill loads with the plugin and its routing table, and whether the shorter text is cheaper when it is read. [#163](https://github.com/vachan18/agent-factory/issues/163) asks for both. The results are below.
+
+**How often does `test-driven-development` load with the plugin?** **Never in 5 runs, and in 10 of 15 after we changed its row in the routing table.** The shorter text could not be compared by the rule set before the runs, so **the current text stays**. Run on 2026-12-26 ([#163](https://github.com/vachan18/agent-factory/issues/163)) with Claude Code 2.1.358 and Claude Sonnet 5.6 on Windows 11, from a separate configuration folder, with the whole plugin and its routing table. All 20 runs were usable, and cost $2.81 by Claude Code's estimate.
+
+| Runs | Commit | Skill read | Points in each run | Cost for 5 runs |
+|---|---|---|---|---|
+| Old row, current text | `1952390` | 0 of 5 | 5, 5, 5, 5, 5 of 15 | $0.66 |
+| New row, current text | `a7f46cc` | 4 of 5 | 15, 15, 15, 5, 15 of 15 | $0.75 |
+| Comparison: new row, current text | `04810b6` | 3 of 5 | 15, 5, 5, 15, 15 of 15 | $0.73 |
+| Comparison: new row, shorter text | `0cba47a`, with the text from `207968f` | 3 of 5 | 5, 15, 15, 5, 15 of 15 | $0.68 |
+
+- **The change:** the row now ends with "even when the change is small". In the first five runs the routing table was there, but no skill was loaded. One run said why: "This is a small, self-contained change, so I'm doing it directly without a skill." The table tells Claude to do that for a small edit, and this exception is still there.
+- **The skill still does not load reliably.** Two of the five later runs without it gave a reason: the task was small, or the prompt asked for one file only.
+- **The rule for the shorter text:** five usable runs of each text on the same day, each text read in at least 4 of 5, and then no fewer points, tests first at least as often, and at most 15% higher cost. Both texts missed the second condition.
+- **Seen in the comparison, but not a basis for a decision:** the three runs that read each text all got 15 points, with tests that failed before the code was there. They cost $0.16 on average with the current text and $0.14 with the shorter one.
+- **All 10 runs that read the skill left tests that catch all ten mistakes. None of the 10 others left any test.** The discount code was right in all 20. This is not a verdict: there was no side without the plugin, and Claude chose itself when to load the skill.
+- **"Tests first" was often only the order in a script.** In 8 of the 10 runs that read the skill, one shell command ran the failing tests and then wrote the real code, so Claude had written the code before it could see them fail. In the other two, it saw the failure first, after such a combined command had been refused.
+- **How "read" was counted:** from the transcripts. All 10 were accepted calls of the plugin's skill. No run opened its file in another way, and no run loaded another skill.
+- **Not shown:** whether the shorter text is cheaper, because three runs of each cannot show that; whether the new row makes the skill load when it should not; larger tasks and other models. The groups of runs were minutes apart, except for the two of the comparison, which ran together. The low rate when the skill is installed alone is not solved.
 
 ## Revalidation triggers
 
