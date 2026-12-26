@@ -749,7 +749,7 @@ Do the skills help on the six harder tasks of the [skill benchmark](../tests/ski
 - **How "read" is counted:** in one of the three, Claude opened the skill's file with a shell command. The runner does not count that, so it reports 1 of 5 for the shorter text.
 - **The results moved without a change on our side.** In the first test the skill loaded in 5 of 5 runs, and Claude wrote tests in 4 of 5 runs without it. The task, the old text, the model name and the Claude Code version were the same. We do not know the cause, so compare only runs of the same day.
 - **Left out:** a fifth run with the old text was cut off when the session ended. It was not repeated, because it could not change the decision.
-- **Not shown:** whether the skill loads with the plugin and its routing table, and whether the shorter text is cheaper when it is read.
+- **Not shown:** whether the skill loads with the plugin and its routing table, and whether the shorter text is cheaper when it is read. [#163](https://github.com/vachan18/agent-factory/issues/163) asks for both.
 
 ## Revalidation triggers
 
