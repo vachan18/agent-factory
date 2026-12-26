@@ -877,6 +877,7 @@ class ShellSyntaxTests(unittest.TestCase):
             "git checkout -- .",
             "git stash drop",
             "helm uninstall web",
+            "rm .claude/*/format.py",
         ))
         self.assert_allowed("PowerShell", (
             "[IO.Directory]::Delete('x', $true)",
@@ -885,6 +886,7 @@ class ShellSyntaxTests(unittest.TestCase):
             "foreach ($f in gci x -Recurse) { ri $f }",
             "(gci x -Recurse).ForEach({ ri $_ })",
             "gci x -Recurse\n  | ri",
+            "Set-Content *laude/hooks/format.py x",
         ))
 
     def test_parsing_is_fast_for_every_shell(self) -> None:
@@ -894,6 +896,7 @@ class ShellSyntaxTests(unittest.TestCase):
                          "gci -r|", "gci x -r | % { ", "(gci -r)|", "$(gci -r|"):
                 with self.subTest(shell=shell, text=text):
                     assert_fast(self, lambda size: guard.check_command(text * (size // len(text)), (shell,), str(ROOT)), 20000)
+        assert_fast(self, lambda size: guard.check_text("git check-ignore" + " -q" * size + "!"), 20000)
 
 
 class PathTests(unittest.TestCase):
