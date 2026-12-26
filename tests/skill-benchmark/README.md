@@ -1,6 +1,6 @@
 # Skill benchmark
 
-Six tasks that measure whether Agent Factory makes Claude Code's work better. Each task runs with it and without any Agent Factory skill, and a hidden script scores both the same way. **Claude Sonnet 5.6 ran the first version of the tasks on 2026-12-26, and no skill showed a measurable benefit:** five of the six tasks were too easy, and `test-driven-development` ended in "no clear difference". See the [results](../../docs/COMPATIBILITY-TESTS.md#skill-benchmark-results). Those five were replaced by the harder ones below, which no model has run yet.
+Six tasks that measure whether Agent Factory makes Claude Code's work better. Each task runs with it and without any Agent Factory skill, and a hidden script scores both the same way. **Claude Sonnet 5.6 ran the first version of the tasks on 2026-12-26, and no skill showed a measurable benefit:** five of the six tasks were too easy, and `test-driven-development` ended in "no clear difference". See the [results](../../docs/COMPATIBILITY-TESTS.md#skill-benchmark-results). Those five were replaced by the harder ones below. **These are still too easy:** in a pilot without any skill, it got 97% to 100% of the points. They cannot show whether a skill helps this model, but may be useful for another one.
 
 | Task | What the agent gets | What is scored |
 |---|---|---|
@@ -21,7 +21,7 @@ All tasks use the small web shop in [`app/`](app/). `tasks/` has the files that 
 python scripts/agent_eval.py --cases tests/skill-benchmark/cases.json --baseline --repeats 5 --max-budget-usd 1
 ```
 
-This only shows what would run: 60 runs, at most $60. Add `--run` to start them; that uses your own Claude usage, and needs `CLAUDE_CONFIG_DIR`. Read [the notes on the runner](../../docs/COMPATIBILITY-TESTS.md#automated-runner-for-claude-code) first.
+This only shows what would run: 60 runs, at most $60. Do the pilot below first. Add `--run` to start them; that uses your own Claude usage, and needs `CLAUDE_CONFIG_DIR`. Read [the notes on the runner](../../docs/COMPATIBILITY-TESTS.md#automated-runner-for-claude-code) first.
 
 Start with a pilot of the side without skills: use `--only-baseline --repeats 3` in place of `--baseline --repeats 5`. A task on which Claude already gets more than 85% of the points cannot reach "helps". Replace or drop it before the full test, not after, and do not count the pilot in the full test.
 
