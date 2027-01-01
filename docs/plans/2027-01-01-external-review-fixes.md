@@ -112,3 +112,7 @@ Done when: every command shown was run, every comparison fact has a source, and 
 
 | Date | Task | State | Evidence | Notes |
 |---|---|---|---|---|
+| 2027-01-01 | 1.1, 1.2 | Done | New tests seen failing, then passing; commit `9b8dad7` | One commit for both: they change the same file. The link test uses a hard link, so it also runs on Windows |
+| 2027-01-01 | 1.3, 1.4 | Done | New tests seen failing, then passing; both repairs run in scratch projects; commit `4010e53` | The broken-link test showed that a broken Windows junction was not seen as existing. Fixed with `os.path.lexists` |
+| 2027-01-01 | 1.5 | Done | New tests seen failing, then passing; commit `5c4e1d9` | |
+| 2027-01-01 | Phase 1 checks | Done | Full suite, Ruff, mypy, `validate.py`; adopt, update from 0.12.0 and rollback in scratch projects | Windows only. Linux and macOS run in CI |
