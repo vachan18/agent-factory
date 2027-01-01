@@ -2,9 +2,45 @@
 
 # Agent Factory
 
-Agent Factory gives AI coding agents your team's playbook: skills, document templates and rules that guide work from idea to release. It is plain Markdown for **Claude Code** and **GitHub Copilot**, plus small Python scripts that copy it into your project and check the result. Optional security checks look for problems in your code, your running application and your agent's settings; the scanners they use are installed separately. There is no service to run.
+[![CI](https://github.com/vachan18/agent-factory/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/vachan18/agent-factory/actions/workflows/validate.yml)
+[![Latest release](https://img.shields.io/github/v/release/vachan18/agent-factory)](https://github.com/vachan18/agent-factory/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/vachan18/agent-factory)](LICENSE)
 
-It follows a six-stage AI software development lifecycle (AI-SDLC): AI-assisted requirements engineering, specification and design, context engineering, agentic development and harness engineering, testing and evaluation, and safety and security.
+**Skills, templates and a guard hook for Claude Code and GitHub Copilot. You copy the parts you want into your project, change them as you like, and still get updates.**
+
+- **Your edits survive updates.** Agent Factory records what it copied. An update replaces only the files you did not change. You can preview it as a diff, and undo it with one command.
+- **One set of skills for two agents.** The same files can be copied for Claude Code and GitHub Copilot, so a team that uses both follows one playbook. See [what has been tested](docs/AGENT-COMPATIBILITY.md) in each.
+- **A guard that blocks, not only advises.** The optional [guard hook](examples/hooks/) stops commands such as `rm -rf src`, `git push --force` and `cat .env` before they run. It has [limits](examples/hooks/README.md#limits).
+
+It is plain Markdown and small Python scripts, with no service to run. Optional [security checks](security/) look for problems in your code, your running application and your agent's settings; the scanners they use are installed separately.
+
+## See it work
+
+A project copied three skills and the guard from version 0.12.0, and added a rule of its own to the `code-review` skill. This is a real session, shortened where you see `...`:
+
+```text
+$ python scripts/check_updates.py my-project
+Last recorded with Agent Factory 0.12.0; the factory is now 0.13.0.
+CONFLICT: .claude/skills/code-review/SKILL.md (changed in both the factory and your project; merge by hand)
+OUTDATED: .claude/hooks/guard.py (the factory changed it and you have not; safe to update)
+OUTDATED: .claude/skills/debugging/SKILL.md (the factory changed it and you have not; safe to update)
+Summary: 1 conflict, 2 outdated, 1 up to date.
+
+$ python scripts/update_adopted.py my-project --apply
+KEPT (changed in both your project and the factory; merge by hand, ...): .claude/skills/code-review/SKILL.md
+REPLACED: .claude/hooks/guard.py
+REPLACED: .claude/skills/debugging/SKILL.md
+...
+Backup: .agent-factory-backup/20270101-201053. Undo with --rollback --apply.
+
+$ python scripts/update_adopted.py my-project --rollback --apply
+RESTORED: .claude/hooks/guard.py
+RESTORED: .claude/skills/debugging/SKILL.md
+RESTORED: .agent-factory.json from 20270101-201053
+Rolled back the update from 20270101-201053.
+```
+
+Without `--apply`, the update changes nothing and shows the diff.
 
 ## Why use it
 
@@ -18,34 +54,44 @@ AI agents are fast, but they can guess requirements, skip tests, or say "done" w
 
 ## Quick start
 
-**Claude Code: install every skill as a plugin**
+**Start small: three skills and the guard hook**
+
+You need Git and Python 3.10 or newer. On macOS and Linux:
+
+```text
+git clone https://github.com/vachan18/agent-factory.git
+cd agent-factory
+python3 scripts/adopt.py ~/my-project --agent claude-code --skills debugging code-review verification-before-completion --hooks
+```
+
+On Windows, the last line is:
+
+```text
+python scripts/adopt.py C:\path\to\project --agent claude-code --skills debugging code-review verification-before-completion --hooks
+```
+
+This only shows a preview. Add `--apply` to copy the files. Existing files are never overwritten. For Copilot, use `--agent copilot`. Add more skills, `--instructions` or `--templates` when you need them.
+
+**Before you add `--apply`, check that `python3 --version` works,** also on Windows: in Claude Code, the guard blocks every call when it cannot start. If yours has another name, leave out `--hooks` and follow the guard's [install steps](examples/hooks/README.md#install-for-claude-code).
+
+The Python that Apple provides can be older than 3.10; if so, install a newer one from [python.org](https://www.python.org/downloads/) or with Homebrew.
+
+**Or install every skill as a Claude Code plugin**
 
 ```text
 /plugin marketplace add vachan18/agent-factory
 /plugin install agent-factory@agent-factory
 ```
 
-Then describe your task as usual, such as "Fix the failing checkout test". Claude usually picks a matching skill; you can also name one.
+The plugin has no guard hook, templates or instructions, and you cannot edit its skills.
 
-**Copilot, or only the parts you choose: copy files into your project**
-
-You need Git and Python 3.10 or newer.
-
-**On macOS and Linux,** type `python3` instead of `python`, and a path such as `~/my-project` instead of `C:\path\to\project`. The Python that Apple provides can be older than 3.10; if so, install a newer one from [python.org](https://www.python.org/downloads/) or with Homebrew.
-
-```text
-git clone https://github.com/vachan18/agent-factory.git
-cd agent-factory
-python scripts/adopt.py C:\path\to\project --agent copilot --instructions --skills debugging code-review --templates requirements
-```
-
-This only shows a preview. Add `--apply` to copy the files. Existing files are never overwritten.
+Either way, describe your task as usual, such as "Fix the failing checkout test". The agent usually picks a matching skill; you can also name one.
 
 [Getting started](docs/GETTING-STARTED.md) walks through both options in about 10 minutes.
 
 ## How it works: the six-stage AI-SDLC
 
-Each stage has skills for the agent and a document your team fills in and reviews.
+For larger work, the skills follow a six-stage AI software development lifecycle (AI-SDLC). Each stage has skills for the agent and a document your team fills in and reviews.
 
 | Stage | What it settles | Main document |
 |---|---|---|
@@ -66,6 +112,25 @@ The stages are not a waterfall: findings from tests, security reviews or product
 - **[Examples](examples/)**: a guard hook for Claude Code and Copilot that blocks risky commands and access to secret files, Claude Code subagents, rules for specific file types, and a CI check.
 - **[Security](security/)**: where to start with security. It has a vulnerability scan and secret scans that use established scanners, a review that has an agent read your code for what scanners miss, a register that follows each vulnerability until it is fixed, a penetration test for a local test copy of your application, a test of what a misled coding agent could do in your project, and policies for who may accept a risk.
 - **[Scripts](docs/GETTING-STARTED.md#whats-in-this-repository)** to copy files in, find and apply updates, check that requirements and threats are followed through, find documents that name missing files, report on the health of your setup, test what Claude Code can really reach with your project's settings, and run the security checks.
+
+## How it compares
+
+Checked on 2027-01-01 against the documentation of [Spec Kit](https://github.com/github/spec-kit) 1.5.1 and [Superpowers](https://github.com/obra/superpowers) 7.1.0. They change often, so check their current pages too.
+
+| | Agent Factory | Spec Kit | Superpowers | Your own `AGENTS.md` |
+|---|---|---|---|---|
+| What it is | Skills, templates and checks to pick from | A toolkit for structured processes, such as spec-driven development | A complete development method, built from skills | Instructions you write |
+| Agents | Claude Code and GitHub Copilot | [About 40](https://github.github.io/spec-kit/integrations/index.html) | [16 listed](https://github.com/obra/superpowers#installation) | Agents that read the file |
+| How you get it | Copied files, or a Claude Code plugin | Its `specify` command line tool | A plugin or extension for each agent | You write it |
+| You edited a file, and an update comes | Your file is kept, and the others are updated | The upgrade [stops](https://github.github.io/spec-kit/integrations/cli.html#upgrade-an-integration), unless you use `--force` | Updates [depend on the agent](https://github.com/obra/superpowers#updating), and are often automatic | No updates |
+| Undo an update | A backup for each update, restored with one command | A failed upgrade is undone. Its [guide](https://github.github.io/spec-kit/upgrade.html) says to commit or back up your own changes first | Not described in its README | Git |
+| Blocks risky commands | An example guard hook | Extensions can [react to tool calls](https://github.github.io/spec-kit/extensions/api.html#extension-runtime-events). We found no ready-made guard in its documentation | No. Its [hook](https://github.com/obra/superpowers/blob/main/hooks/hooks.json) loads the skills when a session starts | No |
+
+**When another choice is better:**
+
+- **Spec Kit:** you want a guided path from specification to code, another agent, or its extensions and presets. It is far more widely used.
+- **Superpowers:** you want one complete method that starts by itself, or another agent. It is also far more widely used. You can [use it together with Agent Factory](docs/GETTING-STARTED.md#install-the-skills-as-a-plugin).
+- **Your own `AGENTS.md`:** a few rules are all you need.
 
 ## What it does not do
 

@@ -8,6 +8,11 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - **`adopt.py` warns when a file or folder that it skips looks wrong:** an empty file, a folder in place of a file, a skill folder without `SKILL.md`, or a broken link. It still changes nothing there.
 
+### Changed
+
+- The README starts with what is different about Agent Factory, a real update session, and a small first setup. It compares Agent Factory with Spec Kit, Superpowers and your own `AGENTS.md`, and says when those are the better choice.
+- The `security-code-review` skill credits Cloudflare's [security-audit-skill](https://github.com/cloudflare/security-audit-skill), whose method it follows. Before, only `security/README.md` and this changelog did.
+
 ### Fixed
 
 - **`adopt.py` no longer copies files and then stops without recording them.** It now checks every destination, and that `.agent-factory.json` can be written, before it copies the first file. Before, a destination that led outside the project, such as a linked `.claude` folder, stopped it partway, and `check_updates.py` never listed the files it had copied. To repair such a project, see [Common questions](docs/GETTING-STARTED.md#common-questions).

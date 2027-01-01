@@ -127,3 +127,7 @@ If the person wants a file, write `security-report/code-review.md`. First make s
 - Never copy a secret into the report. Give its file and line, and tell the person to replace it at its provider.
 - You suggest, and a person decides. This review does not block a merge, accept a risk, or replace the scanners.
 - A review finds some problems, not all of them, and a second run can find others. Never call the code secure.
+
+## Credit
+
+The method follows Cloudflare's [security-audit-skill](https://github.com/cloudflare/security-audit-skill) (MIT). The text here is our own.
