@@ -4,6 +4,8 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+## 0.14.0 - 2027-01-01
+
 ### Added
 
 - **`adopt.py` warns when a file or folder that it skips looks wrong:** an empty file, a folder in place of a file, a skill folder without `SKILL.md`, or a broken link. It still changes nothing there.
@@ -15,6 +17,7 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 - The commands in the getting-started guide and in `--help` use paths that work on Windows, macOS and Linux.
 - The example workflows `agent-factory-check.yml` and `secret-scan.yml` stop after 10 minutes, so a job that hangs does not run for hours. If you copied one, add `timeout-minutes: 10` below its `runs-on` line.
 - The links in the `subagent` template point to a release instead of `main`, so they do not change under a project that copied it.
+- For contributors: CI measures how much of the scripts and the guard hook the tests run, Ruff also checks for likely bugs, and `CONTRIBUTING.md` has a faster way to run the tests.
 
 ### Fixed
 
