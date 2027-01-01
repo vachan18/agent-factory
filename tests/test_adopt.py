@@ -1,16 +1,30 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ADOPT = ROOT / "scripts" / "adopt.py"
+
+
+def link_folder(link: Path, folder: Path) -> None:
+    """Link to a folder: a symlink, or on Windows a junction, which needs no special rights."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(folder), str(link))
+    else:
+        link.symlink_to(folder, target_is_directory=True)
 
 
 class AdoptCliTests(unittest.TestCase):
@@ -384,6 +398,162 @@ class AdoptCliTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("destination escapes the target directory", result.stderr)
             self.assertFalse((outside / "skills" / "api-design").exists())
+
+    def test_escaping_destination_stops_before_copying(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            outside = Path(temporary) / "outside"
+            target.mkdir()
+            outside.mkdir()
+            link_folder(target / ".claude", outside)
+
+            result = self.run_adopt(
+                target, "--agent", "claude-code", "--instructions", "--skills", "debugging", "--apply"
+            )
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("destination escapes the target directory", result.stderr)
+            self.assertEqual([path.name for path in target.iterdir()], [".claude"])
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_record_that_is_a_folder_stops_before_copying(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / ".agent-factory.json").mkdir()
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--instructions", "--apply")
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual([path.name for path in target.iterdir()], [".agent-factory.json"])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write a read-only file")
+    def test_read_only_record_stops_before_copying(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            record = target / ".agent-factory.json"
+            record.write_text('{"files": {}}', encoding="utf-8")
+            record.chmod(0o444)
+            self.addCleanup(lambda: record.exists() and record.chmod(0o644))
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--instructions", "--apply")
+            record.chmod(0o644)
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("cannot be written", result.stderr)
+            self.assertEqual([path.name for path in target.iterdir()], [".agent-factory.json"])
+
+    def import_adopt(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        self.addCleanup(sys.path.remove, str(ROOT / "scripts"))
+        import adopt
+
+        return adopt
+
+    def test_interrupted_record_write_keeps_the_old_record(self) -> None:
+        adopt = self.import_adopt()
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            record = target / ".agent-factory.json"
+            record.write_text('{"files": {}}', encoding="utf-8")
+
+            with mock.patch("os.replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                adopt.write_record(target, {"factory_version": "1.0.0", "files": {}})
+
+            self.assertEqual(record.read_text(encoding="utf-8"), '{"files": {}}')
+            self.assertEqual([path.name for path in target.iterdir()], [".agent-factory.json"])
+
+    def test_record_write_does_not_follow_a_planted_link(self) -> None:
+        adopt = self.import_adopt()
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            target.mkdir()
+            outside = Path(temporary) / "outside.txt"
+            outside.write_text("keep", encoding="utf-8")
+            # A hard link, because Windows needs special rights for a symlink to a file.
+            os.link(outside, target / ".agent-factory.json.tmp")
+
+            adopt.write_record(target, {"factory_version": "1.0.0", "files": {}})
+
+            self.assertEqual(outside.read_text(encoding="utf-8"), "keep")
+            self.assertEqual([path.name for path in target.iterdir()], [".agent-factory.json"])
+
+    def test_failed_record_write_is_reported(self) -> None:
+        adopt = self.import_adopt()
+        with tempfile.TemporaryDirectory() as temporary:
+            output, errors = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.object(adopt, "write_record", side_effect=OSError("disk full")),
+                contextlib.redirect_stdout(output),
+                contextlib.redirect_stderr(errors),
+            ):
+                code = adopt.main([temporary, "--agent", "claude-code", "--instructions", "--apply"])
+
+            self.assertEqual(code, 1)
+            self.assertIn("disk full", errors.getvalue())
+            self.assertIn("update_adopted.py", errors.getvalue())
+            self.assertNotIn("RECORDED", output.getvalue())
+
+    def test_skipped_item_that_looks_wrong_gives_a_warning(self) -> None:
+        arguments = ("--agent", "claude-code", "--instructions", "--skills", "debugging")
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / "AGENTS.md").write_text("", encoding="utf-8")
+            (target / "CLAUDE.md").mkdir()
+            (target / ".claude" / "skills" / "debugging").mkdir(parents=True)
+            (target / "docs").mkdir()
+            (target / "docs" / "AI-SDLC.md").write_text("our own guide\n", encoding="utf-8")
+
+            for extra in ((), ("--apply",)):
+                with self.subTest(extra=extra):
+                    result = self.run_adopt(target, *arguments, *extra)
+
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    lines = result.stdout.splitlines()
+                    warnings = [
+                        (lines[number - 1], line) for number, line in enumerate(lines) if line.startswith("WARNING:")
+                    ]
+                    skill = Path(".claude") / "skills" / "debugging"
+                    self.assertEqual(
+                        warnings,
+                        [
+                            ("SKIP (already exists): AGENTS.md", "WARNING: AGENTS.md is empty."),
+                            (
+                                "SKIP (already exists): CLAUDE.md",
+                                "WARNING: CLAUDE.md is a folder, but Agent Factory has a file here.",
+                            ),
+                            (f"SKIP (already exists): {skill}", f"WARNING: {skill} has no SKILL.md."),
+                        ],
+                    )
+            self.assertEqual((target / "AGENTS.md").read_text(encoding="utf-8"), "")
+            self.assertEqual(list((target / "CLAUDE.md").iterdir()), [])
+
+    def test_skill_folder_that_is_a_file_gives_a_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            skill = Path(temporary) / ".claude" / "skills" / "debugging"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("not a folder", encoding="utf-8")
+
+            result = self.run_adopt(Path(temporary), "--agent", "claude-code", "--skills", "debugging")
+
+            self.assertIn("debugging is not a folder, but Agent Factory has a folder here.", result.stdout)
+
+    def test_broken_link_gives_a_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            # Resolved, because Windows cannot expand a short path, such as RUNNER~1 in CI, in a link
+            # whose target is missing. The link would seem to lead out of the project.
+            target = Path(temporary).resolve()
+            missing = target / "missing"
+            missing.mkdir()
+            (target / ".claude" / "skills").mkdir(parents=True)
+            link_folder(target / ".claude" / "skills" / "debugging", missing)
+            missing.rmdir()
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--skills", "debugging")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("debugging is a link to something that does not exist.", result.stdout)
+
 
 
 if __name__ == "__main__":

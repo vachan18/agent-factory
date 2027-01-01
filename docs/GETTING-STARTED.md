@@ -265,7 +265,9 @@ The plugin passes `claude plugin validate`, and installs from GitHub and from a 
 
 **The agent ignores a skill.** Start a new session after adding files. Check that the skill is in the right folder for your agent (`.claude/skills/` for Claude Code, `.agents/skills/` for Copilot), then name the skill in your prompt.
 
-**The tool says `SKIP (already exists)`.** A file or folder with that name is already in your project. The tool never overwrites, so compare the two by hand and merge what you want.
+**The tool says `SKIP (already exists)`.** A file or folder with that name is already in your project. The tool never overwrites, so compare the two by hand and merge what you want. A `WARNING:` line below it means that what is there looks wrong, such as an empty file or a folder in place of a file. Remove or rename it, then run the command again.
+
+**`check_updates.py` does not list files that I copied.** In version 0.13.0 and older, `adopt.py` could stop partway without recording what it had copied. To record those files, move `.agent-factory.json` out of the project if there is one, then run `python scripts/update_adopted.py <project>` to preview, and again with `--apply`. Files that differ from the factory are kept, and then show as `DIFFERS`, because their origin is no longer known. Mark your own files with `--keep-local` again.
 
 **The tool says "target must be an existing project directory".** Create the folder first, or check the path. Put the path in quotes if it contains spaces.
 

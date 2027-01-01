@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
@@ -488,7 +489,8 @@ def validate_plugin_hooks(errors: list[str]) -> None:
                             )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args(argv)
     errors: list[str] = []
     files = markdown_files()
     validate_links(files, errors)
