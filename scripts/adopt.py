@@ -296,6 +296,36 @@ def write_record(target: Path, record: dict) -> None:
         raise
 
 
+def check_record(target: Path, parser: argparse.ArgumentParser, *, write: bool) -> None:
+    """Stop if the record is damaged or cannot be replaced. Call it before changing any project file.
+
+    With write, also create and remove the temporary file of write_record: on Windows, only an
+    attempt shows whether a folder can be written.
+    """
+    path = target / RECORD_NAME
+    if path.is_symlink() or not path.resolve().is_relative_to(target):
+        parser.error(f"{RECORD_NAME} must be a regular file inside the target directory")
+    if path.exists() and not path.is_file():
+        parser.error(f"{RECORD_NAME} must be a regular file, but it is a folder or something else")
+    if path.exists() and not os.access(path, os.W_OK):
+        parser.error(f"{RECORD_NAME} cannot be written; change its permissions, then run again")
+    try:
+        load_record(target)
+    except ValueError as error:
+        parser.error(f"{error}; fix or remove it, then run again")
+    if write:
+        temporary = target / f"{RECORD_NAME}.tmp"
+        try:
+            temporary.unlink(missing_ok=True)
+            temporary.open("x").close()
+            temporary.unlink()
+        except OSError as error:
+            parser.error(
+                f"{RECORD_NAME} cannot be written, because its temporary file cannot be created: {error}. "
+                "Nothing was changed. Fix the cause, then run again"
+            )
+
+
 def validate_source(source_path: Path, parser: argparse.ArgumentParser) -> Path:
     if source_path.is_symlink():
         parser.error(f"factory source must not be a symbolic link: {source_path}")
@@ -351,19 +381,6 @@ def main(argv: list[str] | None = None) -> int:
             "target must not be the Agent Factory directory or one of its subdirectories"
         )
 
-    if args.apply:
-        record_path = target / RECORD_NAME
-        if record_path.is_symlink() or not record_path.resolve().is_relative_to(target):
-            parser.error(f"{RECORD_NAME} must be a regular file inside the target directory")
-        if record_path.exists() and not record_path.is_file():
-            parser.error(f"{RECORD_NAME} must be a regular file, but it is a folder or something else")
-        if record_path.exists() and not os.access(record_path, os.W_OK):
-            parser.error(f"{RECORD_NAME} cannot be written; change its permissions, then run again")
-        try:
-            load_record(target)
-        except ValueError as error:
-            parser.error(f"{error}; fix or remove it, then run again")
-
     # Check every artifact before copying the first one. Stopping between two copies would leave the
     # earlier ones without a record, and later runs skip them, so updates would never find them.
     artifacts: list[tuple[Artifact, Path]] = []
@@ -374,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"destination escapes the target directory: {artifact.destination}"
             )
         artifacts.append((artifact, source))
+    check_record(target, parser, write=args.apply)
 
     recorded: list[Artifact] = []
     copied = 0
