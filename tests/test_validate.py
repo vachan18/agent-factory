@@ -4,6 +4,7 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -557,6 +558,26 @@ class ValidateTests(unittest.TestCase):
         validate.validate_plugin_hooks(errors)
 
         self.assertEqual(errors, [])
+
+
+class CommandLineTests(unittest.TestCase):
+    def run_validate(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+        script = Path(__file__).resolve().parents[1] / "scripts" / "validate.py"
+        return subprocess.run([sys.executable, str(script), *arguments], capture_output=True, text=True, check=False)
+
+    def test_help_shows_usage_without_validating(self) -> None:
+        result = self.run_validate("--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("usage:", result.stdout)
+        self.assertNotIn("Validation passed", result.stdout)
+
+    def test_unknown_argument_is_refused(self) -> None:
+        result = self.run_validate("--bogus")
+
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("unrecognized arguments: --bogus", result.stderr)
+
 
 
 if __name__ == "__main__":
