@@ -4,6 +4,16 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 ## Unreleased
 
+### Added
+
+- **`adopt.py` warns when a file or folder that it skips looks wrong:** an empty file, a folder in place of a file, a skill folder without `SKILL.md`, or a broken link. It still changes nothing there.
+
+### Fixed
+
+- **`adopt.py` no longer copies files and then stops without recording them.** It now checks every destination, and that `.agent-factory.json` can be written, before it copies the first file. Before, a destination that led outside the project, such as a linked `.claude` folder, stopped it partway, and `check_updates.py` never listed the files it had copied. To repair such a project, see [Common questions](docs/GETTING-STARTED.md#common-questions).
+- `.agent-factory.json` is written in one step, so an interrupted `adopt.py` or `update_adopted.py` cannot leave half a record. If `adopt.py` cannot write it, it says what to do.
+- `validate.py --help` shows the help, and an unknown argument is an error. Before, both ran the checks.
+
 ## 0.13.0 - 2026-12-26
 
 ### Added

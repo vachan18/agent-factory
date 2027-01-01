@@ -494,6 +494,64 @@ class AdoptCliTests(unittest.TestCase):
             self.assertIn("update_adopted.py", errors.getvalue())
             self.assertNotIn("RECORDED", output.getvalue())
 
+    def test_skipped_item_that_looks_wrong_gives_a_warning(self) -> None:
+        arguments = ("--agent", "claude-code", "--instructions", "--skills", "debugging")
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / "AGENTS.md").write_text("", encoding="utf-8")
+            (target / "CLAUDE.md").mkdir()
+            (target / ".claude" / "skills" / "debugging").mkdir(parents=True)
+            (target / "docs").mkdir()
+            (target / "docs" / "AI-SDLC.md").write_text("our own guide\n", encoding="utf-8")
+
+            for extra in ((), ("--apply",)):
+                with self.subTest(extra=extra):
+                    result = self.run_adopt(target, *arguments, *extra)
+
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    lines = result.stdout.splitlines()
+                    warnings = [
+                        (lines[number - 1], line) for number, line in enumerate(lines) if line.startswith("WARNING:")
+                    ]
+                    skill = Path(".claude") / "skills" / "debugging"
+                    self.assertEqual(
+                        warnings,
+                        [
+                            ("SKIP (already exists): AGENTS.md", "WARNING: AGENTS.md is empty."),
+                            (
+                                "SKIP (already exists): CLAUDE.md",
+                                "WARNING: CLAUDE.md is a folder, but Agent Factory has a file here.",
+                            ),
+                            (f"SKIP (already exists): {skill}", f"WARNING: {skill} has no SKILL.md."),
+                        ],
+                    )
+            self.assertEqual((target / "AGENTS.md").read_text(encoding="utf-8"), "")
+            self.assertEqual(list((target / "CLAUDE.md").iterdir()), [])
+
+    def test_skill_folder_that_is_a_file_gives_a_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            skill = Path(temporary) / ".claude" / "skills" / "debugging"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("not a folder", encoding="utf-8")
+
+            result = self.run_adopt(Path(temporary), "--agent", "claude-code", "--skills", "debugging")
+
+            self.assertIn("debugging is not a folder, but Agent Factory has a folder here.", result.stdout)
+
+    def test_broken_link_gives_a_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            missing = target / "missing"
+            missing.mkdir()
+            (target / ".claude" / "skills").mkdir(parents=True)
+            link_folder(target / ".claude" / "skills" / "debugging", missing)
+            missing.rmdir()
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--skills", "debugging")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("debugging is a link to something that does not exist.", result.stdout)
+
 
 
 if __name__ == "__main__":

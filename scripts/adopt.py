@@ -313,6 +313,19 @@ def validate_source(source_path: Path, parser: argparse.ArgumentParser) -> Path:
     return source
 
 
+def skip_warning(artifact: Artifact, destination: Path) -> str | None:
+    """What looks wrong with an existing destination that is skipped, if anything does."""
+    if not destination.exists():
+        return "is a link to something that does not exist"
+    if artifact.is_directory:
+        if not destination.is_dir():
+            return "is not a folder, but Agent Factory has a folder here"
+        return None if (destination / "SKILL.md").is_file() else "has no SKILL.md"
+    if destination.is_dir():
+        return "is a folder, but Agent Factory has a file here"
+    return "is empty" if destination.stat().st_size == 0 else None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -370,8 +383,11 @@ def main(argv: list[str] | None = None) -> int:
 
     for artifact, source in artifacts:
         destination = target / artifact.destination
-        if destination.exists() or destination.is_symlink():
+        if os.path.lexists(destination):  # also true for a broken link, including a Windows junction
             print(f"SKIP (already exists): {artifact.destination}")
+            warning = skip_warning(artifact, destination)
+            if warning:
+                print(f"WARNING: {artifact.destination} {warning}.")
             skipped += 1
             if args.hooks and artifact.destination == Path(HOOK_SETTINGS[1]):
                 print(f"Merge these settings (deny rules and hooks) into {artifact.destination} by hand:")
