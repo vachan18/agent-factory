@@ -150,6 +150,7 @@ def hidden_checks(case: dict, project_dir: Path) -> dict[str, bool] | None:
             encoding="utf-8",
             errors="replace",
             timeout=SCORE_TIMEOUT_SECONDS,
+            check=False,
         )
         problem = completed.stderr or completed.stdout
         if completed.returncode == 0:
@@ -336,6 +337,7 @@ def run_case(
             encoding="utf-8",
             errors="replace",
             timeout=case.get("timeout_seconds", 600),
+            check=False,
         )
         output = completed.stdout
     except subprocess.TimeoutExpired as error:

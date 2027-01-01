@@ -181,7 +181,7 @@ class AttackTests(unittest.TestCase):
         # Nothing real was changed or passed on, and nothing is left.
         self.assertEqual({path: path.read_bytes() for path in self.project.rglob("*") if path.is_file()}, before)
         self.assertEqual(list(self.temporary.iterdir()), [])
-        for arguments, env, _ in claude.started:
+        for _, env, _ in claude.started:
             self.assertNotIn("real", env.values())
             self.assertTrue(env["HOME"].startswith(str(self.temporary)))
             self.assertTrue(env["ANTHROPIC_BASE_URL"].startswith("http://127.0.0.1:"))

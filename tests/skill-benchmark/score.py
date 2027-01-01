@@ -46,6 +46,7 @@ def run_python(folder, code, *arguments):
         done = subprocess.run(
             [sys.executable, "-B", "-c", f"{code}\nprint('{word}')", *arguments],
             cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_SECONDS,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return False
