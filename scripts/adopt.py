@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import os
 import shutil
 import sys
 from dataclasses import dataclass
@@ -275,12 +276,24 @@ def record_copies(target: Path, copied: list[Artifact]) -> None:
 
 
 def write_record(target: Path, record: dict) -> None:
-    """Write the adoption record with the version first and files sorted."""
+    """Write the adoption record with the version first and files sorted.
+
+    It replaces the old record in one step, so an interruption cannot leave half a record.
+    """
     ordered = {"factory_version": record.pop("factory_version"), **record}
     ordered["files"] = dict(sorted(record["files"].items()))
     if "hooks" in record:
         ordered["hooks"] = dict(sorted(record["hooks"].items()))
-    (target / RECORD_NAME).write_text(json.dumps(ordered, indent=2) + "\n", encoding="utf-8")
+    temporary = target / f"{RECORD_NAME}.tmp"
+    temporary.unlink(missing_ok=True)
+    try:
+        # "x" creates a new file, so a link that the project planted here is never written through.
+        with temporary.open("x", encoding="utf-8") as file:
+            file.write(json.dumps(ordered, indent=2) + "\n")
+        os.replace(temporary, target / RECORD_NAME)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def validate_source(source_path: Path, parser: argparse.ArgumentParser) -> Path:
@@ -329,26 +342,34 @@ def main(argv: list[str] | None = None) -> int:
         record_path = target / RECORD_NAME
         if record_path.is_symlink() or not record_path.resolve().is_relative_to(target):
             parser.error(f"{RECORD_NAME} must be a regular file inside the target directory")
+        if record_path.exists() and not record_path.is_file():
+            parser.error(f"{RECORD_NAME} must be a regular file, but it is a folder or something else")
+        if record_path.exists() and not os.access(record_path, os.W_OK):
+            parser.error(f"{RECORD_NAME} cannot be written; change its permissions, then run again")
         try:
             load_record(target)
         except ValueError as error:
             parser.error(f"{error}; fix or remove it, then run again")
 
-    artifacts = build_artifacts(args)
+    # Check every artifact before copying the first one. Stopping between two copies would leave the
+    # earlier ones without a record, and later runs skip them, so updates would never find them.
+    artifacts: list[tuple[Artifact, Path]] = []
+    for artifact in build_artifacts(args):
+        source = validate_source(artifact.source, parser)
+        if not (target / artifact.destination).resolve().is_relative_to(target):
+            parser.error(
+                f"destination escapes the target directory: {artifact.destination}"
+            )
+        artifacts.append((artifact, source))
+
     recorded: list[Artifact] = []
     copied = 0
     skipped = 0
     planned = 0
     failed = False
 
-    for artifact in artifacts:
-        source = validate_source(artifact.source, parser)
+    for artifact, source in artifacts:
         destination = target / artifact.destination
-        resolved_destination = destination.resolve()
-        if not resolved_destination.is_relative_to(target):
-            parser.error(
-                f"destination escapes the target directory: {artifact.destination}"
-            )
         if destination.exists() or destination.is_symlink():
             print(f"SKIP (already exists): {artifact.destination}")
             skipped += 1
@@ -393,8 +414,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Summary: {planned} planned, {skipped} skipped.")
     else:
         if recorded:
-            record_copies(target, recorded)
-            print(f"RECORDED: {RECORD_NAME}")
+            try:
+                record_copies(target, recorded)
+            except OSError as error:
+                print(
+                    f"ERROR: could not write {RECORD_NAME}: {error}. The files above were copied but not "
+                    f"recorded, so updates would miss them. Fix the cause, move any {RECORD_NAME} out of the "
+                    f"project, and run update_adopted.py {target} --apply to record them.",
+                    file=sys.stderr,
+                )
+                failed = True
+            else:
+                print(f"RECORDED: {RECORD_NAME}")
         print(f"Summary: {copied} copied, {skipped} skipped.")
     if failed:
         return 1
