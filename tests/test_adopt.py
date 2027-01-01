@@ -540,7 +540,9 @@ class AdoptCliTests(unittest.TestCase):
 
     def test_broken_link_gives_a_warning(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            target = Path(temporary)
+            # Resolved, because Windows cannot expand a short path, such as RUNNER~1 in CI, in a link
+            # whose target is missing. The link would seem to lead out of the project.
+            target = Path(temporary).resolve()
             missing = target / "missing"
             missing.mkdir()
             (target / ".claude" / "skills").mkdir(parents=True)
