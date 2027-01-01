@@ -3,4 +3,5 @@ __pycache__/
 eval-results/
 .claude/settings.local.json
 .venv/
+.coverage*
 .vscode/

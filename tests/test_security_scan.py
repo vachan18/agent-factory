@@ -189,7 +189,7 @@ class RunnerTests(ScanTest):
         child = int((self.fake / "child.txt").read_text())
         time.sleep(0.5)
         if os.name == "nt":
-            self.assertNotIn(f" {child} ", subprocess.run(["tasklist", "/FI", f"PID eq {child}"], capture_output=True, text=True).stdout)
+            self.assertNotIn(f" {child} ", subprocess.run(["tasklist", "/FI", f"PID eq {child}"], capture_output=True, text=True, check=False).stdout)
         else:
             state = Path(f"/proc/{child}/stat")
             self.assertTrue(not state.exists() or state.read_text().rpartition(")")[2].split()[0] == "Z")
@@ -715,7 +715,7 @@ class FindingsTests(ScanTest):
     def test_no_secret_is_shown(self) -> None:
         token = planted.token()
         self.write({"key.py": f"key = '{token}'\n"})
-        words = {name: f"It uses {token}" for name in ("title", "attacker", "missing_check", "impact", "fix", "component")}
+        words = dict.fromkeys(("title", "attacker", "missing_check", "impact", "fix", "component"), f"It uses {token}")
         self.give(self.finding(**words), self.finding(path=[{"file": "key.py", "line": 1, "code": f"key = '{token}'"}]), read=[token])
         self.assertEqual(sum(bool(item["agent"]) for item in self.data["problems"]), 2)
         self.assertNotIn(token, self.markdown + json.dumps(self.data) + self.printed.getvalue())

@@ -1,13 +1,42 @@
-# Settings for the lint and type checks only: Agent Factory is not an installable package.
+# Settings for the lint, type and coverage checks only: Agent Factory is not an installable package.
 
 [tool.ruff]
 target-version = "py310"
 
 [tool.ruff.lint]
-# Ruff's default rules, listed so a ruff upgrade or a personal ruff config cannot change them.
-select = ["E4", "E7", "E9", "F"]
+# Ruff's default rules, listed so a ruff upgrade or a personal ruff config cannot change them, and the groups that
+# find likely bugs: bugbear (B), comprehensions (C4), pie (PIE), Pylint errors and warnings (PLE, PLW), old syntax (UP).
+select = ["E4", "E7", "E9", "F", "B", "C4", "PIE", "PLE", "PLW", "UP"]
+ignore = [
+    "B009", # getattr(stream, "reconfigure") is on purpose: mypy does not know the method
+    "B905", # many zip() calls are uneven on purpose, such as a list with its own next items; the others were checked by hand
+    "PLW0603", # the guard hook is one file, and keeps its state in globals
+    "PLW2901", # cleaning up a loop variable in place, such as line = line.strip()
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Each of these holds mistakes on purpose, for the benchmark and the security tests. Never "fix" them.
+"tests/skill-benchmark/app/**" = ["B", "C4", "PIE", "PLE", "PLW", "UP"]
+"tests/skill-benchmark/tasks/**" = ["B", "C4", "PIE", "PLE", "PLW", "UP"]
+"tests/planted_app.py" = ["B", "C4", "PIE", "PLE", "PLW", "UP"]
+# Checked by hand: the loop variables are right. Any edit makes the guard look outdated in every project that copied it.
+"examples/hooks/guard.py" = ["B007", "B020"]
+# A test often defines a function in a loop and calls it in the same round.
+"tests/*.py" = ["B023"]
 
 [tool.mypy]
 python_version = "3.10"
 # The shipped scripts and the example hook. Tests load scripts with importlib, which mypy cannot follow.
 files = ["scripts", "examples/hooks"]
+
+[tool.coverage.run]
+branch = true
+parallel = true
+# Most tests start the scripts as separate programs. Without this, those runs are not counted.
+patch = ["subprocess"]
+source = ["scripts", "examples/hooks"]
+# A test file that only starts other programs has nothing to measure itself.
+disable_warnings = ["no-data-collected"]
+
+[tool.coverage.report]
+skip_empty = true

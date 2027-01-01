@@ -48,6 +48,16 @@ mypy
 
 CI runs the same checks on Linux, Windows and macOS. It runs them on pull requests, not on a branch without one: open a draft pull request, or start the workflow by hand. Install the `ruff` and `mypy` versions named in [the workflow](.github/workflows/validate.yml).
 
+Ruff checks for likely bugs, not only for style. The folders in `tests/` that hold mistakes on purpose are left out of those rules in [`pyproject.toml`](pyproject.toml): do not "fix" them.
+
+CI also measures which lines and branches of the scripts and the guard hook the tests run. The table is in the summary of the `coverage` job. There is no minimum: use it to find code without a test. To measure it yourself, install the `coverage` version named in the workflow, then run:
+
+```text
+coverage run -m unittest discover -s tests
+coverage combine
+coverage report
+```
+
 `tests/test_upgrade.py` upgrades projects set up by every released version. It needs the release tags and is skipped without them; run `git fetch --tags` first.
 
 `scripts/agent_eval.py --run` calls a model and uses your own Claude usage. It is optional; say in the pull request whether you ran it.

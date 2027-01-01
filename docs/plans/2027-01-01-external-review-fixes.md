@@ -25,7 +25,7 @@ Baseline on `main` (`b068773`): 35 of 35 test files pass, 788 tests, 14 skipped.
 | 7 | The README does not lead with what is different, and has no comparison, transcript or badges | Confirmed. But the review is wrong that Spec Kit only scaffolds: it tracks its files and stops before it replaces an edited one | Phase 2 |
 | 8 | The quick start shows the Windows path first | Confirmed | Phase 2 |
 | 9 | The `security-code-review` skill does not credit Cloudflare. `security/README.md` and the changelog do | Partly right | Phase 2 |
-| 10 | No coverage measurement, and only basic lint rules | Confirmed | Phase 3 |
+| 10 | No coverage measurement, and only basic lint rules | Confirmed. The first measurement shows 96% | Phase 3 |
 | 11 | No measured benefit from the skills | True, already published | Phase 3 |
 | 12 | No outside users, a wide scope and fast releases | True | Phase 3 |
 | 13 | Too much process for small work | Overstated | Not changing |
@@ -118,3 +118,5 @@ Done when: every command shown was run, every comparison fact has a source, and 
 | 2027-01-01 | Phase 1 checks | Done | Full suite, Ruff, mypy, `validate.py`; adopt, update from 0.12.0 and rollback in scratch projects | Windows only. Linux and macOS run in CI |
 | 2027-01-01 | Phase 1 merge | Done | [#170](https://github.com/vachan18/agent-factory/pull/170), all CI checks pass | The first CI run failed: a new test used a short Windows path. Fixed in the test |
 | 2027-01-01 | Phase 2, points 1 to 7 | Done, the owner approved the opening | Session recorded in a scratch project; all links and badges load; `validate.py` passes | The comparison uses the documentation of Spec Kit 1.5.1 and Superpowers 7.1.0. The macOS/Linux command was run on Windows only, with `python` |
+| 2027-01-01 | Phase 2 merge | Done | [#171](https://github.com/vachan18/agent-factory/pull/171), all CI checks pass | |
+| 2027-01-01 | Phase 3, coverage and lint | Done | Full suite with coverage on Windows: 35 of 35 files, 96% of lines and branches; Ruff and mypy pass | The owner asked for it. No minimum. Files with planted mistakes, and `guard.py` for two rules, are left out on purpose |
