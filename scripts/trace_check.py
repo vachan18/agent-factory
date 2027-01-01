@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
             "Report traceability gaps in a project's requirements.md, spec.md and "
             "security-threat-model.md. Reads only; exits 1 when gaps are found."
         ),
-        epilog="Example: python scripts/trace_check.py C:\\work\\my-app",
+        epilog="Example: python scripts/trace_check.py path/to/my-app",
     )
     parser.add_argument("target", type=Path, help="existing project directory")
     args = parser.parse_args(argv)

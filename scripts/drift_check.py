@@ -170,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
             "Report documentation that links to missing files or names files that were deleted or "
             "renamed. Reads only; exits 1 when it finds any."
         ),
-        epilog="Example: python scripts/drift_check.py C:\\work\\my-app",
+        epilog="Example: python scripts/drift_check.py path/to/my-app",
     )
     parser.add_argument("target", type=Path, help="existing project directory in a git repository")
     args = parser.parse_args(argv)

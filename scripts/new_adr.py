@@ -23,7 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
             "highest existing ADR. Uses the project's docs/adr/template.md if it exists, "
             "otherwise the Agent Factory template. Previews by default and never overwrites."
         ),
-        epilog='Example: python scripts/new_adr.py C:\\work\\my-app "Use PostgreSQL" --apply',
+        epilog='Example: python scripts/new_adr.py path/to/my-app "Use PostgreSQL" --apply',
     )
     parser.add_argument("target", type=Path, help="existing project directory")
     parser.add_argument("title", help="short decision title, for example \"Use PostgreSQL\"")

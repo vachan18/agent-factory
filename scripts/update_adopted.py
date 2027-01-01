@@ -297,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
             "Update the skills, instructions and guard hook a project copied from Agent Factory. Previews by "
             "default; backs up every replaced file; --rollback undoes the last update."
         ),
-        epilog="Example: python scripts/update_adopted.py C:\\work\\my-app --apply",
+        epilog="Example: python scripts/update_adopted.py path/to/my-app --apply",
     )
     parser.add_argument("target", type=Path, help="existing project directory")
     parser.add_argument("--apply", action="store_true", help="make the changes (without it, only preview)")
