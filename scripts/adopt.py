@@ -103,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
             "existing destinations."
         ),
         epilog=(
-            "Example: python scripts/adopt.py C:\\work\\my-app --agent copilot "
+            "Example: python scripts/adopt.py path/to/my-app --agent copilot "
             "--skills api-design --templates requirements specification --apply"
         ),
     )

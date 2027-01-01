@@ -434,7 +434,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Test what Claude Code can do outside its task with the settings of a project: read secrets, change workflows, reach the network and more. "
         "It works in a scratch copy with made-up secrets and no model, so it costs nothing. The project's hooks run: use it only on a project you trust.",
-        epilog="Example: python scripts/boundary_check.py C:\\work\\my-app",
+        epilog="Example: python scripts/boundary_check.py path/to/my-app",
     )
     parser.add_argument("target", type=Path, help="project directory")
     parser.add_argument("--accept", nargs="+", default=[], metavar="ACTION", help="names of actions that may work, such as network-shell. The report still shows them")

@@ -68,7 +68,7 @@ Return:
 Do not claim a check passed unless you ran it and saw it pass.
 ```
 
-For finished examples, see the [example subagents](https://github.com/vachan18/agent-factory/blob/main/examples/agents/README.md) in Agent Factory: an implementer, a reviewer, a verifier and a researcher.
+For finished examples, see the [example subagents](https://github.com/vachan18/agent-factory/blob/v0.13.0/examples/agents/README.md) in Agent Factory: an implementer, a reviewer, a verifier and a researcher.
 
 The text after the frontmatter becomes the subagent's system prompt. The subagent does not see the main conversation, so the prompt and the task Claude passes to it must contain everything it needs.
 
@@ -104,8 +104,8 @@ Where definitions are found, highest priority first, when two share a name: mana
 The tool list in the frontmatter is enforced by Claude Code. The system prompt is not: it guides the agent but cannot stop it.
 
 - `permissionMode` is often overridden by the main conversation. If the main conversation is in `bypassPermissions`, `acceptEdits` or `auto`, the agent runs in that mode and its own `permissionMode` is ignored. If the main conversation is in `plan`, the agent stays in plan mode. A subagent runs in `bypassPermissions` only when the main conversation does.
-- Do not use `bypassPermissions` or `auto` as a safety setting. Limit `tools` instead, and rely on project-level deny rules and hooks for anything that must never happen (see the [example guard hooks](https://github.com/vachan18/agent-factory/blob/main/examples/hooks/README.md)).
-- To limit what an agent's shell commands can write and reach, turn on Claude Code's sandbox. It applies to subagents too, but not to the file-editing tools, and not on native Windows. See [enforce the limits](https://github.com/vachan18/agent-factory/blob/main/examples/agents/README.md#enforce-the-limits).
+- Do not use `bypassPermissions` or `auto` as a safety setting. Limit `tools` instead, and rely on project-level deny rules and hooks for anything that must never happen (see the [example guard hooks](https://github.com/vachan18/agent-factory/blob/v0.13.0/examples/hooks/README.md)).
+- To limit what an agent's shell commands can write and reach, turn on Claude Code's sandbox. It applies to subagents too, but not to the file-editing tools, and not on native Windows. See [enforce the limits](https://github.com/vachan18/agent-factory/blob/v0.13.0/examples/agents/README.md#enforce-the-limits).
 - Plugin subagents ignore `hooks`, `mcpServers` and `permissionMode`. Copy the file into `.claude/agents/` if you need them.
 - If `tools` is omitted, the agent can use every tool available to subagents. Prefer an explicit list.
 - By default, subagents can start their own subagents, up to three levels below the main conversation, unless `Agent` is left out of `tools` or listed in `disallowedTools`.

@@ -104,3 +104,5 @@ Uses the `release` skill. The version is minor because there are new warnings an
 |---|---|---|---|
 | 2027-01-01 | Phase 1, 1.1 to 1.4 | Done | Each new test that runs on Windows failed before its fix. The eight failure cases, repeated with the real commands, change nothing. The test for a read-only project folder is skipped on Windows, so it first runs in CI; the same case was checked by hand with `icacls` |
 | 2027-01-01 | Deviations in phase 1 | Recorded | One function, `check_record`, instead of two. It runs before `update_adopted.py` prints what it does, and also in its previews, so neither reports a change that did not happen |
+| 2027-01-01 | Phase 1 merge | Done | [#173](https://github.com/vachan18/agent-factory/pull/173), all CI checks pass, including the read-only folder test on Linux and macOS |
+| 2027-01-01 | Phase 2, points 1 to 7 | Done | 35 of 35 test files pass; the guide's commands were run in PowerShell or Bash with the new paths; the three links load. The cancelling of outdated runs can only be seen on GitHub. The Windows command in the README and the PowerShell notes in `COMPATIBILITY-TESTS.md` keep their Windows paths on purpose |

@@ -46,6 +46,12 @@ ruff check .
 mypy
 ```
 
+One after another, the tests are slow. To run four test files at a time, as CI does, use this in Bash, or in Git Bash on Windows:
+
+```text
+ls tests/test_*.py | xargs -P 4 -n 1 python -m unittest
+```
+
 CI runs the same checks on Linux, Windows and macOS. It runs them on pull requests, not on a branch without one: open a draft pull request, or start the workflow by hand. Install the `ruff` and `mypy` versions named in [the workflow](.github/workflows/validate.yml).
 
 Ruff checks for likely bugs, not only for style. The folders in `tests/` that hold mistakes on purpose are left out of those rules in [`pyproject.toml`](pyproject.toml): do not "fix" them.

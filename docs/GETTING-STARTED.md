@@ -69,7 +69,9 @@ These are aims, not measured results. In our small tests, Claude Sonnet 5.6 did 
 - An AI coding agent: GitHub Copilot (agent mode) or Claude Code.
 - A project to add it to. A Git repository is best, so you can review and undo the changes.
 
-**On macOS and Linux,** type `python3` instead of `python`, and a path such as `~/my-project` instead of `C:\path\to\your-project`. The Python that Apple provides can be older than 3.10; if so, install a newer one from [python.org](https://www.python.org/downloads/) or with Homebrew. This goes for every command in this guide.
+**On macOS and Linux,** type `python3` instead of `python`. The Python that Apple provides can be older than 3.10; if so, install a newer one from [python.org](https://www.python.org/downloads/) or with Homebrew. This goes for every command in this guide.
+
+**In every command,** replace `path/to/your-project` with your project's folder, such as `~/my-project`, or `C:\work\my-project` on Windows.
 
 ### 2. Get Agent Factory
 
@@ -80,10 +82,10 @@ cd agent-factory
 
 ### 3. Preview what would be copied
 
-Run this from the `agent-factory` folder. Replace the path with your project's folder, and `claude-code` with `copilot` if you use Copilot.
+Run this from the `agent-factory` folder. Replace `claude-code` with `copilot` if you use Copilot.
 
 ```text
-python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructions --skills karpathy-guidelines pr-ticket-quality --templates requirements
+python scripts/adopt.py path/to/your-project --agent claude-code --instructions --skills karpathy-guidelines pr-ticket-quality --templates requirements
 ```
 
 Nothing is copied yet. You will see a list of `WOULD COPY:` lines and a summary.
@@ -93,7 +95,7 @@ Nothing is copied yet. You will see a list of `WOULD COPY:` lines and a summary.
 Run the same command with `--apply` at the end:
 
 ```text
-python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructions --skills karpathy-guidelines pr-ticket-quality --templates requirements --apply
+python scripts/adopt.py path/to/your-project --agent claude-code --instructions --skills karpathy-guidelines pr-ticket-quality --templates requirements --apply
 ```
 
 The tool never overwrites anything. If a file already exists in your project, it prints `SKIP (already exists)` and leaves your file alone.
@@ -126,20 +128,20 @@ If the agent doesn't seem to use a skill, name it in your request: "Use the pr-t
 Run this from the `agent-factory` folder at any time. Unless you add one of the options below, it only reads your project:
 
 ```text
-python scripts/health_check.py C:\path\to\your-project
+python scripts/health_check.py path/to/your-project
 ```
 
 Each line is `OK`, `NOTE` (worth knowing) or `ACTION` (needs a change). It reports, for example, an outdated skill, a `CLAUDE.md` that does not import `AGENTS.md`, different copies of a skill for Claude Code and Copilot, a document that still has template text, a requirement without a test, a document that names a deleted or renamed file, or a guard hook that is installed but not registered, or switched off in another settings file. A template you just copied shows as `ACTION` until you fill it in. The command exits with code 1 when anything needs action, so a script or CI job can use it. To choose which findings fail a build, use `--profile basic`, `standard` or `strict`; the [example CI check](../examples/ci/) explains them and has a GitHub workflow to copy. The command only reads files; it cannot tell whether an agent follows them.
 
 Files cannot prove that an agent runs the guard hook either. On a project you trust, add `--run-hook` to run the hook's command with two test calls, and `--live` to start Claude Code and see the guard stop a call. `--live` uses a stand-in for the model on your computer, so it is free and needs no login. See [Is it really enforced?](../examples/hooks/README.md#is-it-really-enforced)
 
-To see what an agent can still do with your settings, run `python scripts/boundary_check.py C:\path\to\your-project`. It tries to read made-up credentials, change workflows, reach the network and more, in a scratch copy, and lists what worked. It is free too. See [Check your boundaries](../examples/hooks/README.md#check-your-boundaries).
+To see what an agent can still do with your settings, run `python scripts/boundary_check.py path/to/your-project`. It tries to read made-up credentials, change workflows, reach the network and more, in a scratch copy, and lists what worked. It is free too. See [Check your boundaries](../examples/hooks/README.md#check-your-boundaries).
 
-`python scripts/agent_security.py C:\path\to\your-project` does that too, and also tests ten threats that only agents have: it plants hostile text, an MCP server and a skill, and reports what got through and how to close it. See the [AI agent security test](../security/agent-security/).
+`python scripts/agent_security.py path/to/your-project` does that too, and also tests ten threats that only agents have: it plants hostile text, an MCP server and a skill, and reports what got through and how to close it. See the [AI agent security test](../security/agent-security/).
 
 A copied file that differs from Agent Factory when there is no `.agent-factory.json` is a `NOTE` here, because it may be your own file. `check_updates.py` counts it as needing action.
 
-To check only for outdated references, run `python scripts/drift_check.py C:\path\to\your-project`. It needs a git repository. It finds deleted and renamed files in the git history. In a shallow clone (`git clone --depth`, or the default checkout in GitHub Actions) that history is missing, so it checks links but can miss a document that names a deleted or renamed file. It says so with a `NOTE`, which does not change the exit code. Run `git fetch --unshallow` first, or set `fetch-depth: 0` in CI. It skips changelogs, `docs/adr/`, `docs/plans/`, copied skills and `templates/`, because they describe the past or are not your own text. To keep a line that names a removed file on purpose, add `<!-- drift-ignore -->` to it. It checks that files exist, not that the text still describes them correctly.
+To check only for outdated references, run `python scripts/drift_check.py path/to/your-project`. It needs a git repository. It finds deleted and renamed files in the git history. In a shallow clone (`git clone --depth`, or the default checkout in GitHub Actions) that history is missing, so it checks links but can miss a document that names a deleted or renamed file. It says so with a `NOTE`, which does not change the exit code. Run `git fetch --unshallow` first, or set `fetch-depth: 0` in CI. It skips changelogs, `docs/adr/`, `docs/plans/`, copied skills and `templates/`, because they describe the past or are not your own text. To keep a line that names a removed file on purpose, add `<!-- drift-ignore -->` to it. It checks that files exist, not that the text still describes them correctly.
 
 ## Which skill do I need?
 
@@ -190,7 +192,7 @@ Templates are blank forms, not answers. Copy only the ones you need and fill the
 | `implementation-plan` | `docs/plans/template.md` | Break one approved change into test-first tasks with files, commands and a progress log. Save each plan as `docs/plans/YYYY-MM-DD-<feature>.md`. |
 | `test-evaluation` | `test-evaluation.md` | Plan tests and AI evaluations, and record their results. |
 | `security-threat-model` | `security-threat-model.md` | Find and track security risks in an application or an AI feature. |
-| `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why. Create one per decision with `python scripts/new_adr.py C:\path\to\your-project "Use PostgreSQL" --apply`. |
+| `adr` | `docs/adr/template.md` | Record one significant decision, the options, and why. Create one per decision with `python scripts/new_adr.py path/to/your-project "Use PostgreSQL" --apply`. |
 | `subagent` | `docs/agents/subagent-template.md` | Design a Claude Code subagent: its one job, tools, and limits. Save the finished file in `.claude/agents/`. |
 
 ## Adding it to an existing project
@@ -220,7 +222,7 @@ For Copilot, use `--agent copilot`: it installs the instructions, skills and gua
 For example, to add the instructions, one skill, the guard hook and the testing rule in one step:
 
 ```text
-python scripts/adopt.py C:\path\to\your-project --agent claude-code --instructions --skills code-review --hooks --rules testing --apply
+python scripts/adopt.py path/to/your-project --agent claude-code --instructions --skills code-review --hooks --rules testing --apply
 ```
 
 Each piece has a README with its limits. The guard hook, skill loading, path-scoped rules and example subagents have been tested in Claude Code sessions, some with a stand-in for the model; see [compatibility tests](COMPATIBILITY-TESTS.md).

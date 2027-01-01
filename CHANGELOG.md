@@ -12,6 +12,9 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 
 - The README starts with what is different about Agent Factory, a real update session, and a small first setup. It compares Agent Factory with Spec Kit, Superpowers and your own `AGENTS.md`, and says when those are the better choice.
 - The `security-code-review` skill credits Cloudflare's [security-audit-skill](https://github.com/cloudflare/security-audit-skill), whose method it follows. Before, only `security/README.md` and this changelog did.
+- The commands in the getting-started guide and in `--help` use paths that work on Windows, macOS and Linux.
+- The example workflows `agent-factory-check.yml` and `secret-scan.yml` stop after 10 minutes, so a job that hangs does not run for hours. If you copied one, add `timeout-minutes: 10` below its `runs-on` line.
+- The links in the `subagent` template point to a release instead of `main`, so they do not change under a project that copied it.
 
 ### Fixed
 

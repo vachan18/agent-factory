@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
             "Report which skills, instructions and guard hook a project copied from Agent Factory are out of "
             "date. Reads only; exits 1 when something needs action."
         ),
-        epilog="Example: python scripts/check_updates.py C:\\work\\my-app",
+        epilog="Example: python scripts/check_updates.py path/to/my-app",
     )
     parser.add_argument("target", type=Path, help="existing project directory")
     args = parser.parse_args(argv)

@@ -389,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
             "documents, traceability, references and the guard hook. Only reads files, unless you add --run-hook or --live; "
             "exits 1 when something needs action."
         ),
-        epilog="Example: python scripts/health_check.py C:\\work\\my-app",
+        epilog="Example: python scripts/health_check.py path/to/my-app",
     )
     parser.add_argument("target", type=Path, help="existing project directory")
     parser.add_argument(
