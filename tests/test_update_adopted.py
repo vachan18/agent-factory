@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
+import os
 import shutil
 import stat
 import subprocess
@@ -9,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -522,6 +526,96 @@ class UpdateAdoptedCliTests(unittest.TestCase):
         self.assertEqual(self.read(SKILL), "old factory text\n")
         self.assertEqual(self.record(), record)
         self.assertEqual(list((self.target / BACKUPS).iterdir()), [])
+
+    def snapshot(self) -> dict[str, bytes | None]:
+        """Every file in the project with its content, and every folder."""
+        return {
+            path.relative_to(self.target).as_posix(): path.read_bytes() if path.is_file() else None
+            for path in self.target.rglob("*")
+        }
+
+    def update_with_failing_record_write(self, *arguments: str) -> tuple[int, str]:
+        """Run the update in this process, with a disk that is full when the record is written."""
+        sys.path.insert(0, str(ROOT / "scripts"))
+        self.addCleanup(sys.path.remove, str(ROOT / "scripts"))
+        import update_adopted
+
+        # main() sets how the output handles characters that the console cannot print.
+        output, errors = io.TextIOWrapper(io.BytesIO(), encoding="utf-8"), io.StringIO()
+        with (
+            mock.patch("os.replace", side_effect=OSError("disk full")),
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(errors),
+        ):
+            code = update_adopted.main([str(self.target), *arguments])
+        return code, errors.getvalue()
+
+    def assert_refused_without_changes(self, before: dict[str, bytes | None], *arguments: str) -> None:
+        result = self.update(*arguments)
+
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(RECORD, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        for claim in ("REPLACED", "RESTORED"):
+            self.assertNotIn(claim, result.stdout)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_stops_before_changes_if_the_record_cannot_be_written(self) -> None:
+        self.make_outdated()
+        (self.target / f"{RECORD}.tmp").mkdir()
+
+        self.assert_refused_without_changes(self.snapshot(), "--apply")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write a read-only file")
+    def test_update_stops_before_changes_if_the_record_is_read_only(self) -> None:
+        self.make_outdated()
+        record = self.target / RECORD
+        record.chmod(stat.S_IREAD)
+        self.addCleanup(record.chmod, stat.S_IREAD | stat.S_IWRITE)
+
+        self.assert_refused_without_changes(self.snapshot(), "--apply")
+
+    def test_rollback_stops_before_changes_if_the_record_cannot_be_written(self) -> None:
+        self.make_outdated()
+        self.assertEqual(self.update("--apply").returncode, 0)
+        (self.target / f"{RECORD}.tmp").mkdir()
+
+        self.assert_refused_without_changes(self.snapshot(), "--rollback", "--apply")
+
+    def test_update_that_cannot_write_the_record_can_be_rolled_back(self) -> None:
+        self.make_outdated()
+        before = self.record()
+
+        code, errors = self.update_with_failing_record_write("--apply")
+
+        self.assertEqual(code, 1)
+        self.assertIn("disk full", errors)
+        self.assertIn("--rollback --apply", errors)
+
+        rolled_back = self.update("--rollback", "--apply")
+
+        self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+        self.assertEqual(self.read(SKILL), "old factory text\n")
+        self.assertEqual(self.record(), before)
+
+    def test_rollback_that_cannot_write_the_record_can_be_run_again(self) -> None:
+        self.make_outdated()
+        before = self.record()
+        self.assertEqual(self.update("--apply").returncode, 0)
+
+        code, errors = self.update_with_failing_record_write("--rollback", "--apply")
+
+        self.assertEqual(code, 1)
+        self.assertIn("disk full", errors)
+        self.assertIn("run the same command again", errors)
+
+        again = self.update("--rollback", "--apply")
+
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(self.read(SKILL), "old factory text\n")
+        self.assertEqual(self.record(), before)
+        self.assertEqual(list((self.target / BACKUPS).iterdir()), [])
+        self.assertNotIn("EDITED", self.run_script(CHECK).stdout)
 
     def test_rollback_saves_a_file_changed_since_the_update(self) -> None:
         self.make_outdated()

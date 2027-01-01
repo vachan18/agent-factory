@@ -16,7 +16,9 @@ Notable changes to Agent Factory. Versions follow the policy in [VERSIONING.md](
 ### Fixed
 
 - **`adopt.py` no longer copies files and then stops without recording them.** It now checks every destination, and that `.agent-factory.json` can be written, before it copies the first file. Before, a destination that led outside the project, such as a linked `.claude` folder, stopped it partway, and `check_updates.py` never listed the files it had copied. To repair such a project, see [Common questions](docs/GETTING-STARTED.md#common-questions).
-- `.agent-factory.json` is written in one step, so an interrupted `adopt.py` or `update_adopted.py` cannot leave half a record. If `adopt.py` cannot write it, it says what to do.
+- `.agent-factory.json` is written in one step, so an interrupted `adopt.py` or `update_adopted.py` cannot leave half a record. If the write fails, they say what to do.
+- **`update_adopted.py` checks that `.agent-factory.json` can be written before it changes the first file,** also with `--rollback`. Before, a read-only record stopped an update after it had replaced files, with an error that did not say how to undo it.
+- The preview of `adopt.py` refuses a damaged `.agent-factory.json`, as `--apply` already did.
 - `validate.py --help` shows the help, and an unknown argument is an error. Before, both ran the checks.
 
 ## 0.13.0 - 2026-12-26

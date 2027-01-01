@@ -23,7 +23,16 @@ import stat
 import sys
 from pathlib import Path
 
-from adopt import FACTORY_ROOT, HOOK_GUARD, RECORD_NAME, content_hash, factory_version, load_record, write_record
+from adopt import (
+    FACTORY_ROOT,
+    HOOK_GUARD,
+    RECORD_NAME,
+    check_record,
+    content_hash,
+    factory_version,
+    load_record,
+    write_record,
+)
 from check_updates import HOOK_SOURCES, compare, hook_entries
 
 BACKUP_DIR = ".agent-factory-backup"
@@ -111,6 +120,7 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     if not (replace or add or to_record or mark_local):
         print("Nothing to update.")
         return 0
+    check_record(target, parser, write=args.apply)
 
     for destination, source in replace:
         path = project_path(target, destination, parser)
@@ -165,7 +175,15 @@ def update(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPars
     for destination, source in mark_local:
         entry = recorded_files.get(destination) or {"source": source, "sha256": None}
         new_record.setdefault(section(destination), {})[destination] = {**entry, "local": True}
-    write_record(target, new_record)
+    try:
+        write_record(target, new_record)
+    except OSError as error:
+        print(
+            f"ERROR: the files were updated, but {RECORD_NAME} could not be written: {error}. Fix the "
+            "cause, undo the update with --rollback --apply, then run it again.",
+            file=sys.stderr,
+        )
+        return 1
     if any(destination == HOOK_GUARD[1] for destination, _ in replace):
         print("The guard hook changed. Run health_check.py to see whether its settings need changes too.")
     print(f"Backup: {backup.relative_to(target).as_posix()}. Undo with --rollback --apply.")
@@ -231,6 +249,8 @@ def rollback(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPa
         record = record_after_rollback(target, backup, info)
     except ValueError as error:
         parser.error(f"{error}; fix or remove it, then run again")
+    if record is not None:
+        check_record(target, parser, write=args.apply)
     changed = changed_since_update(target, backup, info)
     changed_dir = target / BACKUP_DIR / f"{CHANGED_PREFIX}{backup.name}"
     for destination in changed:
@@ -246,18 +266,26 @@ def rollback(target: Path, args: argparse.Namespace, parser: argparse.ArgumentPa
     if not args.apply:
         print("Dry run only. Add --apply to roll back.")
         return 0
-    for destination in changed:
-        copy_to(target / destination, changed_dir / destination)
-    for destination in info["replaced"]:
-        # After a failed update some files were never replaced, and may be the ones that cannot be written.
-        if not same_file(target / destination, backup / destination):
-            copy_to(backup / destination, target / destination)
-    for destination in info["added"]:
-        (target / destination).unlink(missing_ok=True)
-    if record is not None:
-        write_record(target, record)
-    else:
-        (target / RECORD_NAME).unlink(missing_ok=True)
+    try:
+        for destination in changed:
+            copy_to(target / destination, changed_dir / destination)
+        for destination in info["replaced"]:
+            # After a failed update some files were never replaced, and may be the ones that cannot be written.
+            if not same_file(target / destination, backup / destination):
+                copy_to(backup / destination, target / destination)
+        for destination in info["added"]:
+            (target / destination).unlink(missing_ok=True)
+        if record is not None:
+            write_record(target, record)
+        else:
+            (target / RECORD_NAME).unlink(missing_ok=True)
+    except OSError as error:
+        print(
+            f"ERROR: the rollback stopped partway: {error}. The backup is kept. Fix the cause, then run "
+            "the same command again.",
+            file=sys.stderr,
+        )
+        return 1
     shutil.rmtree(backup)
     print(f"Rolled back the update from {backup.name}.")
     return 0

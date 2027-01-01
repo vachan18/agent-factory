@@ -443,6 +443,46 @@ class AdoptCliTests(unittest.TestCase):
             self.assertIn("cannot be written", result.stderr)
             self.assertEqual([path.name for path in target.iterdir()], [".agent-factory.json"])
 
+    def test_preview_refuses_a_record_that_apply_would_refuse(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / ".agent-factory.json").write_text("{not json", encoding="utf-8")
+
+            result = self.run_adopt(target, "--agent", "copilot", "--skills", "debugging")
+
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn("not valid JSON", result.stderr)
+            self.assertNotIn("WOULD COPY", result.stdout)
+
+    def test_folder_at_the_temporary_record_path_stops_before_copying(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            (target / ".agent-factory.json.tmp").mkdir()
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--instructions", "--apply")
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(".agent-factory.json.tmp", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual([path.name for path in target.iterdir()], [".agent-factory.json.tmp"])
+
+    @unittest.skipIf(sys.platform == "win32", "Windows ignores the read-only mode of a folder")
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write in a read-only folder")
+    def test_read_only_project_folder_stops_before_copying(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            skills = target / ".claude" / "skills"  # can be written, so the copy itself would work
+            skills.mkdir(parents=True)
+            target.chmod(0o555)
+            self.addCleanup(lambda: target.exists() and target.chmod(0o755))
+
+            result = self.run_adopt(target, "--agent", "claude-code", "--skills", "debugging", "--apply")
+            target.chmod(0o755)
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(".agent-factory.json", result.stderr)
+            self.assertEqual(list(skills.iterdir()), [])
+
     def import_adopt(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         self.addCleanup(sys.path.remove, str(ROOT / "scripts"))
